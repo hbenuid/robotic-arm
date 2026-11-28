@@ -193,13 +193,17 @@ class IdlerParams:
     j2_link prints on its web's underside, so no rib grows from it - the spacer's riser stands on it, its land on the
     idler's bearing inner ring, as on the elbow and base_yaw), on an M5 SHCS up from under it
     (parts/joints/wrist_idler_screw) through the idler, the spacer and a slot through the web, along y between slot_y's
-    ends; into the nut (parts/joints/wrist_idler_nut) held flats-on in a channel down from the web's top face, under the
-    motor's edge (the nut slides with the screw and cannot turn: the screw is turned from below)."""
+    ends; into the nut (parts/joints/wrist_idler_nut) held flats-on in a channel down from the web's top face, clear of
+    the motor's edge (the nut slides with the screw and cannot turn: the screw is turned from below). The slot and the
+    channel are symmetrical about the belt's centre line, as base_yaw's (lib/base/params.py YawIdlerParams): the idler
+    takes either strand from outside the loop, and on its strand it goes in until the belt is tight - no end stop: past
+    3.0 off the far strand's teeth (the longest belt it takes) its flange meets that strand."""
 
-    along: float = 24.0                   # its axis this far from the motor's along the belt's run toward the wrist: the nut's channel
-    #                                       between the motor's pilot hole and the wrist boss
-    slot_y: tuple = (4.7, 21.0)           # its axis' range along y, the slots' end centres: in 4 past the stock belt's place (a stretched
-    #                                       belt), out 1 past just touching the open loop's strand (the belt goes on slack)
+    along: float = 32.0                   # its axis this far from the motor's along the belt's run toward the wrist: where the loop is
+    #                                       wider than by the 20T (the idler goes deeper before it nears the far strand), the nut's
+    #                                       channel between the motor's edge and the wrist boss (the 20T side: the motor's M3s)
+    slot_y: tuple = (-23.3, 23.3)         # its axis' range along y, the slots' end centres: symmetrical, each end 1.0 past just
+    #                                       touching its strand of the open loop (the belt goes on slack)
     riser_dia: float = 12.0               # the spacer's riser, on the web's underside (as ElbowIdlerParams.riser_dia) ...
     land_dia: float = 7.0                 # [ESTIMATE] ... its land on the idler's bearing inner ring only (the seller's drawing shows no bearing)
     land_h: float = 1.0                   # the land over the riser: the idler's flange clear of the riser

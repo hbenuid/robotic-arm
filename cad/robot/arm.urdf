@@ -151,9 +151,9 @@
   </link>
   <link name="forearm_link">
     <inertial>
-      <origin xyz="0.006301 -0.000058 0.092777" rpy="0 0 0" />
-      <mass value="0.652733" />
-      <inertia ixx="1.392301e-03" ixy="3.633583e-06" ixz="-2.261003e-04" iyy="1.458101e-03" iyz="2.206402e-06" izz="3.261206e-04" />
+      <origin xyz="0.006215 -0.00014 0.092772" rpy="0 0 0" />
+      <mass value="0.649574" />
+      <inertia ixx="1.392849e-03" ixy="4.811193e-06" ixz="-2.271224e-04" iyy="1.458140e-03" iyz="4.030027e-06" izz="3.245580e-04" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
