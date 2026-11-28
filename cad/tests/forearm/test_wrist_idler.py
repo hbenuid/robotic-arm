@@ -4,8 +4,9 @@ than the open loop at WRIST_MOTOR_CENTRES, so an idler (gt2_idler_20t#3) on its 
 hangs under j2_link's web under a printed spacer (wrist_idler_spacer: the web's underside is the face j2_link prints
 on), on an M5 (wrist_idler_screw) up through the idler, the spacer and the web's slot into a nut (wrist_idler_nut) in a
 channel down from the web's top face: the slot and the channel along y between slot_y's ends, symmetrical about the
-belt's centre line (the idler takes either strand from outside), so the one idler takes any belt from the open loop to
-the longest that leaves it FAR_CLEAR off the far strand (DEEPEST: no end stop there - the belt is tight). The axle, the
+belt's centre line (the idler takes either strand from outside), so the one idler takes any belt from the loop at its
+slot's outer end (just over the open loop) to the longest that leaves it FAR_CLEAR off the far strand (DEEPEST: no end
+stop there - the belt is tight). The axle, the
 nut and the spacer have no reference (lib/reference.py NO_REFERENCE), so THIS file locks their numbers (pieces, the
 modelled volume and the bounding box, measured on the build and written in). The idler keeps clear of the far strand
 down to DEEPEST, and of the 20T and the 90T over its slot; the slot and the channel are probed on j2_link; the kit fits.
@@ -99,19 +100,21 @@ def test_the_stock_belt_needs_its_idler():
 
 
 def test_the_slot_takes_a_band_of_belts():
-    """At the slot's outer end the idler clears the open loop's strand (it takes any belt down to the open loop, the
-    belt goes on slack); the slot symmetrical about the belt's centre line, as the open loop is (its pulleys' centres on
-    it), so its other end clears the far strand from outside alike; on its strand, at DEEPEST - FAR_CLEAR off the far
-    strand, inside the slot - the belt that fits is the longest it takes; the stock belt STRETCH or more inside both."""
+    """At the slot's outer end the idler rests just inside the open loop's strand - the belt that fits there is the
+    shortest it takes (the stock belt goes on slack); the slot symmetrical about the belt's centre line, as the open loop
+    is (its pulleys' centres on it), so its other end sits alike on the other strand; on its strand, at DEEPEST -
+    FAR_CLEAR off the far strand, inside the slot - the belt that fits is the longest it takes; the stock belt STRETCH or
+    more inside both."""
     open_loop = wrist_belt_loop(idler=False)
     strand = _open_strand()
     (ax, ay), (bx, by), _ = belt_runs(open_loop)[1]                 # the far strand at the idler's x: the mirror
     assert -(ay + (by - ay) * (I.along - ax) / (bx - ax)) == pytest.approx(-strand, abs=1e-9)
-    assert I.slot_y[0] == -I.slot_y[1] and I.slot_y[1] - idler_pitch_r() > strand
-    assert I.slot_y[0] < DEEPEST < wrist_idler_xy()[1] and _far_gap(DEEPEST) == pytest.approx(FAR_CLEAR, abs=1e-6)
+    assert I.slot_y[0] == -I.slot_y[1] and I.slot_y[1] - idler_pitch_r() < strand
+    shortest = belt_length(_loop_with_idler_at(I.slot_y[1]))
+    assert I.slot_y[0] < DEEPEST < wrist_idler_xy()[1] < I.slot_y[1] and _far_gap(DEEPEST) == pytest.approx(FAR_CLEAR, abs=1e-6)
     longest = belt_length(_loop_with_idler_at(DEEPEST))
-    assert longest - R_END.wrist_belt >= STRETCH and R_END.wrist_belt - belt_length(open_loop) >= STRETCH
-    assert longest == pytest.approx(292.02, abs=0.05)
+    assert longest - R_END.wrist_belt >= STRETCH and R_END.wrist_belt - shortest >= STRETCH
+    assert (shortest, longest) == pytest.approx((276.38, 292.02), abs=0.05)
 
 
 @pytest.mark.parametrize("y", [DEEPEST, wrist_idler_xy()[1], I.slot_y[1]])

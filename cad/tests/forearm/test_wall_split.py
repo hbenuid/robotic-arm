@@ -39,7 +39,7 @@ LOCKS = {
     "wall_bracket_screws": (3, 362.361, (-69.75, -10.75, -3.0), (11.5, 21.5, 11.0)),
     "wall_bracket_nuts": (3, 137.727, (-70.175426, -10.75, 0.0), (12.350853, 21.5, 2.4)),
 }
-J2_LINK_VOLUME = 85764.467   # mm^3, the web part (the whole forearm less the bracket and the lap's holes)
+J2_LINK_VOLUME = 86257.067   # mm^3, the web part (the whole forearm less the bracket and the lap's holes)
 
 
 def test_the_configs():
