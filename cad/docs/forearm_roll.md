@@ -219,12 +219,13 @@ the rotor's Ø12.5 cable bore, on the end of the straight web
 (`lib/forearm/link.py roll_wall`, `wall_outline`, `straight_web`, `wall_gussets`). In `arm.py` the module is kept whole under the `elbow_link` group. The wrist-pitch motor
 sits on round holes `WRIST_MOTOR_CENTRES` from the wrist (`J2_MOTOR_X`, `MotorHoleParams`), held by 4x M3 up through
 the web (`wrist_motor_screws`, `J2_MOTOR_SCREW_LEN` - the elbow motor's screws and seat), their heads flush in
-counterbores in its underside - fit them before the belt's idler, whose flange passes under one head -, nearer than the stock wrist
+counterbores in its underside, nearer than the stock wrist
 belt's (`WRIST_BELT_LENGTH`, a multipack length) own centre distance, its body `motor_wall_clear` or more off the wall
 screws' heads; its connector faces sideways - away from the elbow axis, the forearm turned - with `plug_clearance` of
 room beside it (`tests/forearm/test_roll_end.py`). The belt's tensioner (`IdlerParams`): an idler under the web on the
-run leaving the motor's 20T, on its M5 axle up through a rib and the web's slot into a nut in a channel from the web's
-top face, slid across the forearm between `slot_y`'s ends (`tests/forearm/test_wrist_idler.py`).
+run leaving the motor's 20T, on its M5 axle up through its printed spacer and the web's slot into a nut in a channel
+from the web's top face, slid across the forearm between `slot_y`'s ends - symmetrical about the belt's centre line, so
+it takes either strand (`tests/forearm/test_wrist_idler.py`).
 
 ## 6. Not modelled / to confirm
 `docs/open_issues.md`: the home sensor's switch zone and its lead's way to the MKS board, the forearm's cable route (not
