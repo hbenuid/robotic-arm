@@ -479,6 +479,33 @@ def test_settings_are_range_checked_and_the_can_id_followed(bench, sim):
     assert bench.can_id == 7 and bench.worker.poll_ids == [7]
 
 
+@pytest.mark.parametrize("reply", ["old", "new", "none"])
+def test_a_new_can_id_is_followed_whichever_id_replies(bench, sim, reply):
+    board = sim.boards[ELBOW]
+    board.can_id_reply = reply
+    message = bench.write_setting(0x8B, 7)
+    assert message.startswith("CAN id set to 7") and ("no reply" in message) == (reply == "none")
+    assert sim.boards.get(7) is board and ELBOW not in sim.boards
+    assert bench.can_id == 7 and bench.worker.poll_ids == [7]
+    seen = bench.readout.updated.get("status", 0)
+    wait_until(lambda: bench.readout.updated.get("status", 0) > seen)   # polled on the new id
+    assert bench.card()["online"]
+
+
+def test_a_can_id_another_board_answers_on_is_refused(bench, sim):
+    with pytest.raises(Refused, match="answers on CAN id 2 already"):
+        bench.write_setting(0x8B, 2)
+    assert frames(sim, 0x8B) == [] and sim.boards[ELBOW].can_id == ELBOW
+    assert bench.can_id == ELBOW and bench.worker.poll_ids == [ELBOW]
+
+
+def test_a_can_id_change_nothing_answers_is_refused(bench, sim):
+    sim.boards[ELBOW].respond = False
+    with pytest.raises(Refused, match="nothing answers on 7, and board 3 sent no reply"):
+        bench.write_setting(0x8B, 7)
+    assert bench.can_id == ELBOW and bench.worker.poll_ids == [ELBOW]   # still polling the old id
+
+
 def test_the_scan_finds_every_board(bench):
     found = bench.scan(1, 10)
     assert [f["can_id"] for f in found] == [1, 2, 3, 4, 5, 6]

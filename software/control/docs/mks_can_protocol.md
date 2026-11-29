@@ -34,7 +34,7 @@ Once per board, on its menu or by command:
 |---|---|---|---|
 | Mode | **SR_vFOC** | `82 05` | bus control, up to 3000 RPM. The factory default is CR_vFOC, a pulse mode, in which the motion commands below are not valid (Parts 9-11) |
 | CanRate | 500K | `8A 02` | the factory default; `config.CAN_BITRATE` |
-| CanID | its joint's row in `config.JOINTS` (1 base_yaw … 6 wrist_roll) | `8B` + uint16 | only one new board on the bus at a time while setting it |
+| CanID | its joint's row in `config.JOINTS` (1 base_yaw … 6 wrist_roll) | `8B` + uint16 | only one new board on the bus at a time while setting it. The board answers on the new id at once: the arm's elbow board sent no `8B` reply on its old id (whether one comes on the new id is unchecked), so the dashboard confirms the change by `40` on the new id |
 | Ma | the motor's rated current | `83` + uint16 mA | SERVO42D: 0-3000 mA, default 1600; the manual advises against the board's maximum |
 | Protect | to decide on the arm | `88 00/01` | stall protection, default off; `3E` reads it, `3D` releases it |
 | MPlyer | Enable | `89 01` | the default: internal 256 microstep interpolation |
