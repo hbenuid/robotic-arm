@@ -185,7 +185,7 @@ class Bench:
             worker = BusWorker(can, checksum)
         self.worker = worker
         self._notices = notices if notices is not None else Notices()
-        self.tag = ""                           # a Rig sets "<joint>: " to tell motors' notices apart
+        self.tagged = False                     # a Rig's motor: its notices start "<joint>: " (its joint now)
         self._background = False                # a Rig's inactive motor: polled slower
         self._lock = threading.RLock()
         self.mode = "joint"
@@ -430,8 +430,10 @@ class Bench:
         self._last_page = time.monotonic()
 
     def notice(self, text: str, level: str = "info") -> None:
-        self._notices.add(self.tag + text, level)
-        self.worker.note(self.tag + text)
+        if self.tagged:
+            text = f"{self.joint_config.name}: {text}"
+        self._notices.add(text, level)
+        self.worker.note(text)
 
     def _require_idle(self, what: str) -> None:
         if self.routine is not None and self.routine.active:
@@ -1025,6 +1027,8 @@ class Bench:
             raise Refused(f"{name}: {value} outside {lo}..{hi}")
         with self._lock:
             self._require_idle(f"setting the {name}")
+        if code == 0x8B:
+            return self._set_can_id(value)
         data = bytes([code]) + value.to_bytes(size, "big")
         self._status_command(data, f"set {name}", ok=(1, 2) if code == 0x83 else (1,), timeout=0.5)
         if code == 0x84:
@@ -1033,15 +1037,38 @@ class Bench:
             if value not in (16, 32, 64):
                 self.notice(f"{value} microsteps: the board's speed unit is {self.speed_factor:g} RPM now; the "
                             "dashboard scales every speed to match (the ramp, acc, is that much gentler too)")
-        if code == 0x8B:
-            with self._lock:
-                self.worker.remove_poll(self.can_id)
-                self.can_id = value
-                self.worker.driver(value)
-                self._apply_poll()
-            self.notice(f"The board's CAN id is {value} now; the dashboard follows it. config.JOINTS has "
-                        f"{self.joint_config.name} at {self.joint_config.can_id}")
         return f"{name} set to {value}"
+
+    def _set_can_id(self, new: int) -> str:
+        """0x8B (5.2.11), then follow the board to `new`. Once the board takes it, it answers on `new` only - the arm's
+        elbow board sent no 0x8B reply on its old id, and whether one comes on the new id is not known - so a reply on
+        either id is taken (a status 0 refuses), and the board answering 0x40 on `new`, where nothing did before,
+        confirms the change."""
+        old = self.can_id
+        if new == old:
+            return f"the CAN id is {new} already"
+        if self.worker.request(new, bytes([Cmd.READ_VERSION]), timeout=0.4) is not None:
+            raise Refused(f"a board answers on CAN id {new} already: two boards on one id answer as one - pick a free id")
+        self.worker.remove_poll(old)   # its reads go unanswered once the board moves
+        try:
+            seq = self.worker.event_seq
+            self.worker.send(old, bytes([0x8B]) + new.to_bytes(2, "big"))
+            reply = self.worker.wait_event(seq, lambda r: r.code == 0x8B and r.can_id in (old, new), timeout=0.5)
+            if reply is not None and reply.status != 1:
+                raise Refused(f"set CAN id: the board answered status {reply.status}")
+            if self.worker.request(new, bytes([Cmd.READ_VERSION]), timeout=0.4) is None:
+                raise Refused(f"set CAN id: nothing answers on {new}"
+                              + ("" if reply else f", and board {old} sent no reply - is it powered, on the bus?"))
+        except Refused:
+            self._apply_poll()   # still on the old id
+            raise
+        with self._lock:
+            self.can_id = new
+            self.worker.driver(new)
+            self._apply_poll()
+        self.notice(f"The board's CAN id is {new} now; the dashboard follows it. config.JOINTS has "
+                    f"{self.joint_config.name} at {self.joint_config.can_id}")
+        return f"CAN id set to {new}" + ("" if reply else f" (no reply to 8B; the board answers on {new})")
 
     def read_settings(self) -> dict[str, Any]:
         out: dict[str, Any] = {}

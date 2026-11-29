@@ -24,7 +24,7 @@ import threading
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Self
+from typing import Literal, Self
 
 from robotic_arm.can_interface import CANInterface, Frame
 from robotic_arm.motor_driver import Checksum, Cmd, checksum, encode_uint16
@@ -58,6 +58,9 @@ class FakeBoard:
     reports: dict[int, int] = field(default_factory=dict)     # 0x01: read code -> period ms
     last_seen: float = field(default_factory=time.monotonic)
     angle_error: int = 0            # 0x39
+    # 0x8B moves the board to its new id at once; its reply comes from the old id, the new one or none. The arm's
+    # elbow board sent none on its old id; whether a real board answers on the new one is not known.
+    can_id_reply: Literal["old", "new", "none"] = "none"
     # --- simulate=True only ---
     simulate: bool = False
     switch_zone: tuple[int, int] | None = None   # shaft counts (position + origin) where IN_1 reads low
@@ -79,8 +82,9 @@ class FakeBoard:
 
 
 # Settings the fake only stores - each answers 1 (success), and 0x00 reads the value back.
-SETTINGS = frozenset({0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8F, 0x94, 0x95, 0x96,
+SETTINGS = frozenset({0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8C, 0x8D, 0x8F, 0x94, 0x95, 0x96,
                       0x97, 0x9A, 0x9B, 0x9D, 0x9E, Cmd.SET_HOME_PARAMS})
+SET_CAN_ID = 0x8B   # 5.2.11: the board moves to the new id (FakeBoards._set_can_id)
 
 
 COUNTS_PER_RPM_S = 0x4000 / 60   # counts per second at 1 RPM
@@ -233,8 +237,26 @@ class FakeBoards:
         board.last_seen = time.monotonic()
         if not board.respond:
             return
+        if body[0] == SET_CAN_ID and len(body) == 3:
+            self._set_can_id(board, int.from_bytes(body[1:3], "big"))
+            return
         for reply in self._answer(board, body):
             self._reply(board, reply)
+
+    def _set_can_id(self, board: FakeBoard, new: int) -> None:
+        """0x8B: the board moves to `new`, its reply as `can_id_reply` says. The fake keeps one board per id: an id
+        another fake board has (or 0, or past 2047) answers status 0 and changes nothing."""
+        if not 1 <= new <= 0x7FF or (new in self.boards and self.boards[new] is not board):
+            self._reply(board, bytes([SET_CAN_ID, 0]))
+            return
+        board.params[SET_CAN_ID] = new.to_bytes(2, "big")
+        if board.can_id_reply == "old":
+            self._reply(board, bytes([SET_CAN_ID, 1]))
+        del self.boards[board.can_id]
+        board.can_id = new
+        self.boards[new] = board
+        if board.can_id_reply == "new":
+            self._reply(board, bytes([SET_CAN_ID, 1]))
 
     def _answer(self, board: FakeBoard, body: bytes) -> list[bytes]:
         """The board's replies to `body`, one case per code; none for a code it does not model."""
