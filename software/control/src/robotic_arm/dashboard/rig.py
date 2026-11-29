@@ -72,7 +72,7 @@ class Rig:
             self._next += 1
             bench = Bench(worker=self.worker, notices=self.notices, joint=joint, can_id=can_id,
                           max_joint_speed=self.max_joint_speed, priority_estop=self.priority_estop, label=self.label)
-            bench.tag = f"{joint}: "
+            bench.tagged = True
             self.motors[key] = bench
             if self.active is None:
                 self.active = key

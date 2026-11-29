@@ -591,6 +591,14 @@ def bench_mode_all(r: Rig, rpm: float = 600) -> None:
         bench_mode(b, rpm)
 
 
+def test_a_rig_motors_notices_name_its_joint_now(rig):
+    bench = rig.bench()
+    bench.select("wrist_pitch", 5)                       # a card added as elbow_pitch, set to another joint
+    bench.notice("hello")
+    texts = [n["text"] for n in bench.notices]
+    assert texts[-2:] == ["wrist_pitch: Board: wrist_pitch at CAN id 5 (0x05)", "wrist_pitch: hello"]
+
+
 def test_a_rig_polls_every_motor_and_switches_the_active_one(rig):
     wrist = rig.add_motor("wrist_pitch", 5)
     wait_until(lambda: rig.bench(wrist).readout.counts is not None)

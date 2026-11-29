@@ -185,7 +185,7 @@ class Bench:
             worker = BusWorker(can, checksum)
         self.worker = worker
         self._notices = notices if notices is not None else Notices()
-        self.tag = ""                           # a Rig sets "<joint>: " to tell motors' notices apart
+        self.tagged = False                     # a Rig's motor: its notices start "<joint>: " (its joint now)
         self._background = False                # a Rig's inactive motor: polled slower
         self._lock = threading.RLock()
         self.mode = "joint"
@@ -430,8 +430,10 @@ class Bench:
         self._last_page = time.monotonic()
 
     def notice(self, text: str, level: str = "info") -> None:
-        self._notices.add(self.tag + text, level)
-        self.worker.note(self.tag + text)
+        if self.tagged:
+            text = f"{self.joint_config.name}: {text}"
+        self._notices.add(text, level)
+        self.worker.note(text)
 
     def _require_idle(self, what: str) -> None:
         if self.routine is not None and self.routine.active:
