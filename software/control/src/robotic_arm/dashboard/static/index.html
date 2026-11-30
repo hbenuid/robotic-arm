@@ -411,8 +411,12 @@
         <div class="row tight wrap">
           <button class="btn ghost small" data-action="3D">Release stall</button>
           <button class="btn ghost small" data-action="41">Restart</button>
-          <button class="btn danger small" data-action="3F">Factory reset…</button>
         </div>
+        <details class="details danger-zone">
+          <summary>Danger</summary>
+          <p class="muted small">Factory reset sets every setting on the board back to the factory's: its CAN id to 1 and its work mode to CR_vFOC, a pulse mode that takes no moves from the bus.</p>
+          <button class="btn danger small" data-action="3F">Factory reset…</button>
+        </details>
         <div id="settings-msg" class="msg"></div>
       </section>
       <section class="block">

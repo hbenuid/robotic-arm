@@ -220,6 +220,7 @@ ul.summary { margin: 8px 0; padding-left: 18px; }
 ul.summary li { margin: 3px 0; }
 .details { margin-top: 12px; }
 .details summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 12px; }
+.details.danger-zone summary { color: var(--err); }
 .settings { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: end; margin: 8px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }

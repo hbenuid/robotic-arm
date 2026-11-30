@@ -1012,7 +1012,10 @@ function bind() {
       const code = b.dataset.action;
       const text = { "3D": "Release the stall protection?", "41": "Restart the board (settings kept)?",
         "3F": "Factory reset? The CAN id goes back to 1, the work mode to CR_vFOC (a pulse mode) and every setting to the factory's." }[code];
-      if (confirm(text)) act("setting", { code: `0x${code}` }, $("settings-msg"));
+      const ok = confirm(text);
+      const fold = b.closest("details");   // Factory reset's Danger section folds away again, whatever the answer
+      if (fold) fold.open = false;
+      if (ok) act("setting", { code: `0x${code}` }, $("settings-msg"));
     };
   }
   $("raw-send").onclick = async () => {

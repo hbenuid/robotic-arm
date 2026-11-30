@@ -88,6 +88,7 @@ SLOW_POLL = (Cmd.READ_ENABLED, Cmd.READ_STALL, Cmd.READ_IO, Cmd.READ_POWER, Cmd.
 SAMPLES_MAX = 120_000     # about 40 min of positions at the 20 ms poll
 RECORD_MAX = 2_000_000
 # Codes the raw box refuses: they move the motor past every check here. The motion panel and the tests send them.
+# (It refuses 0x3F, the factory reset, too: only its button, folded away under the Advanced tab's Danger, sends it.)
 RAW_REFUSED = {0x80: "calibration", 0x91: "homing", 0x9A: "single-turn zero return", 0xF4: "relative move",
                0xF5: "absolute move", 0xF6: "speed run", 0xFD: "pulse move", 0xFE: "pulse move",
                0x4A: "synchronized move", 0x4B: "synchronized start"}
@@ -1144,6 +1145,9 @@ class Bench:
         if data[0] in RAW_REFUSED:
             raise Refused(f"0x{data[0]:02X} ({RAW_REFUSED[data[0]]}) moves the motor past the dashboard's checks: "
                           "use the motion panel or a test")
+        if data[0] == Cmd.RESTORE_DEFAULTS:   # folded away on the page on purpose: no one-word way round that
+            raise Refused("0x3F (factory reset) sets every setting on the board back to the factory's, its CAN id "
+                          "too: use Factory reset under Danger on the Advanced tab")
         reply = self.worker.request(self.can_id, data, timeout=0.4)
         return {"sent": data.hex(" "), "reply": None if reply is None else reply.data.hex(" ")}
 
