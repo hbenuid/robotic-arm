@@ -671,6 +671,42 @@ def test_the_page_lists_the_motors_by_can_id(rig):
     assert rig.active == base                            # the active one gone: the first on the page takes over
 
 
+def test_the_watch_adds_a_board_that_comes_on_later_but_not_one_taken_off(channel):
+    elbow = FakeBoard(ELBOW, respond=False)              # not powered yet
+    with FakeBoards(channel, [FakeBoard(2), elbow]), CANInterface(channel, "virtual", bitrate=None) as can:
+        r = Rig(can, max_joint_speed=60.0)
+        try:
+            r.add_motor("shoulder_pitch", 2)
+            r.watch(0.05)
+            time.sleep(0.3)
+            assert len(r.motors) == 1
+            elbow.respond = True                         # powered on
+            wait_until(lambda: len(r.motors) == 2)
+            key = next(k for k, b in r.motors.items() if b.can_id == ELBOW)
+            assert r.bench(key).joint_config.name == "elbow_pitch"
+            assert "Added elbow_pitch at CAN id 3 - its board came on" in [n["text"] for n in r.notices.since(0)]
+            r.remove_motor(key)                          # taken off: stays off
+            time.sleep(0.3)
+            assert len(r.motors) == 1
+            r.add_motor("elbow_pitch", ELBOW)            # added by hand: back
+        finally:
+            r.close()
+
+
+def test_the_watch_does_not_add_a_board_whose_can_id_is_changing(channel):
+    with FakeBoards(channel, [FakeBoard(ELBOW)]), CANInterface(channel, "virtual", bitrate=None) as can:
+        r = Rig(can, max_joint_speed=60.0)
+        try:
+            r.add_motor("elbow_pitch", ELBOW)
+            wait_until(lambda: r.bench().readout.counts is not None)
+            r.watch(0.02)                                # asks id 5 again and again while the board moves there
+            assert r.bench().write_setting(0x8B, 5).startswith("CAN id set to 5")
+            time.sleep(0.2)
+            assert [b.can_id for b in r.motors.values()] == [5]
+        finally:
+            r.close()
+
+
 def test_discover_adds_the_boards_whose_id_is_a_joints(rig):
     added = rig.discover(1, 10)
     assert sorted(rig.bench(k).can_id for k in added) == [1, 2, 4, 5, 6]   # the elbow (3) was there already

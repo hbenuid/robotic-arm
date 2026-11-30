@@ -5,6 +5,10 @@ reference and tests. One motor is active: the page's panels drive and graph it, 
 every BACKGROUND_FAST_S). STOP stops them all, ahead of everything queued. A move together checks every motor's
 target first - one refused and nothing moves - then sends the F5s back to back, each motor's speed scaled so they all
 arrive at the same time; if a board does not take its move, every motor is stopped.
+
+The watch (`watch`, the dashboard starts it unless --no-scan) adds a board that comes on after the start: every
+WATCH_S it asks each config.JOINTS id not on the page for 0x40 and adds the joint whose board answers. A motor taken
+off the page stays off until it is added again (Add or Find boards).
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ from robotic_arm.dashboard.bench import (
 from robotic_arm.dashboard.bus import BusWorker
 from robotic_arm.motor_driver import Cmd, move_to_axis_request
 
+WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page whether a board answers
+
 
 class Rig:
     """The motors on the page, listed by CAN id (`ordered`); `active` is the one the panels drive."""
@@ -38,9 +44,15 @@ class Rig:
         self.active: str | None = None
         self._next = 1
         self._lock = threading.RLock()
+        self._taken_off: set[int] = set()   # CAN ids of motors taken off the page: the watch leaves them
+        self._watch_stop = threading.Event()
+        self._watch_thread: threading.Thread | None = None
         self.worker.start()
 
     def close(self) -> None:
+        self._watch_stop.set()
+        if self._watch_thread is not None:
+            self._watch_thread.join(timeout=2.0)
         for bench in list(self.motors.values()):
             bench.close()
         self.worker.close()
@@ -61,7 +73,7 @@ class Rig:
         with self._lock:
             return sorted(self.motors, key=lambda k: self.motors[k].can_id)
 
-    def add_motor(self, joint: str, can_id: int) -> str:
+    def add_motor(self, joint: str, can_id: int, why: str = "") -> str:
         """Put `joint`'s board at `can_id` on the page; the first one becomes the active one."""
         if not 1 <= can_id <= 0x7FF:
             raise Refused("a CAN id is 1..2047")
@@ -74,11 +86,12 @@ class Rig:
                           max_joint_speed=self.max_joint_speed, priority_estop=self.priority_estop, label=self.label)
             bench.tagged = True
             self.motors[key] = bench
+            self._taken_off.discard(can_id)
             if self.active is None:
                 self.active = key
             else:
                 bench.set_background(True)
-        self.notices.add(f"Added {joint} at CAN id {can_id}")
+        self.notices.add(f"Added {joint} at CAN id {can_id}{why}")
         return key
 
     def remove_motor(self, key: str) -> None:
@@ -89,6 +102,7 @@ class Rig:
             bench._require_idle("taking it off the page")
             bench.close()
             del self.motors[key]
+            self._taken_off.add(bench.can_id)
             if self.active == key:
                 self.active = self.ordered()[0]
                 self.motors[self.active].set_background(False)
@@ -120,6 +134,35 @@ class Rig:
                 continue
             added.append(self.add_motor(joint, can_id))
         return added
+
+    def watch(self, period: float = WATCH_S) -> None:
+        """Start the watch (the module's notes); once."""
+        if self._watch_thread is None:
+            self._watch_thread = threading.Thread(target=self._watch, args=(period,), name="dashboard-watch",
+                                                  daemon=True)
+            self._watch_thread.start()
+
+    def _taken_ids(self) -> set[int]:
+        """The ids the watch leaves alone: the page's motors', the ones a 0x8B is moving a board to, those taken off."""
+        with self._lock:
+            benches = list(self.motors.values())
+            return ({b.can_id for b in benches} | {b.new_can_id for b in benches if b.new_can_id is not None}
+                    | self._taken_off)
+
+    def _watch(self, period: float) -> None:
+        while not self._watch_stop.wait(period):
+            for joint in config.JOINTS:
+                if joint.can_id is None or joint.can_id in self._taken_ids():
+                    continue
+                if self.worker.request(joint.can_id, bytes([Cmd.READ_VERSION]), timeout=0.3, quiet=True) is None:
+                    continue
+                with self._lock:
+                    if joint.can_id in self._taken_ids():   # added, or a board moved there, while it was asked
+                        continue
+                    try:
+                        self.add_motor(joint.name, joint.can_id, " - its board came on")
+                    except Refused:
+                        continue
 
     def _scan_without_motor(self, first: int, last: int) -> list[dict[str, Any]]:
         futures = {i: self.worker.submit(i, bytes([Cmd.READ_VERSION]), timeout=0.4) for i in range(first, last + 1)}

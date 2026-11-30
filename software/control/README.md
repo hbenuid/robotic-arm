@@ -78,8 +78,9 @@ firmware.
 ### The dashboard
 
 A page in your browser for driving and testing the boards on the bus, served from your own machine. It starts with
-`--joint`'s board and adds every other board whose CAN id is a joint's in `config.JOINTS` (`--no-scan` skips that;
-the page's **+** card adds one by hand). Each motor is a card across the top: its position, speed and state, and a
+`--joint`'s board and adds every other board whose CAN id is a joint's in `config.JOINTS`, at the start and, as
+each comes on later, within a couple of seconds (`--no-scan` skips both; the page's **Add a motor** card adds one by
+hand, and a card you take off stays off until you add it again). Each motor is a card across the top: its position, speed and state, and a
 small jog. Click a card (or press 1-9) to make it the active one, which the panels below drive, graph and test.
 **Move together** gives each motor a target and starts them in the same instant, timed to arrive together; if one
 move is refused, nothing moves. STOP stops them all.

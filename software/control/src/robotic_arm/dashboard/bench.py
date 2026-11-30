@@ -218,6 +218,7 @@ class Bench:
         self._zero_pending = True               # Set zero once the board answers, stopped (the module's notes)
         self._zeroing = False
         self._zero_failed = False               # every automatic try failed: moves wait for Set zero or homing
+        self.new_can_id: int | None = None      # the id a 0x8B is moving the board to, while it runs
         self._version_asked = 0.0
         self._last_recording: list[tuple] = []
         self.routine = None                     # a routines.Routine while one runs or after it ends
@@ -1067,22 +1068,26 @@ class Bench:
         if self.worker.request(new, bytes([Cmd.READ_VERSION]), timeout=0.4) is not None:
             raise Refused(f"a board answers on CAN id {new} already: two boards on one id answer as one - pick a free id")
         self.worker.remove_poll(old)   # its reads go unanswered once the board moves
+        self.new_can_id = new          # the Rig's watch must not add the board on `new` as another motor meanwhile
         try:
-            seq = self.worker.event_seq
-            self.worker.send(old, bytes([0x8B]) + new.to_bytes(2, "big"))
-            reply = self.worker.wait_event(seq, lambda r: r.code == 0x8B and r.can_id in (old, new), timeout=0.5)
-            if reply is not None and reply.status != 1:
-                raise Refused(f"set CAN id: the board answered status {reply.status}")
-            if self.worker.request(new, bytes([Cmd.READ_VERSION]), timeout=0.4) is None:
-                raise Refused(f"set CAN id: nothing answers on {new}"
-                              + ("" if reply else f", and board {old} sent no reply - is it powered, on the bus?"))
-        except Refused:
-            self._apply_poll()   # still on the old id
-            raise
-        with self._lock:
-            self.can_id = new
-            self.worker.driver(new)
-            self._apply_poll()
+            try:
+                seq = self.worker.event_seq
+                self.worker.send(old, bytes([0x8B]) + new.to_bytes(2, "big"))
+                reply = self.worker.wait_event(seq, lambda r: r.code == 0x8B and r.can_id in (old, new), timeout=0.5)
+                if reply is not None and reply.status != 1:
+                    raise Refused(f"set CAN id: the board answered status {reply.status}")
+                if self.worker.request(new, bytes([Cmd.READ_VERSION]), timeout=0.4) is None:
+                    raise Refused(f"set CAN id: nothing answers on {new}"
+                                  + ("" if reply else f", and board {old} sent no reply - is it powered, on the bus?"))
+            except Refused:
+                self._apply_poll()   # still on the old id
+                raise
+            with self._lock:
+                self.can_id = new
+                self.worker.driver(new)
+                self._apply_poll()
+        finally:
+            self.new_can_id = None
         self.notice(f"The board's CAN id is {new} now; the dashboard follows it. config.JOINTS has "
                     f"{self.joint_config.name} at {self.joint_config.can_id}")
         return f"CAN id set to {new}" + ("" if reply else f" (no reply to 8B; the board answers on {new})")

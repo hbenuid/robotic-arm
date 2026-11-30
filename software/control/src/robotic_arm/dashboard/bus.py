@@ -102,7 +102,7 @@ class BusWorker:
         self._can = can
         self._checksum = checksum
         self._drivers: dict[int, MotorDriver] = {}
-        self._out: collections.deque[tuple[int, bytes, _Waiter | None, bool]] = collections.deque()
+        self._out: collections.deque[tuple[int, bytes, _Waiter | None, bool]] = collections.deque()   # .., quiet
         self._out_lock = threading.Lock()
         self._waiters: list[_Waiter] = []
         self._cond = threading.Condition()
@@ -141,13 +141,14 @@ class BusWorker:
 
     def submit(self, can_id: int, data: bytes, *, code: int | None = None, timeout: float = 0.15,
                accept: Callable[[Reply], bool] | None = None, priority: bool = False,
-               wait: bool = True) -> Future[Reply | None]:
+               wait: bool = True, quiet: bool = False) -> Future[Reply | None]:
         """Queue `data` (no check byte) for `can_id`. With `wait`, the future resolves to the board's reply with
-        `code` (default: the request's own) or None after `timeout`; without, it resolves None once sent."""
+        `code` (default: the request's own) or None after `timeout`; without, it resolves None once sent. A `quiet`
+        frame is not logged (as a poll read is not)."""
         self.driver(can_id).encode(data)   # a bad length raises here, in the caller's thread
         waiter = _Waiter(can_id, data[0] if code is None else code, timeout, accept) if wait else None
         with self._out_lock:
-            item = (can_id, bytes(data), waiter, wait)
+            item = (can_id, bytes(data), waiter, quiet)
             if priority:
                 self._out.appendleft(item)
             else:
@@ -159,9 +160,10 @@ class BusWorker:
         return waiter.future
 
     def request(self, can_id: int, data: bytes, *, code: int | None = None, timeout: float = 0.15,
-                accept: Callable[[Reply], bool] | None = None, priority: bool = False) -> Reply | None:
+                accept: Callable[[Reply], bool] | None = None, priority: bool = False,
+                quiet: bool = False) -> Reply | None:
         """submit() and wait for the reply (None: none came)."""
-        future = self.submit(can_id, data, code=code, timeout=timeout, accept=accept, priority=priority)
+        future = self.submit(can_id, data, code=code, timeout=timeout, accept=accept, priority=priority, quiet=quiet)
         try:
             return future.result(timeout + 2.0)
         except TimeoutError:
@@ -278,10 +280,10 @@ class BusWorker:
             with self._out_lock:
                 if not self._out:
                     return
-                can_id, data, waiter, _ = self._out.popleft()
-            self._transmit(can_id, data, now, waiter, False)
+                can_id, data, waiter, quiet = self._out.popleft()
+            self._transmit(can_id, data, now, waiter, quiet)
 
-    def _transmit(self, can_id: int, data: bytes, now: float, waiter: _Waiter | None, is_poll: bool) -> bool:
+    def _transmit(self, can_id: int, data: bytes, now: float, waiter: _Waiter | None, quiet: bool) -> bool:
         driver = self.driver(can_id)
         try:
             driver.send(data)
@@ -294,7 +296,7 @@ class BusWorker:
             return False
         self.bus_error = None
         self.counts["tx"] += 1
-        if not is_poll or self.log_polls:
+        if not quiet or self.log_polls:
             self._add_log("tx", can_id, driver.encode(data), describe("tx", data))
         if waiter is not None:
             waiter.deadline = now + waiter.deadline   # submit() stored the timeout; it runs from the send
