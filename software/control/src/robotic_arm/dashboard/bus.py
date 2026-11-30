@@ -6,6 +6,11 @@ board's readouts, hands each reply to the waiter that asked for it, keeps every 
 second reply, when it ends), and logs every frame. It never blocks for more than a few milliseconds, so a stop goes
 out at once.
 
+Frames to one board go at least TX_GAP_S apart. Measured on the arm (V1.0.6 boards, 20 s of the dashboard's polling,
+no adapter error): sent back to back (~0.25 ms apart at 500 kbit/s), the first of a board's burst was always
+answered, the second missed 0.1 %, the third (0xF1) 1.2 %, the fourth (a slow read) 2-5 %, whether or not another
+board was polled too; 1 ms apart, none of 4400 was missed. A stop or a move behind the polls is as likely to go.
+
 A read that fails (the adapter dropped off: unplugged, its USB reset - seen on the arm's CANable as "Device not
 configured") marks the bus lost instead of ending the thread: `bus_error` says so, the owner's `notify` gets a
 notice, every frame still queued is dropped (none goes out late, after the adapter is back), polling pauses, and the
@@ -26,6 +31,7 @@ from robotic_arm.motor_driver import Checksum, Cmd, MotorDriver, Reply
 
 RECEIVE_S = 0.002          # the worker's longest wait on the bus: how late a queued stop can go out
 POLL_REPLY_S = 0.1         # a poll read not answered in this long counts as missed
+TX_GAP_S = 0.001           # the shortest time between two frames to one board (the module's notes)
 UNSUPPORTED_AFTER = 5      # misses in a row (while the board answers other reads) before a read is skipped
 UNSUPPORTED_RETRY_S = 5.0  # a skipped read is tried again after this long
 RECONNECT_S = 1.0          # a lost bus is reopened this often
@@ -127,6 +133,7 @@ class BusWorker:
         self._lost_at: float | None = None       # the bus was lost (a read failed) at this time.monotonic()
         self._reopen_at = 0.0
         self._back_at = -1e9                     # the last reopen that worked
+        self._last_tx: dict[int, float] = {}     # can_id -> time.monotonic() of the last frame sent to it
         self._lost_shown = True                  # the loss got a notice: so does the return
         # every key there from the start: the page's threads copy it while the worker counts
         self.counts = collections.Counter(tx=0, rx=0, missed=0, bad=0, bus_error=0)
@@ -353,8 +360,12 @@ class BusWorker:
 
     def _transmit(self, can_id: int, data: bytes, now: float, waiter: _Waiter | None, quiet: bool) -> bool:
         driver = self.driver(can_id)
+        wait = self._last_tx.get(can_id, -1.0) + TX_GAP_S - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)   # at most TX_GAP_S: a board's burst of 3-4 frames takes 2-3 ms
         try:
             driver.send(data)
+            self._last_tx[can_id] = time.monotonic()
         except Exception as e:  # noqa: BLE001 - python-can, serial or OS: report it, keep the thread alive
             self.bus_error = f"{type(e).__name__}: {e}"
             self.counts["bus_error"] += 1

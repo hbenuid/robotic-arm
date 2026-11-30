@@ -51,6 +51,9 @@ class FakeBoard:
     bootloader: int | None = 0x20   # None: 0x40 sends no boot version, as the arm's V1.0.6 boards
     ignore: dict[int, int] = field(default_factory=dict)      # code -> how many more of its frames go unheard (booting)
     delay: dict[int, float] = field(default_factory=dict)     # code -> its replies come this many s late (booting)
+    drop_within_s: float = 0.0      # a frame this soon after the board's previous one is lost (the arm's boards
+                                    # lose some sent back to back: dashboard/bus.py's TX_GAP_S)
+    last_frame_t: float = 0.0       # the bus's timestamp of the last frame to this board
     millivolts: int = 24_000
     milliamps: int = 0
     home_status: tuple[int, ...] = (1, 1)
@@ -242,7 +245,9 @@ class FakeBoards:
         if check != checksum(board.can_id, body, board.checksum):
             return   # a bad check byte: ignored, as a board does
         board.last_seen = time.monotonic()
-        if not board.respond:
+        too_soon = frame.timestamp - board.last_frame_t < board.drop_within_s
+        board.last_frame_t = frame.timestamp
+        if not board.respond or too_soon:
             return
         if board.ignore.get(body[0], 0) > 0:
             board.ignore[body[0]] -= 1

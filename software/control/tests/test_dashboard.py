@@ -14,6 +14,7 @@ import pytest
 
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import bench as bench_module
+from robotic_arm.dashboard import bus as bus_module
 from robotic_arm.dashboard import routines, server
 from robotic_arm.dashboard.bench import Bench, Refused
 from robotic_arm.dashboard.bus import describe
@@ -567,6 +568,22 @@ def test_a_can_id_change_nothing_answers_is_refused(bench, sim):
     with pytest.raises(Refused, match="nothing answers on 7, and board 3 sent no reply"):
         bench.write_setting(0x8B, 7)
     assert bench.can_id == ELBOW and bench.worker.poll_ids == [ELBOW]   # still polling the old id
+
+
+@pytest.mark.parametrize("gap", [True, False])
+def test_frames_to_one_board_go_apart_so_none_is_lost(channel, monkeypatch, gap):
+    if not gap:
+        monkeypatch.setattr(bus_module, "TX_GAP_S", 0.0)   # the fake does lose back-to-back frames
+    board = FakeBoard(ELBOW, drop_within_s=0.0005)
+    with FakeBoards(channel, [board]), CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b._online)
+            missed = b.worker.counts["missed"]
+            time.sleep(1.0)
+            assert (b.worker.counts["missed"] == missed) == gap
+        finally:
+            b.close()
 
 
 def test_a_read_the_board_lacks_is_skipped_but_not_a_silent_boards(channel):
