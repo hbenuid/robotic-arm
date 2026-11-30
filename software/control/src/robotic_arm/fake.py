@@ -78,6 +78,8 @@ class FakeBoard:
     acc: int = 0
     done_code: int | None = None    # the motion's command code, answered 2 when it ends
     settle_short: int = 0           # a position move ends this many counts short (V1.0.8+'s arrival window, 0x95)
+    ramped_stop_ignored: bool = False   # an F4 / F5 stop with acc > 0 is answered 1 and the move runs on (the arm's
+                                        # V1.0.6 elbow, sometimes: dashboard/bench.py's notes)
     sim_time: float = field(default_factory=time.monotonic)
 
     def speed_factor(self) -> float:
@@ -219,6 +221,8 @@ class FakeBoards:
             board.target, board.run_rpm = None, round((-speed if data[0] & 0x80 else speed) * f)
             board.done_code = code if speed == 0 else None
         else:
+            if int.from_bytes(data[0:2], "big") == 0 and data[2] and board.ramped_stop_ignored:
+                return [bytes([code, 1])]
             speed, board.acc = int.from_bytes(data[0:2], "big"), data[2]
             value = int.from_bytes(data[3:6], "big", signed=True)
             if speed == 0:   # 11.3.2 / 11.4.2: the stop

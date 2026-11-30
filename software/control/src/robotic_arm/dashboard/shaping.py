@@ -174,7 +174,10 @@ class Shaper(threading.Thread):
                 tau = now - self.release_at
                 if tau >= t_rel:
                     b._last_acc = self.follow
-                    b.worker.send(b.can_id, move_to_axis_request(0, 0, self.follow))   # the board's own last stop
+                    # at its floor speed (3 % of the top): the immediate stop - a V1.0.6 board answered the ramped
+                    # one here and ran on at that speed (bench's notes); the tick checks this one took too
+                    b.worker.send(b.can_id, move_to_axis_request(0, 0, 0))
+                    b._expect_stopped(0, self.v)
                     b.readout.cmd_rpm = 0.0
                     return False
                 v_time = self.v_release * self.f(1 - tau / t_rel)
