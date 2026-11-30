@@ -8,6 +8,7 @@ from lib.gripper.params import (  # noqa: F401
     DEFAULT,
     BaseParams,
     CageParams,
+    FastenerParams,
     GripperConfig,
     JawParams,
     LayoutParams,

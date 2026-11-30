@@ -168,11 +168,11 @@
     <link name="wrist_roll_link">
       <pose relative_to="wrist_roll">0 0 0 0 0 0</pose>
       <inertial>
-        <pose>0.004695 0.000053 0.026924 0 0 0</pose>
-        <mass>0.15228</mass>
+        <pose>0.00473 0.000081 0.027896 0 0 0</pose>
+        <mass>0.164391</mass>
         <inertia>
-          <ixx>1.515983e-04</ixx><ixy>-8.186684e-09</ixy><ixz>-1.124623e-05</ixz>
-          <iyy>1.717370e-04</iyy><iyz>1.847556e-07</iyz><izz>4.177461e-05</izz>
+          <ixx>1.586101e-04</ixx><ixy>1.686040e-08</ixy><ixz>-1.225658e-05</ixz>
+          <iyy>1.841654e-04</iyy><iyz>2.434910e-07</iyz><izz>4.767391e-05</izz>
         </inertia>
       </inertial>
       <visual name="wrist_roll_link_visual">
@@ -195,11 +195,11 @@
     <link name="jaw_a_link">
       <pose relative_to="jaw_a">0 0 0 0 0 0</pose>
       <inertial>
-        <pose>0.016949 -0.005644 0.009049 0 0 0</pose>
-        <mass>0.010942</mass>
+        <pose>0.01496 -0.007238 0.006909 0 0 0</pose>
+        <mass>0.014336</mass>
         <inertia>
-          <ixx>2.710300e-06</ixx><ixy>-6.545706e-07</ixy><ixz>-8.155029e-07</ixz>
-          <iyy>4.370291e-06</iyy><iyz>-5.523855e-07</iyz><izz>2.622026e-06</izz>
+          <ixx>4.461572e-06</ixx><ixy>-8.010980e-07</ixy><ixz>-1.012271e-06</ixz>
+          <iyy>6.296798e-06</iyy><iyz>-7.099793e-07</iyz><izz>3.041827e-06</izz>
         </inertia>
       </inertial>
       <visual name="jaw_a_link_visual">
@@ -222,11 +222,11 @@
     <link name="jaw_b_link">
       <pose relative_to="jaw_b">0 0 0 0 0 0</pose>
       <inertial>
-        <pose>0.016949 0.005644 -0.009049 0 0 0</pose>
-        <mass>0.010942</mass>
+        <pose>0.01496 0.007238 -0.006909 0 0 0</pose>
+        <mass>0.014336</mass>
         <inertia>
-          <ixx>2.710300e-06</ixx><ixy>6.545706e-07</ixy><ixz>8.155028e-07</ixz>
-          <iyy>4.370291e-06</iyy><iyz>-5.523856e-07</iyz><izz>2.622026e-06</izz>
+          <ixx>4.461572e-06</ixx><ixy>8.010981e-07</ixy><ixz>1.012271e-06</ixz>
+          <iyy>6.296798e-06</iyy><iyz>-7.099793e-07</iyz><izz>3.041827e-06</izz>
         </inertia>
       </inertial>
       <visual name="jaw_b_link_visual">

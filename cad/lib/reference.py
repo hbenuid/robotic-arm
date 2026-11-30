@@ -140,6 +140,13 @@ NATIVE_PARTS: set[str] = set(NATIVE) | set(NATIVE_COTS)
 NO_REFERENCE: dict[str, str] = {
     "cycloidal_shell_ring": "parts/cycloidal/cycloidal_shell_ring.py:build(DEFAULT_CONFIG)",
     "gripper_cage": "lib/gripper/body.py:build_cage(DEFAULT)",
+    "gripper_rack_screws": "parts/gripper/gripper_rack_screws.py:_envelope()",
+    "gripper_rack_nuts": "parts/gripper/gripper_rack_nuts.py:_envelope()",
+    "gripper_tab_screws": "parts/gripper/gripper_tab_screws.py:_envelope()",
+    "gripper_tab_nuts": "parts/gripper/gripper_tab_nuts.py:_envelope()",
+    "gripper_cage_screws": "parts/gripper/gripper_cage_screws.py:_envelope()",
+    "gripper_cage_nuts": "parts/gripper/gripper_cage_nuts.py:_envelope()",
+    "gripper_horn_screw": "parts/gripper/gripper_horn_screw.py:_envelope()",
     "gt2_pulley_120t": "lib/pulley/body.py:build_pulley(YAW)",
     "gt2_pulley_90t_wrist": "lib/pulley/body.py:build_pulley(WRIST)",
     "j1_motor_leg": "lib/yaw_coupler/body.py:build_motor_leg(DEFAULT)",

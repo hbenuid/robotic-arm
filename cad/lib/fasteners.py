@@ -3,9 +3,10 @@ screw for them import it directly).
 
 The standard sizes, the clearance holes printed parts take, and the plain-geometry screws and nut the arm's purchased
 screw / nut parts are built from (the pulley bolts, the base motor mount's bolts, the elbow motor's screws, the idlers'
-axles and nuts; the drive's patterns, cycloidal_housing_bolts and the rest, are its own): no
-thread; a screw's head carries its hex socket, a nut its bore at the thread's nominal diameter, so a screw runs
-through its nut line-to-line. Volumes are those of that geometry (the masses in lib/params.py).
+axles and nuts, the gripper's; the drive's patterns, cycloidal_housing_bolts and the rest, are its own): no
+thread; a socket head's head carries its hex socket, a pan head's its cross recess, a nut its bore at the thread's
+nominal diameter, so a screw runs through its nut line-to-line. Volumes are those of that geometry (the masses in
+lib/params.py).
 
 Tags as in lib/params.py. Units mm.
 """
@@ -41,6 +42,17 @@ class ShcsSize:
 
 
 @dataclass(frozen=True)
+class PanSize:
+    """A cross-recessed pan head screw (ISO 7045), its head a plain cylinder (the crown's dome left out)."""
+    d: float              # thread (and shank) diameter
+    head_dia: float       # dk max
+    head_h: float         # k max
+    recess_len: float     # the cross recess: each arm's length across the head ...
+    recess_w: float       # ... its width ...
+    recess_depth: float   # ... and depth
+
+
+@dataclass(frozen=True)
 class NutSize:
     """A hex nut (ISO 4032)."""
     d: float              # thread diameter: the modelled bore
@@ -54,6 +66,7 @@ M4_SHCS = ShcsSize(4.0, 7.0, 4.0, 3.0, 2.0)   # [DATASHEET] ISO 4762 M4
 M4_NUT = NutSize(4.0, 7.0, 3.2)               # [DATASHEET] ISO 4032 M4
 M3_SHCS = ShcsSize(3.0, 5.5, 3.0, 2.5, 1.3)   # [DATASHEET] ISO 4762 M3
 M3_NUT = NutSize(3.0, 5.5, 2.4)               # [DATASHEET] ISO 4032 M3
+M3_PAN = PanSize(3.0, 5.6, 2.4, 3.2, 0.8, 1.2)   # [DATASHEET] ISO 7045 M3 (dk, k); the recess [ESTIMATE] (a PH1's)
 M5_SHCS = ShcsSize(5.0, 8.5, 5.0, 4.0, 2.5)   # [DATASHEET] ISO 4762 M5 (the wrist idler's axle)
 M5_NUT = NutSize(5.0, 8.0, 4.7)               # [DATASHEET] ISO 4032 M5
 
@@ -96,6 +109,17 @@ def shcs_volume(size: ShcsSize, length: float) -> float:
     return head + math.pi * (size.d / 2.0) ** 2 * length
 
 
+def _cross_area(size: PanSize) -> float:
+    """The cross recess's section: two arms crossing, their shared square counted once."""
+    return 2.0 * size.recess_len * size.recess_w - size.recess_w * size.recess_w
+
+
+def pan_volume(size: PanSize, length: float) -> float:
+    """The modelled pan head screw's volume: the head less its cross recess, and the shank `length` long."""
+    head = math.pi * (size.head_dia / 2.0) ** 2 * size.head_h - _cross_area(size) * size.recess_depth
+    return head + math.pi * (size.d / 2.0) ** 2 * length
+
+
 def nut_volume(size: NutSize) -> float:
     """The modelled nut's volume: the hex less its bore."""
     return (hex_area(size.af) - math.pi * (size.d / 2.0) ** 2) * size.h
@@ -107,6 +131,16 @@ def shcs(size: ShcsSize, length: float, xy=(0.0, 0.0)):
     head = cylinder(size.head_dia / 2.0, size.head_h, xy, z0=-size.head_h)
     socket = bd.Pos(xy[0], xy[1], -size.head_h - NUDGE) * hex_prism(size.socket_af, 0.0, size.socket_depth + NUDGE)
     return single_solid(head - socket + cylinder(size.d / 2.0, length, xy))
+
+
+def pan_screw(size: PanSize, length: float, xy=(0.0, 0.0)):
+    """One pan head screw, as shcs(): the head's bearing face on z=0, the head in -Z (its cross recess open at the top,
+    z = -head_h, the arms along X and Y), the shank in +Z to z = length."""
+    head = cylinder(size.head_dia / 2.0, size.head_h, xy, z0=-size.head_h)
+    z0 = -size.head_h - NUDGE
+    cross = (bd.Pos(xy[0], xy[1], z0) * bd.extrude(bd.Rectangle(size.recess_len, size.recess_w), amount=size.recess_depth + NUDGE)
+             + bd.Pos(xy[0], xy[1], z0) * bd.extrude(bd.Rectangle(size.recess_w, size.recess_len), amount=size.recess_depth + NUDGE))
+    return single_solid(head - cross + cylinder(size.d / 2.0, length, xy))
 
 
 def hex_nut(size: NutSize, angle_rad: float, xy=(0.0, 0.0), z0: float = 0.0):

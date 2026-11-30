@@ -77,9 +77,13 @@ def test_module_totals():
         assert gripper.totals(body, shape=shape) == want, body
 
 
-# the one budget: the servo's vendor model is 41.0 long between posts 40.5 apart (a 0.25 press a side; the datasheet's
-# 40.7, 0.1), and its spline is pressed into the pinion's bore - every other pair stays apart
-BUDGET = {frozenset({"mg996r_servo:gripper", "gripper_base"}): 60.0, frozenset({"mg996r_servo:gripper", "gripper_pinion"}): 8.0}
+# the budgets: the servo's vendor model is 41.0 long between posts 40.5 apart (a 0.25 press a side; the datasheet's
+# 40.7, 0.1), its spline is pressed into the pinion's bore, the horn screw runs into the spline's thread (the vendor
+# model has none: 13.2), and the tab nuts' sharp corners reach 0.075 past their traps' ends (the trap 3.1 from the screw's
+# axis, the modelled hex's corner 3.175 - a real nut's corners are chamfered, e min 6.01: 0.09 for the four) - every other
+# pair stays apart
+BUDGET = {frozenset({"mg996r_servo:gripper", "gripper_base"}): 60.0, frozenset({"mg996r_servo:gripper", "gripper_pinion"}): 8.0,
+          frozenset({"mg996r_servo:gripper", "gripper_horn_screw"}): 14.0, frozenset({"gripper_tab_nuts", "gripper_base"}): 0.15}
 
 
 def _module():
@@ -100,34 +104,35 @@ def test_the_parts_fit():
 @pytest.mark.slow
 @pytest.mark.parametrize("travel", [-JAW_TRAVEL_MM, -5.0, 5.0, JAW_TRAVEL_MM])
 def test_the_jaws_run_in_mesh_and_clear(travel):
-    """Opened (+) or closed (-) by `travel` each: jaw a and rack a along -Y, b along +Y, the pinion turned by the rack's
-    pitch over its 14 teeth - no rack or jaw meets the pinion, the base, the cage, the servo or the other side."""
+    """Opened (+) or closed (-) by `travel` each: jaw a and rack a along -Y, b along +Y, with their screws and nuts, the
+    pinion turned by the rack's pitch over its 14 teeth - no rack, jaw or their fasteners meets the pinion, the base, the
+    cage, the servo, the base's fasteners or the other side."""
     import build123d as bd
 
     kids = {c.label: c for c in _module().children}
     rad = travel / (G.pinion.teeth * G.rack.pitch / (2 * math.pi))   # the pinion turns travel / its pitch radius on the racks
-    moved = {
-        "gripper_rack:a": kids["gripper_rack:a"].moved(bd.Location((0.0, -travel, 0.0))),
-        "gripper_jaw:a": kids["gripper_jaw:a"].moved(bd.Location((0.0, -travel, 0.0))),
-        "gripper_rack:b": kids["gripper_rack:b"].moved(bd.Location((0.0, travel, 0.0))),
-        "gripper_jaw:b": kids["gripper_jaw:b"].moved(bd.Location((0.0, travel, 0.0))),
-    }
+    sides = {side: [k for k in kids if gripper.in_body(k, f"jaw_{side}")] for side in ("a", "b")}
+    assert sorted(sides["a"]) == ["gripper_jaw:a", "gripper_rack:a", "gripper_rack_nuts:a", "gripper_rack_screws:a"]
+    moved = {k: kids[k].moved(bd.Location((0.0, (-travel if side == "a" else travel), 0.0)))
+             for side, keys in sides.items() for k in keys}
     pinions = [kids["gripper_pinion"].moved(bd.Location((0, 0, 0), (0, 0, s * math.degrees(rad)))) for s in (1.0, -1.0)]
     # the sign the pinion turns depends on which rack drives it: one of the two turns leaves both racks clear
-    fixed = [kids[k] for k in ("gripper_base", "gripper_cage", "mg996r_servo:gripper", "gripper_j3_connector")]
+    fixed = [kids[k] for k in kids if gripper.in_body(k, "base") and k != "gripper_pinion"]
+    assert len(fixed) == len(gripper.BODIES["base"]) - 1
     for name, part in moved.items():
         for other in fixed:
             assert interference(part, other) <= 0.01, (name, other.label, travel)
-    assert interference(moved["gripper_jaw:a"], moved["gripper_jaw:b"]) <= 0.01
-    assert interference(moved["gripper_rack:a"], moved["gripper_rack:b"]) <= 0.01
-    assert any(all(interference(p, moved[r]) <= 0.05 for r in ("gripper_rack:a", "gripper_rack:b")) for p in pinions), travel
+    for a in sides["a"]:
+        for b in sides["b"]:
+            assert interference(moved[a], moved[b]) <= 0.01, (a, b, travel)
+    assert any(all(interference(p, moved[r]) <= 0.05 for r in sides["a"] + sides["b"]) for p in pinions), travel
 
 
 @pytest.mark.slow
 def test_the_cage_leaves_no_sliver_by_the_access_holes():
     """A connector hole within join_wall (two beads of a 0.4 nozzle: the printability check's minimum) of a tab screw's
     access hole is joined to it - open through the plate where the sliver between them was - and only the -x pair is."""
-    from lib.gripper.body import connector_holes
+    from lib.gripper.layout import connector_holes
     from tests import built
 
     cage, b, c = built.part("gripper_cage"), G.base, G.cage
@@ -150,7 +155,7 @@ def test_the_cage_leaves_no_sliver_by_the_access_holes():
 def test_the_cage_meets_the_connector():
     """The cage's four screw holes on the connector's plate's (and their nuts' slots out to an edge); its cable's hole
     on the connector's bore; it seats on the plate's face."""
-    from lib.gripper.body import connector_holes
+    from lib.gripper.layout import connector_holes
     from tests import built
 
     cage = built.part("gripper_cage")

@@ -72,6 +72,13 @@ MULTI_BODY = {
     "wrist_roll_clamp_nuts": 4,
     "wrist_roll_connector_screws": 4,
     "wrist_roll_connector_nuts": 4,
+    # the gripper's: a rack's M3 screws + nuts (one set per jaw), the tab screws' and the cage's + nuts (its module's rows)
+    "gripper_rack_screws": 2,
+    "gripper_rack_nuts": 2,
+    "gripper_tab_screws": 4,
+    "gripper_tab_nuts": 4,
+    "gripper_cage_screws": 4,
+    "gripper_cage_nuts": 4,
     # the roll frame's back panel's magnets: a pair at each of its 4 points (its drive's row)
     "roll_back_magnets": 8,
     # the wrist frame's back panel's magnets, likewise (its drive's row)

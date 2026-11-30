@@ -114,7 +114,7 @@ plane), its rim and magnet pockets up, the grill's slots plain walls up from the
 ## 5. Attachment to the arm (`robot/`)
 `wrist_pitch_link` = `wrist_link#1` (the frame, its plate the wrist coupler) + `gt2_pulley_90t_wrist#1` and its bolts +
 `wrist_roll_drive#1:stator`; `wrist_roll_link` = `wrist_roll_drive#1:rotor` + the gripper's base body
-(`gripper#1:base`: the connector, the cage, the MG996R, the base, the pinion). `Joint("wrist_roll")` keeps its direction
+(`gripper#1:base`: the connector, the cage, the MG996R, the base, the pinion and their fasteners). `Joint("wrist_roll")` keeps its direction
 (the capture's roll axis, turned with the forearm); its origin is the capture's on that axis carried by the drive's shift
 onto R′ (`robot/frames.py WRIST_ROLL_ORIGIN`, on the retired `gt2_pulley_20t#1`). `nema17_pancake#1` and
 `gt2_pulley_20t#1` are retired (`lib/placements.py RETIRED`), `gripper_clamp_bracket` and the SolidWorks gripper dropped
