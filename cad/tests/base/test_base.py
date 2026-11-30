@@ -139,7 +139,8 @@ def test_default_changes_the_bore_and_the_ring_and_ends_at_the_joint(base, legac
     foot = DEFAULT.foot.r
     assert tuple(base.bounding_box().min) == pytest.approx((-foot, DEFAULT.shell.y0, -foot), abs=1e-6)   # deeper, on the foot
     lmax = legacy.bounding_box().max
-    assert tuple(base.bounding_box().max) == pytest.approx((DEFAULT.joint.split_x, lmax.Y, foot), abs=1e-6)   # the lobe is the mount's
+    x_keys = DEFAULT.joint.split_x + DEFAULT.key.depth                       # the lobe is the mount's; the joint's keys stand past the face
+    assert tuple(base.bounding_box().max) == pytest.approx((x_keys, lmax.Y, foot), abs=1e-6)
     assert is_inside(base, 0, -10, 21.15) and not is_inside(legacy, 0, -10, 21.15)   # the upper seat Ø42.4 -> Ø42.2
     assert is_inside(base, 0, -18, 21.5) and not is_inside(legacy, 0, -18, 21.5)     # the lower seat Ø43.4 -> Ø42.2
     assert not is_inside(base, 0, -13.8, 17) and is_inside(legacy, 0, -13.8, 17)     # the lip Ø31.73 -> Ø37.65

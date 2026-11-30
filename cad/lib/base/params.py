@@ -18,7 +18,7 @@ bolt-on motor mount (MountParams, parts/base/base_motor_mount) - the base's D ca
 it -, its motor seat on round holes YAW_MOTOR_X out and the belt's tensioner on its plate (YawIdlerParams); the walls
 j1_coupler's cone carried on down (ShellParams.r / draft: BASE_R, BASE_DRAFT) onto a Ø200 foot - a flange, a straight
 chamfer up the wall, screw holes (FootParams); a band of slits through both parts' walls (SlitParams); a tapered key
-on each of the mount's joint posts in a pocket in the base's (KeyParams), which line the two up; the base_yaw
+on each of the base's joint posts in a pocket in the mount's (KeyParams), which line the two up; the base_yaw
 home sensor's bracket hung under the motor plate on 2 M3 into nuts in hex pockets in the plate's top (YawHomeParams).
 
 Every number below was measured on the reference 2026-09-25 (vertex / face census; tests/base/test_base.py
@@ -193,8 +193,8 @@ class MountParams:
 @dataclass(frozen=True)
 class KeyParams:
     """[DESIGN] The joint's keys, which line the motor mount up on the base before the bolts clamp it (JointParams alone
-    left it the M4s' play in their holes): an upright key on each of the mount's posts' joint faces, z = +/- z off the
-    axis (between the bolts and the wall), in a pocket in the base's post facing it. Its section across (x, z) a V:
+    left it the M4s' play in their holes): an upright key on each of the base's posts' joint faces, z = +/- z off the
+    axis (between the bolts and the wall), in a pocket in the mount's post facing it. Its section across (x, z) a V:
     root_w wide on the joint face, tip_w at `depth` - 45 degree sides, which steer the mount in sideways and, printed a
     little fat, stop it a hair short instead of jamming; its ends (x, y) at 45 degrees too, its root on the face from
     foot above the bottom face to head under the plate's underside (lib/base/layout.py joint_key_y): every face upright
@@ -339,7 +339,7 @@ class BaseConfig:
     motor: MotorParams = MotorParams()
     joint: JointParams | None = None   # None: one part, the lobe included (the SolidWorks base)
     mount: MountParams | None = None   # the bolt-on motor mount (with joint)
-    key: KeyParams | None = None       # the joint's keys on the mount's posts, their pockets in the base's (with joint)
+    key: KeyParams | None = None       # the joint's keys on the base's posts, their pockets in the mount's (with joint)
     foot: FootParams | None = None     # None: the walls stand straight on the table (the SolidWorks base)
     idler: YawIdlerParams | None = None   # the belt's tensioner on the motor mount's plate (with mount)
     slits: SlitParams | None = None    # the slits through the base's and the mount's walls (with mount)

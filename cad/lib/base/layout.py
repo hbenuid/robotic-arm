@@ -216,12 +216,13 @@ def joint_key_y(cfg: BaseConfig = DEFAULT) -> tuple[float, float]:
 def joint_key_sections(cfg: BaseConfig = DEFAULT, *, extra: float = 0.0, past: float = 0.0,
                        sz: int = 1) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
     """One joint key's two sections (KeyParams) before any offset: across, (x, z) - the V, its root on the joint face
-    (x = split_x), its tip depth + extra toward -X (the 45 degree sides carried on: the tip `extra` narrower each side) -
-    and along, (x, y) - its 45 degree ends; both carried `past` back through the face along the same lines. The key at
-    z = sz * key.z; lib/base/body.py extrudes each, offsets them for the pocket and keeps their common part."""
+    (x = split_x), its tip depth + extra toward +X, into the mount (the 45 degree sides carried on: the tip `extra`
+    narrower each side) - and along, (x, y) - its 45 degree ends; both carried `past` back through the face, into the
+    base's post, along the same lines. The key at z = sz * key.z; lib/base/body.py extrudes each, offsets them for the
+    pocket and keeps their common part."""
     k, x0 = cfg.key, cfg.joint.split_x
     zc, hr, ht, d = sz * k.z, k.root_w / 2.0, k.tip_w / 2.0 - extra, k.depth + extra
-    xt, xb = x0 - d, x0 + past
+    xt, xb = x0 + d, x0 - past
     lo, hi = joint_key_y(cfg)
     across = [(xb, zc - hr - past), (xt, zc - ht), (xt, zc + ht), (xb, zc + hr + past)]
     along = [(xb, lo - past), (xt, lo + d), (xt, hi - d), (xb, hi + past)]
