@@ -13,7 +13,7 @@ import pytest
 
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import routines, server
-from robotic_arm.dashboard.bench import Bench, Refused
+from robotic_arm.dashboard.bench import ZERO_TRIES, Bench, Refused
 from robotic_arm.dashboard.bus import describe
 from robotic_arm.dashboard.rig import Rig
 from robotic_arm.fake import FakeBoard, FakeBoards
@@ -340,6 +340,37 @@ def test_no_move_before_a_board_that_came_on_is_zeroed(channel):
             # the reads skipped while it was silent come back within ~5 s (bus.py), then the zero goes out
             wait_until(lambda: zeroed(b) and len(frames(sim, Cmd.SET_ZERO)) == 2 and b.readout.counts == 0, 8.0)
             assert board.encoder_offset == 0
+        finally:
+            b.close()
+
+
+def test_a_board_that_misses_the_first_set_zeros_gets_it_again(channel):
+    board = FakeBoard(ELBOW, encoder_offset=1551, ignore={Cmd.SET_ZERO: 2})   # just powered: deaf to the first two
+    with FakeBoards(channel, [board]) as sim, CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: zeroed(b) and b.readout.counts == 0, 5.0)
+            assert len(frames(sim, Cmd.SET_ZERO)) == 3 and board.encoder_offset == 0
+            assert [n["text"] for n in b.notices][-1] == "Zero set: the board just came on (try 3)"
+        finally:
+            b.close()
+
+
+def test_moves_wait_for_set_zero_when_every_automatic_one_failed(channel):
+    board = FakeBoard(ELBOW, encoder_offset=1551, ignore={Cmd.SET_ZERO: 99})
+    with FakeBoards(channel, [board]) as sim, CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b._zero_failed and not b._zeroing, 5.0)
+            assert len(frames(sim, Cmd.SET_ZERO)) == ZERO_TRIES
+            assert "could not be set in 5 tries" in [n["text"] for n in b.notices][-1]
+            b.enable(True)
+            with pytest.raises(Refused, match="could not be set: press Set zero"):
+                b.move_to(1.0, 5, 2)
+            board.ignore.clear()
+            b.set_zero()                                 # the user's Set zero: moves may go out
+            b.touch()                                    # the page's ping: the tries took longer than PAGE_TIMEOUT_S
+            b.move_to(1.0, 5, 2)
         finally:
             b.close()
 

@@ -125,8 +125,9 @@ power loss clears them. Switched off, nothing limits the position: only the spee
 **Set zero when a board comes on**: after power-up a board's targets count from where it switched on, while its
 encoder reads the magnet's own angle, so every move would land that far off until Set zero or homing (base_yaw:
 1551 counts). So when a board comes on - the dashboard starts, or it answers again after a silence - the dashboard
-presses Set zero for it once it reports stopped, and refuses moves until then. The Set zero button stays for any
-other time.
+presses Set zero for it once it reports stopped, and refuses moves until then. A board just powered may miss it
+(the shoulder's did), so it tries up to five times; if none takes, moves stay refused until you press Set zero. The
+Set zero button stays for any other time.
 
 **Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
 anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s

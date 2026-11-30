@@ -22,7 +22,8 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   lost power, its encoder's zero moved.
 - A board that comes on - first seen, or back from a silence - gets Set zero (0x92) once it reports stopped, and no
   move goes out before: after power-on 0x31 reads the encoder's own angle while F4 / F5 count from the power-on
-  spot, so every target would land that far off (seen on V1.0.9: 1551 counts) until 0x92 or homing.
+  spot, so every target would land that far off (seen on V1.0.9: 1551 counts) until 0x92 or homing. A board just
+  powered may miss it: it is sent up to ZERO_TRIES times, and if none takes, moves wait for Set zero or homing.
 """
 
 from __future__ import annotations
@@ -71,6 +72,8 @@ COUNTS_PER_RPM_S = ENCODER_COUNTS_PER_REV / 60   # encoder counts per second at 
 PAGE_TIMEOUT_S = 2.0      # motion and tests stop when the page is silent this long (it pings every 0.25 s)
 OFFLINE_S = 1.0           # no reply for this long: the board is shown offline
 REPLY_S = 0.15            # the dashboard's commands wait this long for their reply
+ZERO_TRIES = 5            # a board that just came on gets Set zero up to this many times, ZERO_RETRY_S apart: the
+ZERO_RETRY_S = 0.3        # arm's shoulder board, just powered, missed the first one
 BENCH_RPM_CEILING = 1000  # the manual: no immediate stop (F7, acc 0) above 1000 RPM
 DEFAULT_JOINT_SPEED_CAP = 10.0
 MOTOR_DEG_PER_COUNT = 360.0 / ENCODER_COUNTS_PER_REV
@@ -214,6 +217,7 @@ class Bench:
         self._offline_since: float | None = None
         self._zero_pending = True               # Set zero once the board answers, stopped (the module's notes)
         self._zeroing = False
+        self._zero_failed = False               # every automatic try failed: moves wait for Set zero or homing
         self._version_asked = 0.0
         self._last_recording: list[tuple] = []
         self.routine = None                     # a routines.Routine while one runs or after it ends
@@ -654,7 +658,7 @@ class Bench:
             if self.mode == "joint":
                 self.zero_deg = self.joint_config.home_deg
                 self.reference = f"homed: the switch's edge is home_deg {self.joint_config.home_deg:g} deg"
-            self._zero_pending = False   # homing zeroes the coordinate and the encoder's reading alike
+            self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
             self._clear_user_limits("homing moved the encoder's zero")
 
     # --- bus replies and the safety tick (bus thread) -----------------------------------------------------------------
@@ -978,7 +982,7 @@ class Bench:
             deg = self.to_value(shift) if self.mode == "joint" and self.zero_deg is not None else None
         self._status_command(bytes([Cmd.SET_ZERO]), "set zero")
         with self._lock:
-            self._zero_pending = False
+            self._zero_pending = self._zero_failed = False
             self.readout.counts = 0
             lim = self.limits
             self.limits = replace(lim, count_lo=None if lim.count_lo is None else lim.count_lo - shift,
@@ -992,15 +996,28 @@ class Bench:
         if self._zero_pending or self._zeroing:
             raise Refused(f"{self.joint_config.name} just came on and its zero is not set yet: wait a moment, or "
                           "press Set zero")
+        if self._zero_failed:
+            raise Refused(f"{self.joint_config.name} came on and its zero could not be set: press Set zero")
 
     def _auto_zero(self) -> None:
-        """Set zero for a board that just came on (the tick starts it, off the bus thread: it waits for the reply)."""
+        """Set zero for a board that just came on (the tick starts it, off the bus thread: it waits for the replies),
+        up to ZERO_TRIES times."""
+        error: Refused | None = None
         try:
-            self.set_zero()
-            self.notice("Zero set: the board just came on")
-        except Refused as e:
-            self.notice(f"The board just came on and its zero could not be set ({e}): press Set zero before moving",
-                        "warn")
+            for attempt in range(ZERO_TRIES):
+                if attempt:
+                    time.sleep(ZERO_RETRY_S)
+                try:
+                    self.set_zero()
+                except Refused as e:
+                    error = e
+                    continue
+                self.notice("Zero set: the board just came on" + (f" (try {attempt + 1})" if attempt else ""))
+                return
+            with self._lock:
+                self._zero_failed = True
+            self.notice(f"The board just came on and its zero could not be set in {ZERO_TRIES} tries ({error}): "
+                        "moves wait until you press Set zero", "warn")
         finally:
             with self._lock:
                 self._zeroing = False

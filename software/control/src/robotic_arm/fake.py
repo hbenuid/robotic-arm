@@ -49,6 +49,7 @@ class FakeBoard:
     hardware: int = 2               # S42D_CAN
     firmware: bytes = b"\x01\x00\x09"
     bootloader: int | None = 0x20   # None: 0x40 sends no boot version, as the arm's V1.0.6 boards
+    ignore: dict[int, int] = field(default_factory=dict)      # code -> how many more of its frames go unheard (booting)
     millivolts: int = 24_000
     milliamps: int = 0
     home_status: tuple[int, ...] = (1, 1)
@@ -236,6 +237,9 @@ class FakeBoards:
             return   # a bad check byte: ignored, as a board does
         board.last_seen = time.monotonic()
         if not board.respond:
+            return
+        if board.ignore.get(body[0], 0) > 0:
+            board.ignore[body[0]] -= 1
             return
         if body[0] == SET_CAN_ID and len(body) == 3:
             self._set_can_id(board, int.from_bytes(body[1:3], "big"))
