@@ -4,7 +4,7 @@ A six-joint desktop robot arm with a parallel gripper: its CAD, and the software
 motors over CAN (a CANable USB adapter: slcan on macOS, Linux and Windows, or socketcan on Linux).
 
 The repo splits CAD from everything else: `cad/` (the build123d CAD, its own uv project) and `software/` —
-`software/control/` (the `robotic_arm` motor-control package and its CLIs, its own uv project) and
+`software/control/` (the `robotic_arm` motor-control package and its dashboard, its own uv project) and
 `software/firmware/` (microcontroller firmware). The root holds only repo-wide files (docs, `.github/`, `.githooks/`,
 `.claude/`, git config, the VS Code workspace).
 
@@ -118,7 +118,7 @@ writes (no hash gate, no snapshots, no commits). The runners are a third machine
 equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## Software (`software/`)
-- `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its CLIs, its own uv project; its tests
+- `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its dashboard, its own uv project; its tests
   run on python-can's virtual bus and simulated boards (`uv run pytest` there), never on the arm. Its rules — the
   layers, what other projects rely on, `config.py`'s link to the CAD, the MKS manual the bytes follow — are
   `software/control/AGENTS.md`, which loads when you work there; setup and use are its `README.md`.
@@ -127,8 +127,8 @@ equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## CAD (`cad/`)
 - `cad/` is a **separate uv project** (Python 3.14, build123d) — the motor-control
-  project (`software/control/`) never depends on it, and `software/control/launch.bat` never installs it. Never run
-  CAD code with the motor-control venv.
+  project (`software/control/`) never depends on it, and `software/control/launch_dashboard.bat` never installs it.
+  Never run CAD code with the motor-control venv.
 - Work from `cad/` via `./cadtool …` (`./cadtool help` lists the commands). Start at `cad/AGENTS.md` — the map and the
   rules for every folder; each folder's own AGENTS.md (`parts/`, `assemblies/`, `robot/`, `lib/`, `tests/`, `tools/`,
   `reference/`, `vendor/`) loads when you work there.

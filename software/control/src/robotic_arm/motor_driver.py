@@ -276,11 +276,6 @@ class MotorDriver:
         frame = self._can.receive(self._can_id, timeout, match=lambda f: (r := self.parse(f)) is not None and r.code == code)
         return None if frame is None else self.parse(frame)
 
-    def raw_command(self, data: bytes, timeout: float = REPLY_TIMEOUT_S) -> bytes | None:
-        """Send `data` (no check byte) and return the reply's bytes without the check byte, data[0] the code."""
-        reply = self.request(data, timeout)
-        return None if reply is None else reply.data
-
     def _status(self, data: bytes, timeout: float = REPLY_TIMEOUT_S) -> int | None:
         reply = self.request(data, timeout)
         return None if reply is None else reply.status

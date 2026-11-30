@@ -95,14 +95,6 @@ class CANInterface:
         self._pending.extend(keep)
         return dropped
 
-    def drain(self) -> int:
-        """Drop every kept frame and every frame waiting on the bus; returns how many."""
-        dropped = len(self._pending)
-        self._pending.clear()
-        while self._bus.recv(timeout=0.0) is not None:
-            dropped += 1
-        return dropped
-
     def reopen(self) -> None:
         """Shut the bus down and open it again with the same arguments: an adapter that dropped off (unplugged, its
         USB reset) and is back. Raises as the constructor does while it is still gone; the kept frames are dropped."""

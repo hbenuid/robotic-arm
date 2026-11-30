@@ -4,11 +4,11 @@ Every byte here was checked against the **MKS SERVO42D/57D CAN User Manual V1.0.
 not kept in this repo); § numbers are the manual's. `src/robotic_arm/motor_driver.py` implements it and
 `tests/test_motor_driver.py` checks the frames against the manual's own examples.
 
-**Which firmware the arm's boards run is not known yet** (`cad/docs/open_issues.md`). Read it with `0x40` (the CLI's
-Read menu, `command_sweep`) or on the board's About menu. Where the manual's version notes date a command, the
-"since" column says so. Older firmware may not have a command, or may answer it differently. The code takes either
-reply where the manual shows a difference (`0x3B`, `0x40`), leaves the newer byte out unless asked (`0x90`'s hm_mode,
-`0x91`'s mode), and sends the plain emergency stop unless asked for V1.0.9's immediate one.
+**Which firmware the arm's boards run is not known yet** (`cad/docs/open_issues.md`). Read it with `0x40` (the
+dashboard's firmware check, or its raw command box) or on the board's About menu. Where the manual's version notes
+date a command, the "since" column says so. Older firmware may not have a command, or may answer it differently.
+The code takes either reply where the manual shows a difference (`0x3B`, `0x40`), leaves the newer byte out unless
+asked (`0x90`'s hm_mode, `0x91`'s mode), and sends the plain emergency stop unless asked for V1.0.9's immediate one.
 
 The club's reference this replaces was compiled for the Arctos arm from the V1.0.5 manual. Its Arctos joint table,
 gear ratios, DH parameters, wiring and endstop sections do not apply to this arm and were left behind.
@@ -47,8 +47,8 @@ mode only (§3.6).
 ## Commands
 
 Request = the bytes after the CAN id and before the check byte. "since" = the version note that adds or changes the
-command; blank = in the first manual or not dated. ✓ = a `MotorDriver` method; the CLI sends the rest as raw
-commands.
+command; blank = in the first manual or not dated. ✓ = a `MotorDriver` method; the dashboard's raw command
+box sends the rest (not the codes that move the motor).
 
 ### Reads (§5.1, §5.4.3, §6.1, §9.2.1)
 
@@ -160,7 +160,7 @@ zero (§7.1). A board that starts on the switch first backs off it.
 - Calibrate unloaded, best before the motor goes into the arm. Recalibrate after the board first goes on a motor or
   the motor's wiring changes.
 - No immediate stop (`F7`, acc 0) above 1000 RPM. Use a ramp.
-- `F3 00` and the end of `command_sweep` free the shaft: support the arm first.
+- `F3 00` (disable) frees the shaft: support the arm first.
 - The heartbeat (`98`) stops a board that hears nothing for its period: a guard against a crashed host.
 
 ## Errata in manual V1.0.9

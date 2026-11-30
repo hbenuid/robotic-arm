@@ -14,21 +14,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # --- CAN bus --------------------------------------------------------------------------------------------------------
-# The CLI's defaults; `uv run launcher` passes the serial port it finds (or your --channel). The package itself takes
+# The dashboard's defaults (it finds the CANable's serial port itself, or takes --channel). The package itself takes
 # the channel and the python-can interface as parameters: "slcan" (a CANable with slcan firmware, a serial port) or
 # "socketcan" (candleLight firmware on Linux, the bitrate set by `ip link`, not here).
 CAN_INTERFACE = "slcan"
-CAN_CHANNEL = "/dev/tty.usbmodem1101"   # a placeholder for direct runs
 CAN_BITRATE = 500_000                   # the MKS factory default (CanRate 500K)
 
 # --- MKS boards -----------------------------------------------------------------------------------------------------
 ENCODER_COUNTS_PER_REV = 0x4000   # 16384 counts per motor turn (the 0x31 coordinate)
 REPLY_TIMEOUT_S = 1.0             # how long a blocking request waits for its reply
 
-# --- CLI motion defaults ----------------------------------------------------------------------------------------------
-# Motor RPM: through this arm's reductions 60 RPM is 60 deg/s at base_yaw (6:1) and 180 deg/s at wrist_roll (2:1).
-DEFAULT_SPEED = 60
-DEFAULT_ACC = 2       # 0-255, low = a gentle ramp
+# --- motion -----------------------------------------------------------------------------------------------------------
+DEFAULT_ACC = 2       # the board's ramp a stop takes before any move set one: 0-255, low = a gentle ramp
 
 
 @dataclass(frozen=True)

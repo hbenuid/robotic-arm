@@ -1,11 +1,11 @@
 # software/control — the arm's motor control
 
-`robotic_arm`, a Python package that drives the arm's MKS SERVO42D boards over CAN, plus its CLIs. It works through
+`robotic_arm`, a Python package that drives the arm's MKS SERVO42D boards over CAN, plus its dashboard. It works through
 a CANable (slcan firmware: any OS; candleLight firmware: socketcan on Linux) or python-can's virtual bus for tests.
 It is its own uv project and never depends on the CAD ([`cad/`](../../cad/README.md)). Other projects install it as
 a package (`uv add --editable <path>/software/control`; [`docs/architecture.md`](docs/architecture.md)).
 
-It grew out of the BU Robotics Club's Arctos control code. The layer design and the CLI come from there; the code is
+It grew out of the BU Robotics Club's Arctos control code. The layer design comes from there; the code is
 rewritten for this arm and checked against the MKS manual V1.0.9 ([`docs/mks_can_protocol.md`](docs/mks_can_protocol.md)).
 
 ## Hardware
@@ -24,10 +24,10 @@ which way each joint's encoder counts (`sign`), and which MKS firmware the board
 ### Windows
 
 1. Clone the repo.
-2. Double-click `software\control\launch.bat`. That's it.
+2. Double-click `software\control\launch_dashboard.bat`. That's it.
 
-The first run installs uv and the project's dependencies (~30 s); every later run goes straight to the motor
-controller menu.
+The first run installs uv and the project's dependencies (~30 s); every run then opens the dashboard in your
+browser.
 
 ### macOS / Linux
 
@@ -40,7 +40,7 @@ uv sync
 ```
 
 `uv sync` creates `software/control/.venv/`, installs `python-can`, `pyserial` and the package, and registers the
-`launcher` and `motor-control` commands.
+`dashboard` command.
 
 ## Configure the boards and the joint table
 
@@ -54,28 +54,10 @@ to 6 (wrist_roll). Set the ids with one new board on the bus at a time: they all
   ratios, limits and home angles are the CAD's (`cad/lib/params.py`), and `cad/tests/test_robot.py` fails if they
   drift. `gear_ratio` is **output turns per motor turn**, the reciprocal of the CAD's reductions (`1 / 22.5` for
   the elbow). A joint with no board on the bus gets `can_id=None`.
-- `CAN_INTERFACE`, `CAN_CHANNEL`, `CAN_BITRATE`: the CLI's defaults. `uv run launcher` passes the serial port it
-  finds.
-- `DEFAULT_SPEED` (motor RPM), `DEFAULT_ACC`, `REPLY_TIMEOUT_S`, `ENCODER_COUNTS_PER_REV`: usually left alone.
+- `CAN_INTERFACE`, `CAN_BITRATE`: the dashboard's defaults. It finds the CANable's serial port itself.
+- `DEFAULT_ACC`, `REPLY_TIMEOUT_S`, `ENCODER_COUNTS_PER_REV`: usually left alone.
 
-## Run
-
-```
-cd software/control
-uv run launcher                                     # finds the CANable (slcan) and opens the menu
-uv run launcher --channel /dev/ttyACM0              # a port of your choice (macOS /dev/cu.usbmodem*, Windows COM3)
-uv run motor-control --interface socketcan --channel can0   # candleLight firmware (Linux; `ip link` sets the bitrate)
-uv run motor-control --fake                         # simulated boards, no hardware
-```
-
-(Windows: double-click `software\control\launch.bat`; it runs the same thing.)
-
-**Safety**: `Ctrl+C` at any time sends an emergency stop to every board in `JOINTS` before exiting. A board whose
-CAN id is not there is not stopped. Disabling a motor frees its joint: support the arm first. A safe first command
-(no motion): `[0] Select motor → [1] Read / Status → [8] Read version (0x40)`, which also tells you the board's
-firmware.
-
-### The dashboard
+## Run: the dashboard
 
 A page in your browser for driving and testing the boards on the bus, served from your own machine. It starts with
 `--joint`'s board and adds every other board whose CAN id is a joint's in `config.JOINTS`, at the start and, as
@@ -86,11 +68,15 @@ drive, graph and test. **Move together** gives each motor a target and starts th
 arrive together; if one move is refused, nothing moves. STOP stops them all.
 
 ```
+cd software/control
 uv run dashboard                                    # finds the CANable (slcan), opens http://127.0.0.1:8765/
 uv run dashboard --joint elbow_pitch                # the joint to start on (the page can change it)
-uv run dashboard --channel /dev/cu.usbmodem…        # a port of your choice
+uv run dashboard --channel /dev/cu.usbmodem…        # a port of your choice (Linux /dev/ttyACM0, Windows COM3)
+uv run dashboard --interface socketcan --channel can0   # candleLight firmware (Linux; `ip link` sets the bitrate)
 uv run dashboard --fake                             # simulated boards that move in time, no hardware
 ```
+
+(On Windows, double-clicking `software\control\launch_dashboard.bat` runs `uv run dashboard`.)
 
 It shows the board's readouts live (position, speed, status, enable, stall, the home switch on IN_1, voltage,
 current, angle error), with position and speed graphed, and every CAN frame in a log. From it you can:
@@ -140,28 +126,16 @@ goes quiet for 2 s (tab closed, laptop asleep). The constant-speed run is bench 
 A board that goes silent and comes back loses its reference and your limits, in case it lost power. The raw command
 box refuses the commands that move the motor, and the factory reset: its button sits folded away under Danger on the
 Advanced tab. Ctrl+C in the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
+Disabling a motor frees its joint: support the arm first.
 If the CAN adapter drops off (unplugged, a USB reset), the page says so (red under the board's name, and a notice),
 nothing queued then goes out later, and the dashboard reopens the adapter by itself every second until it is back.
 Until then nothing reaches the boards, not even STOP: a moving motor finishes its move, a jog its 2 s lead, and a
 speed run goes on until you cut the motor power.
 
-### Checking one board
-
-`command_sweep` runs the club's command check on **one** board, named by its CAN id:
-
-```
-uv run python -m robotic_arm.command_sweep --interface slcan --channel /dev/ttyACM0 --can-id 1
-uv run python -m robotic_arm.command_sweep --interface slcan --channel /dev/ttyACM0 --can-id 1 --motion
-```
-
-Without `--motion` it only reads. With it, after you type `MOVE` at a terminal, it enables and disables the motor,
-moves it 90° of the motor out and back (`--move-motor-deg`), spins it briefly, stops it and disables it. Before
-asking, it shows what that move is at each joint.
-
 ## Layout
 
 ```
-launch.bat                     Windows double-click launcher
+launch_dashboard.bat           Windows double-click: runs the dashboard
 src/robotic_arm/
   config.py                    the joint table, CAN bus defaults, motion defaults
   can_interface.py             layer 1: python-can frames with timestamps
@@ -169,16 +143,13 @@ src/robotic_arm/
   joint.py                     layer 3: degrees <-> counts, limits
   arm.py                       layer 4: every board - send all, collect, e-stop all, checked moves
   fake.py                      simulated boards on the virtual bus
-  motor_control.py             the interactive CLI (`motor-control`)
-  launcher.py                  finds the adapter, runs the CLI (`launcher`)
-  command_sweep.py             one board's command check
   dashboard/                   the dashboard (`dashboard`): every board on the bus, in the browser
     bus.py                       the one thread on the CAN bus: queue, polls, replies, log
     bench.py                     one motor: units, limits, the safety rules
     rig.py                       every motor on the page: the active one, STOP all, moves together
     routines.py                  the tests and bring-up checks
     shaping.py                   S-curve moves: the speed streamed to the board as F5 updates
-    server.py                    the local HTTP server and the command
+    server.py                    the local HTTP server and the command; finds the CANable
     static/                      the page (HTML, CSS, JS)
 tests/                         pytest, on the virtual bus and the fake boards
 docs/architecture.md           the layers, using the package, the plan for the next layers

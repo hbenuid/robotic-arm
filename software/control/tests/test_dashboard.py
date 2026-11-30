@@ -723,6 +723,28 @@ def test_calibration_is_refused_in_joint_mode(bench):
 # --- the HTTP server ------------------------------------------------------------------------------------------------------
 
 
+class _Port:
+    def __init__(self, device: str, description: str = "", manufacturer: str | None = None) -> None:
+        self.device, self.description, self.manufacturer = device, description, manufacturer
+
+
+@pytest.mark.parametrize(("ports", "expected"), [
+    ([_Port("/dev/cu.only")], "/dev/cu.only"),
+    ([_Port("/dev/cu.Bluetooth", "Bluetooth"), _Port("/dev/cu.usbmodem1", "CANable2 b158aa7")], "/dev/cu.usbmodem1"),
+    ([_Port("/dev/ttyACM0", "USB", "canable.io"), _Port("/dev/ttyS0", "serial")], "/dev/ttyACM0"),
+    ([_Port("/dev/a", "x"), _Port("/dev/b", "y")], "/dev/a"),                      # neither says CANable: the first
+])
+def test_the_dashboard_finds_the_canable(monkeypatch, ports, expected):
+    monkeypatch.setattr(server.list_ports, "comports", lambda: ports)
+    assert server.find_can_port() == expected
+
+
+def test_no_serial_port_ends_the_run(monkeypatch):
+    monkeypatch.setattr(server.list_ports, "comports", list)
+    with pytest.raises(SystemExit, match="No serial ports"):
+        server.find_can_port()
+
+
 @pytest.fixture
 def rig(channel: str, sim: FakeBoards) -> Iterator[Rig]:
     can = CANInterface(channel, "virtual", bitrate=None)
