@@ -297,7 +297,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"the page's port (default {DEFAULT_PORT})")
     parser.add_argument("--no-browser", action="store_true", help="do not open the page")
     parser.add_argument("--no-scan", action="store_true",
-                        help="only --joint's board: do not look for the others at start (the page can add them)")
+                        help="only --joint's board: do not look for the others, at start or as they come on "
+                             "(the page can add them)")
     return parser.parse_args(argv)
 
 
@@ -334,6 +335,7 @@ def main(argv: list[str] | None = None) -> None:
         added = rig.discover(1, 16)
         names = [f"{rig.motors[k].joint_config.name} (id {rig.motors[k].can_id})" for k in rig.ordered()]
         print(f"Motors: {', '.join(names)}" + (f" - {len(added)} found on the bus" if added else ""))
+        rig.watch()   # and the boards that come on later
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Dashboard: {url}   (Ctrl+C stops every moving motor and quits)", flush=True)
 

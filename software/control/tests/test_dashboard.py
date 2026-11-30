@@ -9,9 +9,12 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 
+import can
 import pytest
 
 from robotic_arm.can_interface import CANInterface
+from robotic_arm.dashboard import bench as bench_module
+from robotic_arm.dashboard import bus as bus_module
 from robotic_arm.dashboard import routines, server
 from robotic_arm.dashboard.bench import Bench, Refused
 from robotic_arm.dashboard.bus import describe
@@ -335,11 +338,72 @@ def test_no_move_before_a_board_that_came_on_is_zeroed(channel):
             assert len(frames(sim, Cmd.SET_ZERO)) == 1
             board.respond = False                        # a power cut: back, it reads its own angle again
             wait_until(lambda: not b._online, 2.5)
+            assert b.worker.skipped_reads(ELBOW) == []   # silent: its reads are not taken as unsupported
             board.encoder_offset = 700
             board.respond = True
-            # the reads skipped while it was silent come back within ~5 s (bus.py), then the zero goes out
-            wait_until(lambda: zeroed(b) and len(frames(sim, Cmd.SET_ZERO)) == 2 and b.readout.counts == 0, 8.0)
+            wait_until(lambda: zeroed(b) and len(frames(sim, Cmd.SET_ZERO)) == 2 and b.readout.counts == 0, 2.0)
             assert board.encoder_offset == 0
+        finally:
+            b.close()
+
+
+def test_a_board_that_misses_the_first_set_zeros_gets_it_again(channel):
+    board = FakeBoard(ELBOW, encoder_offset=1551, ignore={Cmd.SET_ZERO: 2})   # just powered: deaf to the first two
+    with FakeBoards(channel, [board]) as sim, CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: zeroed(b) and b.readout.counts == 0, 5.0)
+            assert len(frames(sim, Cmd.SET_ZERO)) == 3 and board.encoder_offset == 0
+            assert [n["text"] for n in b.notices][-1] == "Zero set: the board just came on (try 3)"
+        finally:
+            b.close()
+
+
+def test_a_late_set_zero_reply_counts(channel):
+    # the arm's shoulder board, just powered, answered its 0x92 1.4-1.8 s late
+    board = FakeBoard(ELBOW, encoder_offset=1551, delay={Cmd.SET_ZERO: 0.4})
+    with FakeBoards(channel, [board]) as sim, CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: zeroed(b) and b.readout.counts == 0, 5.0)
+            assert len(frames(sim, Cmd.SET_ZERO)) == 1 and board.encoder_offset == 0
+            assert [n["text"] for n in b.notices][-1] == "Zero set: the board just came on (it answered late)"
+        finally:
+            b.close()
+
+
+def test_a_set_zero_answered_after_the_tries_ended_counts(channel, monkeypatch):
+    monkeypatch.setattr(bench_module, "ZERO_WINDOW_S", 0.5)
+    board = FakeBoard(ELBOW, encoder_offset=1551, delay={Cmd.SET_ZERO: 1.5})
+    with FakeBoards(channel, [board]), CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b._zero_failed and not b._zeroing, 3.0)
+            wait_until(lambda: not b._zero_failed, 3.0)  # the late status 1
+            assert [n["text"] for n in b.notices][-1] == "Zero set: the board answered a Set zero late"
+            b.touch()
+            b.enable(True)
+            b.move_to(1.0, 5, 2)
+        finally:
+            b.close()
+
+
+def test_moves_wait_for_set_zero_when_every_automatic_one_failed(channel, monkeypatch):
+    monkeypatch.setattr(bench_module, "ZERO_WINDOW_S", 1.5)
+    board = FakeBoard(ELBOW, encoder_offset=1551, ignore={Cmd.SET_ZERO: 99})
+    with FakeBoards(channel, [board]) as sim, CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b._zero_failed and not b._zeroing, 5.0)
+            assert len(frames(sim, Cmd.SET_ZERO)) >= 2
+            assert "could not be set in 1.5 s" in [n["text"] for n in b.notices][-1]
+            b.enable(True)
+            with pytest.raises(Refused, match="could not be set: press Set zero"):
+                b.move_to(1.0, 5, 2)
+            board.ignore.clear()
+            b.set_zero()                                 # the user's Set zero: moves may go out
+            b.touch()                                    # the page's ping: the tries took longer than PAGE_TIMEOUT_S
+            b.move_to(1.0, 5, 2)
         finally:
             b.close()
 
@@ -506,10 +570,55 @@ def test_a_can_id_change_nothing_answers_is_refused(bench, sim):
     assert bench.can_id == ELBOW and bench.worker.poll_ids == [ELBOW]   # still polling the old id
 
 
+@pytest.mark.parametrize("gap", [True, False])
+def test_frames_to_one_board_go_apart_so_none_is_lost(channel, monkeypatch, gap):
+    if not gap:
+        monkeypatch.setattr(bus_module, "TX_GAP_S", 0.0)   # the fake does lose back-to-back frames
+    board = FakeBoard(ELBOW, drop_within_s=0.0005)
+    with FakeBoards(channel, [board]), CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b._online)
+            missed = b.worker.counts["missed"]
+            time.sleep(1.0)
+            assert (b.worker.counts["missed"] == missed) == gap
+        finally:
+            b.close()
+
+
+def test_a_read_the_board_lacks_is_skipped_but_not_a_silent_boards(channel):
+    board = FakeBoard(ELBOW, ignore={Cmd.READ_POWER: 10**6})   # 0x38 is V1.0.9's: the arm's V1.0.6 boards lack it
+    with FakeBoards(channel, [board]), CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b.worker.skipped_reads(ELBOW) == [Cmd.READ_POWER], 5.0)
+            board.respond = False                        # switched off
+            wait_until(lambda: not b._online, 2.5)
+            time.sleep(0.3)
+            assert b.worker.skipped_reads(ELBOW) == [Cmd.READ_POWER]
+        finally:
+            b.close()
+
+
 def test_the_scan_finds_every_board(bench):
     found = bench.scan(1, 10)
     assert [f["can_id"] for f in found] == [1, 2, 3, 4, 5, 6]
     assert found[0]["firmware"] == "1.0.9"
+
+
+def test_a_v1_0_6_board_reads_as_1_0_6(channel):
+    board = FakeBoard(ELBOW, firmware=b"\x01\x00\x06", bootloader=None)   # 0x40 sends no boot version (the arm's)
+    with FakeBoards(channel, [board]), CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b.readout.version is not None)
+            assert b.readout.version == "1.0.6 (S42D_CAN)"
+            assert b.scan(ELBOW, ELBOW)[0]["firmware"] == "1.0.6"
+            r = run(b, "firmware")
+            assert r.status == "done", r.error
+            assert "firmware 1.0.6" in r.summary[0] and ["0x40 bootloader", "not sent (V1.0.9 sends it)"] in r.rows
+        finally:
+            b.close()
 
 
 # --- the tests (routines) ---------------------------------------------------------------------------------------------
@@ -623,6 +732,87 @@ def test_the_page_lists_the_motors_by_can_id(rig):
     rig.set_active(wrist)
     rig.remove_motor(wrist)
     assert rig.active == base                            # the active one gone: the first on the page takes over
+
+
+def test_the_watch_adds_a_board_that_comes_on_later_but_not_one_taken_off(channel):
+    elbow = FakeBoard(ELBOW, respond=False)              # not powered yet
+    with FakeBoards(channel, [FakeBoard(2), elbow]), CANInterface(channel, "virtual", bitrate=None) as can:
+        r = Rig(can, max_joint_speed=60.0)
+        try:
+            r.add_motor("shoulder_pitch", 2)
+            r.watch(0.05)
+            time.sleep(0.3)
+            assert len(r.motors) == 1
+            elbow.respond = True                         # powered on
+            wait_until(lambda: len(r.motors) == 2)
+            key = next(k for k, b in r.motors.items() if b.can_id == ELBOW)
+            assert r.bench(key).joint_config.name == "elbow_pitch"
+            assert "Added elbow_pitch at CAN id 3 - its board came on" in [n["text"] for n in r.notices.since(0)]
+            r.remove_motor(key)                          # taken off: stays off
+            time.sleep(0.3)
+            assert len(r.motors) == 1
+            r.add_motor("elbow_pitch", ELBOW)            # added by hand: back
+        finally:
+            r.close()
+
+
+def test_the_watch_does_not_add_a_board_whose_can_id_is_changing(channel):
+    with FakeBoards(channel, [FakeBoard(ELBOW)]), CANInterface(channel, "virtual", bitrate=None) as can:
+        r = Rig(can, max_joint_speed=60.0)
+        try:
+            r.add_motor("elbow_pitch", ELBOW)
+            wait_until(lambda: r.bench().readout.counts is not None)
+            r.watch(0.02)                                # asks id 5 again and again while the board moves there
+            assert r.bench().write_setting(0x8B, 5).startswith("CAN id set to 5")
+            time.sleep(0.2)
+            assert [b.can_id for b in r.motors.values()] == [5]
+        finally:
+            r.close()
+
+
+class DroppingCAN(CANInterface):
+    """A bus whose adapter drops off while `gone`: reads raise and reopening fails, as the arm's CANable did."""
+
+    gone = False
+
+    def receive(self, can_id=None, timeout=1.0, match=None):
+        if self.gone:
+            raise can.CanOperationError("Could not read from serial device")
+        return super().receive(can_id, timeout, match)
+
+    def reopen(self) -> None:
+        if self.gone:
+            raise can.CanOperationError("could not open port")
+        super().reopen()
+
+
+def test_a_lost_adapter_is_reported_nothing_goes_out_and_it_reconnects(channel):
+    with FakeBoards(channel, [FakeBoard(ELBOW, simulate=True)]) as sim, \
+            DroppingCAN(channel, "virtual", bitrate=None) as bus:
+        r = Rig(bus, max_joint_speed=60.0)
+        try:
+            r.add_motor("elbow_pitch", ELBOW)
+            b = r.bench()
+            wait_until(lambda: b.readout.counts is not None and zeroed(b))
+            bus.gone = True                              # unplugged
+            wait_until(lambda: r.worker.lost)
+            assert "CAN adapter lost (CanOperationError" in known(b.state()["bus_error"])
+            texts = [n["text"] for n in r.notices.since(0)]
+            assert any(t.startswith("CAN adapter lost") and "not even STOP" in t for t in texts)
+            sent = len(sim.received)
+            with pytest.raises(Refused, match="no reply"):
+                b.enable(True)                           # dropped, not kept for later
+            time.sleep(0.3)
+            assert len(sim.received) == sent             # no polling, no frame queued meanwhile
+            wait_until(lambda: not b._online, 2.5)
+            bus.gone = False                             # plugged back in
+            wait_until(lambda: not r.worker.lost and b._online, 3.0)
+            assert r.worker.bus_error is None and r.worker._thread.is_alive()
+            assert any(n["text"].startswith("CAN adapter back") for n in r.notices.since(0))
+            assert len(sim.received) > sent and not any(f.data[0] == Cmd.ENABLE for f in sim.received[sent:])
+            wait_until(lambda: zeroed(b) and len(frames(sim, Cmd.SET_ZERO)) == 2)   # a silence: zeroed again
+        finally:
+            r.close()
 
 
 def test_discover_adds_the_boards_whose_id_is_a_joints(rig):

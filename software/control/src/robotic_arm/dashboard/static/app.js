@@ -164,6 +164,7 @@ function render(st) {
   // identity, mode
   $("board-name").textContent = `${st.joint} · id ${st.can_id}`;
   $("conn").textContent = st.bus_error ? `bus error: ${st.bus_error}` : `${st.online ? "online" : "OFFLINE"} · ${st.label}`;
+  $("conn").classList.toggle("err", !!st.bus_error);
   $("online-dot").classList.toggle("on", st.online);
   $("mode-joint").classList.toggle("on", joint_mode);
   $("mode-bench").classList.toggle("on", !joint_mode);

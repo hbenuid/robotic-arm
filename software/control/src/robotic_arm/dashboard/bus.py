@@ -5,6 +5,16 @@ goes through one worker thread. It sends what the other threads queue (a stop ju
 board's readouts, hands each reply to the waiter that asked for it, keeps every other reply as an event (a move's
 second reply, when it ends), and logs every frame. It never blocks for more than a few milliseconds, so a stop goes
 out at once.
+
+Frames to one board go at least TX_GAP_S apart. Measured on the arm (V1.0.6 boards, 20 s of the dashboard's polling,
+no adapter error): sent back to back (~0.25 ms apart at 500 kbit/s), the first of a board's burst was always
+answered, the second missed 0.1 %, the third (0xF1) 1.2 %, the fourth (a slow read) 2-5 %, whether or not another
+board was polled too; 1 ms apart, none of 4400 was missed. A stop or a move behind the polls is as likely to go.
+
+A read that fails (the adapter dropped off: unplugged, its USB reset - seen on the arm's CANable as "Device not
+configured") marks the bus lost instead of ending the thread: `bus_error` says so, the owner's `notify` gets a
+notice, every frame still queued is dropped (none goes out late, after the adapter is back), polling pauses, and the
+bus is reopened every RECONNECT_S until it opens. The boards' silence meanwhile is handled as any silence (bench.py).
 """
 
 from __future__ import annotations
@@ -21,8 +31,11 @@ from robotic_arm.motor_driver import Checksum, Cmd, MotorDriver, Reply
 
 RECEIVE_S = 0.002          # the worker's longest wait on the bus: how late a queued stop can go out
 POLL_REPLY_S = 0.1         # a poll read not answered in this long counts as missed
+TX_GAP_S = 0.001           # the shortest time between two frames to one board (the module's notes)
 UNSUPPORTED_AFTER = 5      # misses in a row (while the board answers other reads) before a read is skipped
 UNSUPPORTED_RETRY_S = 5.0  # a skipped read is tried again after this long
+RECONNECT_S = 1.0          # a lost bus is reopened this often
+FLAP_S = 10.0              # a bus lost again this soon after it came back gets no new notice (the log has it)
 LOG_MAX = 4000
 EVENTS_MAX = 2000
 
@@ -102,7 +115,7 @@ class BusWorker:
         self._can = can
         self._checksum = checksum
         self._drivers: dict[int, MotorDriver] = {}
-        self._out: collections.deque[tuple[int, bytes, _Waiter | None, bool]] = collections.deque()
+        self._out: collections.deque[tuple[int, bytes, _Waiter | None, bool]] = collections.deque()   # .., quiet
         self._out_lock = threading.Lock()
         self._waiters: list[_Waiter] = []
         self._cond = threading.Condition()
@@ -116,6 +129,12 @@ class BusWorker:
         self._plans: dict[int, _PollPlan] = {}   # can_id -> its polling, under _poll_lock
         self.last_reply: dict[int, float] = {}   # can_id -> time.monotonic() of its last checked reply
         self.bus_error: str | None = None
+        self.notify: Callable[[str, str], None] | None = None   # (text, level): the owner's notices, for the page
+        self._lost_at: float | None = None       # the bus was lost (a read failed) at this time.monotonic()
+        self._reopen_at = 0.0
+        self._back_at = -1e9                     # the last reopen that worked
+        self._last_tx: dict[int, float] = {}     # can_id -> time.monotonic() of the last frame sent to it
+        self._lost_shown = True                  # the loss got a notice: so does the return
         # every key there from the start: the page's threads copy it while the worker counts
         self.counts = collections.Counter(tx=0, rx=0, missed=0, bad=0, bus_error=0)
         self._tick_error_at = 0.0
@@ -141,13 +160,14 @@ class BusWorker:
 
     def submit(self, can_id: int, data: bytes, *, code: int | None = None, timeout: float = 0.15,
                accept: Callable[[Reply], bool] | None = None, priority: bool = False,
-               wait: bool = True) -> Future[Reply | None]:
+               wait: bool = True, quiet: bool = False) -> Future[Reply | None]:
         """Queue `data` (no check byte) for `can_id`. With `wait`, the future resolves to the board's reply with
-        `code` (default: the request's own) or None after `timeout`; without, it resolves None once sent."""
+        `code` (default: the request's own) or None after `timeout`; without, it resolves None once sent. A `quiet`
+        frame is not logged (as a poll read is not)."""
         self.driver(can_id).encode(data)   # a bad length raises here, in the caller's thread
         waiter = _Waiter(can_id, data[0] if code is None else code, timeout, accept) if wait else None
         with self._out_lock:
-            item = (can_id, bytes(data), waiter, wait)
+            item = (can_id, bytes(data), waiter, quiet)
             if priority:
                 self._out.appendleft(item)
             else:
@@ -159,9 +179,10 @@ class BusWorker:
         return waiter.future
 
     def request(self, can_id: int, data: bytes, *, code: int | None = None, timeout: float = 0.15,
-                accept: Callable[[Reply], bool] | None = None, priority: bool = False) -> Reply | None:
+                accept: Callable[[Reply], bool] | None = None, priority: bool = False,
+                quiet: bool = False) -> Reply | None:
         """submit() and wait for the reply (None: none came)."""
-        future = self.submit(can_id, data, code=code, timeout=timeout, accept=accept, priority=priority)
+        future = self.submit(can_id, data, code=code, timeout=timeout, accept=accept, priority=priority, quiet=quiet)
         try:
             return future.result(timeout + 2.0)
         except TimeoutError:
@@ -256,12 +277,23 @@ class BusWorker:
             self._log_seq += 1
             self._log.append(LogEntry(self._log_seq, time.time(), direction, can_id, raw.hex(" "), text))
 
+    @property
+    def lost(self) -> bool:
+        """The bus is lost (the module's notes) and not reopened yet."""
+        return self._lost_at is not None
+
     def _run(self) -> None:
         while not self._stop.is_set():
             now = time.monotonic()
-            self._flush(now)
-            self._poll(now)
-            self._receive()
+            lost_at = self._lost_at
+            if lost_at is not None:
+                self._drop_queued()
+                self._reopen(now, lost_at)
+                self._stop.wait(0.01)
+            else:
+                self._flush(now)
+                self._poll(now)
+                self._receive()
             self._expire(time.monotonic())
             for _, on_tick in self._listeners:
                 try:
@@ -273,18 +305,67 @@ class BusWorker:
         for waiter in self._waiters:
             waiter.future.set_result(None)
 
+    def _lose(self, error: Exception) -> None:
+        """A read failed: the adapter is gone (the module's notes)."""
+        now = time.monotonic()
+        self._lost_at, self._reopen_at = now, now + RECONNECT_S
+        self.counts["bus_error"] += 1
+        self.bus_error = f"CAN adapter lost ({type(error).__name__}: {error}) - reconnecting"
+        with self._poll_lock:
+            for plan in self._plans.values():
+                plan.inflight.clear()   # neither answered nor missed: nothing could answer
+        for waiter in self._waiters:
+            waiter.future.set_result(None)
+        self._waiters.clear()
+        self._drop_queued()
+        self._lost_shown = now - self._back_at > FLAP_S   # one that drops again at once: no notice pair every second
+        self._announce(f"{self.bus_error}. Nothing reaches the boards until it is back, not even STOP: cut the motor "
+                       "power to stop a motor that is moving", "warn", self._lost_shown)
+
+    def _drop_queued(self) -> None:
+        with self._out_lock:
+            dropped, self._out = list(self._out), collections.deque()
+        for _, _, waiter, _ in dropped:
+            if waiter is not None:
+                waiter.future.set_result(None)
+
+    def _reopen(self, now: float, lost_at: float) -> None:
+        if now < self._reopen_at:
+            return
+        self._reopen_at = now + RECONNECT_S
+        try:
+            self._can.reopen()
+        except Exception:  # noqa: BLE001 - still gone: try again in RECONNECT_S
+            return
+        self._lost_at, self.bus_error, self._back_at = None, None, now
+        self._announce(f"CAN adapter back after {now - lost_at:.0f} s: the boards are read again", "info",
+                       self._lost_shown)
+
+    def _announce(self, text: str, level: str, show: bool = True) -> None:
+        """A line in the log and, with `show`, a notice on the page."""
+        self.note(text)
+        if show and self.notify is not None:
+            try:
+                self.notify(text, level)
+            except Exception as e:  # noqa: BLE001 - as on_tick: report, keep the bus thread alive
+                self.note(f"internal error posting a notice: {e!r}")
+
     def _flush(self, now: float) -> None:
         while True:
             with self._out_lock:
                 if not self._out:
                     return
-                can_id, data, waiter, _ = self._out.popleft()
-            self._transmit(can_id, data, now, waiter, False)
+                can_id, data, waiter, quiet = self._out.popleft()
+            self._transmit(can_id, data, now, waiter, quiet)
 
-    def _transmit(self, can_id: int, data: bytes, now: float, waiter: _Waiter | None, is_poll: bool) -> bool:
+    def _transmit(self, can_id: int, data: bytes, now: float, waiter: _Waiter | None, quiet: bool) -> bool:
         driver = self.driver(can_id)
+        wait = self._last_tx.get(can_id, -1.0) + TX_GAP_S - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)   # at most TX_GAP_S: a board's burst of 3-4 frames takes 2-3 ms
         try:
             driver.send(data)
+            self._last_tx[can_id] = time.monotonic()
         except Exception as e:  # noqa: BLE001 - python-can, serial or OS: report it, keep the thread alive
             self.bus_error = f"{type(e).__name__}: {e}"
             self.counts["bus_error"] += 1
@@ -294,7 +375,7 @@ class BusWorker:
             return False
         self.bus_error = None
         self.counts["tx"] += 1
-        if not is_poll or self.log_polls:
+        if not quiet or self.log_polls:
             self._add_log("tx", can_id, driver.encode(data), describe("tx", data))
         if waiter is not None:
             waiter.deadline = now + waiter.deadline   # submit() stored the timeout; it runs from the send
@@ -326,10 +407,17 @@ class BusWorker:
                         plan.inflight.pop(code, None)
 
     def _receive(self) -> None:
-        frame = self._can.receive(timeout=RECEIVE_S)
+        frame = self._read(RECEIVE_S)
         while frame is not None:
             self._dispatch(frame)
-            frame = self._can.receive(timeout=0.0)
+            frame = self._read(0.0)
+
+    def _read(self, timeout: float) -> Frame | None:
+        try:
+            return self._can.receive(timeout=timeout)
+        except Exception as e:  # noqa: BLE001 - python-can, serial or OS: the adapter is gone, keep the thread alive
+            self._lose(e)
+            return None
 
     def _dispatch(self, frame: Frame) -> None:
         self.counts["rx"] += 1
@@ -346,6 +434,7 @@ class BusWorker:
             is_poll = plan is not None and reply.code in plan.inflight
             if is_poll:
                 del plan.inflight[reply.code]
+            if plan is not None:   # a late reply too: the board has this read after all
                 plan.misses[reply.code] = 0
                 plan.skipped.pop(reply.code, None)
         for waiter in list(self._waiters):
@@ -374,14 +463,21 @@ class BusWorker:
         notes: list[tuple[int, int]] = []
         with self._poll_lock:
             for can_id, plan in self._plans.items():
-                answered = now - self.last_reply.get(can_id, -1e9) < 1.0
+                last = self.last_reply.get(can_id, -1e9)
                 for code, deadline in list(plan.inflight.items()):
                     if now <= deadline:
                         continue
                     del plan.inflight[code]
                     self.counts["missed"] += 1
-                    plan.misses[code] += 1
-                    if answered and plan.misses[code] >= UNSUPPORTED_AFTER and code not in plan.skipped:
+                    # A miss counts toward "unsupported" only if the board answered something after this read went
+                    # out. Within a second of going silent (switched off) a board has still "answered recently",
+                    # and the fast reads were skipped as unsupported - after power-on 0x31 then came back only on
+                    # the 5 s retry, and the automatic Set zero found no fresh encoder reading (seen on the arm).
+                    if last > deadline - POLL_REPLY_S:
+                        plan.misses[code] += 1
+                    else:
+                        plan.misses[code] = 0   # a silent board, not a read it lacks
+                    if plan.misses[code] >= UNSUPPORTED_AFTER and code not in plan.skipped:
                         plan.skipped[code] = now + UNSUPPORTED_RETRY_S
                         notes.append((can_id, code))
                     elif code in plan.skipped:

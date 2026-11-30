@@ -138,17 +138,17 @@ def test_the_auto_reports_after_5_1_9_read_like_replies(peer, motor):
 # --- replies: firmware differences and the fake ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("body", "firmware"), [
-    ("40 12 01 00 09 20", b"\x01\x00\x09"),   # three version bytes (the table's "firmVer[3]")
-    ("40 12 01 09 20", b"\x01\x09"),          # two (its "Bytes 3-4")
+@pytest.mark.parametrize(("body", "text", "bootloader"), [
+    ("40 12 01 00 09 20", "1.0.9", 0x20),   # V1.0.9: firmVer[3], then the boot version
+    ("40 12 01 00 06", "1.0.6", None),      # the arm's V1.0.6 boards: no boot version
 ])
-def test_the_version_reply_takes_every_byte_between_byte2_and_the_boot_version(peer, motor, body, firmware):
+def test_the_version_reply_is_three_firmware_bytes_and_the_boot_version_if_sent(peer, motor, body, text, bootloader):
     raw = hexbytes(body)
     thread = answer_once(peer, raw + bytes([checksum(1, raw)]))
     version = motor.read_version(REPLY_S)
     thread.join()
-    assert version.calibrated and version.hardware == 2 and version.bootloader == 0x20
-    assert version.firmware == firmware
+    assert version.calibrated and version.hardware == 2 and version.bootloader == bootloader
+    assert version.firmware_text == text
 
 
 @pytest.mark.parametrize(("body", "statuses"), [("3B 01 02", (1, 2)), ("3B 01", (1,))])

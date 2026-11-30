@@ -48,7 +48,12 @@ class FakeBoard:
     calibrated: bool = True
     hardware: int = 2               # S42D_CAN
     firmware: bytes = b"\x01\x00\x09"
-    bootloader: int = 0x20
+    bootloader: int | None = 0x20   # None: 0x40 sends no boot version, as the arm's V1.0.6 boards
+    ignore: dict[int, int] = field(default_factory=dict)      # code -> how many more of its frames go unheard (booting)
+    delay: dict[int, float] = field(default_factory=dict)     # code -> its replies come this many s late (booting)
+    drop_within_s: float = 0.0      # a frame this soon after the board's previous one is lost (the arm's boards
+                                    # lose some sent back to back: dashboard/bus.py's TX_GAP_S)
+    last_frame_t: float = 0.0       # the bus's timestamp of the last frame to this board
     millivolts: int = 24_000
     milliamps: int = 0
     home_status: tuple[int, ...] = (1, 1)
@@ -112,6 +117,7 @@ class FakeBoards:
         self._can = CANInterface(channel, "virtual", bitrate=None)
         self._stop = threading.Event()
         self._next_report: dict[tuple[int, int], float] = {}
+        self._later: list[tuple[float, FakeBoard, bytes]] = []   # (due, board, reply): FakeBoard.delay's
         self._thread = threading.Thread(target=self._run, name=f"FakeBoards({channel})", daemon=True)
         self._thread.start()
 
@@ -145,6 +151,10 @@ class FakeBoards:
 
     def _tick(self) -> None:
         now = time.monotonic()
+        due = [x for x in self._later if x[0] <= now]
+        self._later = [x for x in self._later if x[0] > now]
+        for _, board, body in due:
+            self._reply(board, body)
         for board in self.boards.values():
             if board.heartbeat_ms and (now - board.last_seen) * 1000 > board.heartbeat_ms and not board.heartbeat_tripped:
                 board.heartbeat_tripped, board.speed_rpm, board.status = True, 0, 1
@@ -235,13 +245,21 @@ class FakeBoards:
         if check != checksum(board.can_id, body, board.checksum):
             return   # a bad check byte: ignored, as a board does
         board.last_seen = time.monotonic()
-        if not board.respond:
+        too_soon = frame.timestamp - board.last_frame_t < board.drop_within_s
+        board.last_frame_t = frame.timestamp
+        if not board.respond or too_soon:
+            return
+        if board.ignore.get(body[0], 0) > 0:
+            board.ignore[body[0]] -= 1
             return
         if body[0] == SET_CAN_ID and len(body) == 3:
             self._set_can_id(board, int.from_bytes(body[1:3], "big"))
             return
         for reply in self._answer(board, body):
-            self._reply(board, reply)
+            if body[0] in board.delay:   # done now, answered later
+                self._later.append((time.monotonic() + board.delay[body[0]], board, reply))
+            else:
+                self._reply(board, reply)
 
     def _set_can_id(self, board: FakeBoard, new: int) -> None:
         """0x8B: the board moves to `new`, its reply as `can_id_reply` says. The fake keeps one board per id: an id
@@ -301,7 +319,8 @@ class FakeBoards:
         if code == Cmd.READ_STALL:
             return [bytes([code, int(board.stalled)])]
         if code == Cmd.READ_VERSION:
-            return [bytes([code, (int(board.calibrated) << 4) | board.hardware]) + board.firmware + bytes([board.bootloader])]
+            boot = b"" if board.bootloader is None else bytes([board.bootloader])
+            return [bytes([code, (int(board.calibrated) << 4) | board.hardware]) + board.firmware + boot]
         if code == Cmd.SET_CHECKSUM and data:
             board.checksum = Checksum(data[0])
             return [bytes([code, 1])]

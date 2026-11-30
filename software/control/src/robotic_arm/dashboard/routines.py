@@ -340,7 +340,7 @@ def firmware(bench: Bench, r: Routine, _p: dict[str, Any]) -> None:
     row("0x40 firmware", f"{v.firmware_text} (bytes {v.firmware.hex(' ')})")
     row("0x40 board", board)
     row("0x40 calibrated", "yes" if v.calibrated else "NO - calibrate it unloaded (Settings, bench mode)")
-    row("0x40 bootloader", f"0x{v.bootloader:02X} ({'CAN' if v.bootloader == 0x20 else 'RS485' if v.bootloader == 0x10 else '?'})")
+    row("0x40 bootloader", v.bootloader_text + (" (V1.0.9 sends it)" if v.bootloader is None else ""))
     power = bench.read_now(Cmd.READ_POWER)
     p = None if power is None else decode_power(power)
     row("0x38 voltage + current (V1.0.9)", "no reply" if p is None else f"{p.millivolts / 1000:.2f} V, {p.milliamps} mA")
@@ -363,7 +363,7 @@ def firmware(bench: Bench, r: Routine, _p: dict[str, Any]) -> None:
     if mode_name is not None and mode_name != "SR_vFOC":
         r.summary.append(f"Work mode {mode_name}: the motion commands need a bus mode - set SR_vFOC (Settings)")
     bench.add_finding(f"{bench.joint_config.name}: the board at CAN id {bench.can_id} runs firmware {v.firmware_text} "
-                      f"({board}, bootloader 0x{v.bootloader:02X}){'' if newer else ', no 0x38 reply'}"
+                      f"({board}, bootloader {v.bootloader_text}){'' if newer else ', no 0x38 reply'}"
                       + ("" if mode_name is None else f", work mode {mode_name}"))
 
 

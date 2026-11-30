@@ -174,8 +174,9 @@ Found while checking every example frame and table against the bytes. The code f
   `F5 00 00 02 00 00 00 F8`.
 - §5.1.6 `39`: the DLC is printed 4, but its layout (code, int32, check) is 6.
 - §5.1.13 `38`: the DLC is printed 5; the layout and the manual's own capture are 6.
-- §5.1.11 `40`: the reply table says DLC 5, lists a Byte6, and puts "firmVer[3]" in "Bytes 3-4". It is ambiguous, so
-  `decode_version` takes every byte between Byte2 and the last data byte as the firmware version (two or three).
+- §5.1.11 `40`: the reply table says DLC 5, lists a Byte6, and puts "firmVer[3]" in "Bytes 3-4". The arm's V1.0.6
+  boards answer `40 12 01 00 06`: three firmware bytes and no boot version. `decode_version` takes three firmware
+  bytes, then the boot version when a sixth byte comes (the table's `bootVer`).
 - §9.2.3 `F7 01`: the DLC is printed 2, with a Byte3 after it.
 - §5.2.13 `4C` is captioned "Same as the CanRate option"; it is the CanCRC option (§3.14).
 - §5.2.14 `8F`: both values read "Key lock".

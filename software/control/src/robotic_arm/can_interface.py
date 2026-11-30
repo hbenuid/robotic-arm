@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+import contextlib
 import time
 from collections.abc import Callable
 from typing import Any, NamedTuple, Self
@@ -37,7 +38,8 @@ class CANInterface:
     def __init__(self, channel: str, interface: str, bitrate: int | None = CAN_BITRATE, **kwargs: Any):
         if bitrate is not None:
             kwargs["bitrate"] = bitrate
-        self._bus = can.Bus(channel=channel, interface=interface, **kwargs)
+        self._args: dict[str, Any] = {"channel": channel, "interface": interface, **kwargs}
+        self._bus = can.Bus(**self._args)
         self._pending: collections.deque[Frame] = collections.deque(maxlen=PENDING_MAX)
 
     def __enter__(self) -> Self:
@@ -100,6 +102,14 @@ class CANInterface:
         while self._bus.recv(timeout=0.0) is not None:
             dropped += 1
         return dropped
+
+    def reopen(self) -> None:
+        """Shut the bus down and open it again with the same arguments: an adapter that dropped off (unplugged, its
+        USB reset) and is back. Raises as the constructor does while it is still gone; the kept frames are dropped."""
+        with contextlib.suppress(Exception):   # a bus whose device is gone may fail to shut down: replaced anyway
+            self._bus.shutdown()
+        self._pending.clear()
+        self._bus = can.Bus(**self._args)
 
     def close(self) -> None:
         """Shut the bus down; a send after it raises can.CanOperationError."""
