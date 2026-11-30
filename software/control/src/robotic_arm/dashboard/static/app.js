@@ -317,14 +317,19 @@ function bindCard(card, key) {
   };
   for (const b of card.querySelectorAll(".mc-jog button")) {
     const dir = Number(b.dataset.dir);
+    let held = false;
     b.addEventListener("pointerdown", async (e) => {
       b.setPointerCapture(e.pointerId);
+      held = true;
       b.classList.add("held");
-      if (key !== S.activeKey && !(await selectMotor(key))) { b.classList.remove("held"); return; }
-      jogStart(dir, key);   // this card's motor, whatever the page still shows
+      if (key !== S.activeKey && !(await selectMotor(key))) { held = false; b.classList.remove("held"); return; }
+      // a click let go while the motor was being picked: no jog (started now, nothing would ever end it)
+      if (held) jogStart(dir, key);   // this card's motor, whatever the page still shows
     });
-    b.addEventListener("pointerup", () => { b.classList.remove("held"); jogEnd(); });
-    b.addEventListener("pointercancel", () => { b.classList.remove("held"); jogEnd(); });
+    const letGo = () => { held = false; b.classList.remove("held"); jogEnd(); };
+    b.addEventListener("pointerup", letGo);
+    b.addEventListener("pointercancel", letGo);
+    b.addEventListener("lostpointercapture", letGo);   // the release went elsewhere (the card moved, say)
   }
 }
 
@@ -760,6 +765,7 @@ function bindJog(id, dir) {
   el.addEventListener("pointerdown", (e) => { if (!el.disabled) { el.setPointerCapture(e.pointerId); jogStart(dir); } });
   el.addEventListener("pointerup", jogEnd);
   el.addEventListener("pointercancel", jogEnd);
+  el.addEventListener("lostpointercapture", jogEnd);   // the release went elsewhere
 }
 
 function nudgeSpeed(d) {
