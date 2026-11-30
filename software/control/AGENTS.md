@@ -1,15 +1,16 @@
 # software/control/ — the arm's motor control
 
 Loads when you work in `software/control/`. The repo-wide rules (git, uv, ruff, ty and the hooks, CI, docs) are the
-root `AGENTS.md`; setup, configuring the boards and running the CLIs are `README.md`; the layers and the plan for the
-next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_can_protocol.md`.
+root `AGENTS.md`; setup, configuring the boards and running the dashboard are `README.md`; the layers and the plan
+for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_can_protocol.md`.
 
 ## Running
 - `uv run pytest`, `uv run ruff check` and `uv run ty check` from `software/control/`; all three are clean, keep them
   clean. CI runs all three.
-- The CLIs: `uv run launcher` (finds the CANable), `uv run motor-control …`, `uv run motor-control --fake` (simulated
-  boards), `uv run dashboard` (the browser dashboard; `--fake` for simulated boards that move in time). After adding
-  or renaming an entry point (`[project.scripts]`), `uv sync`.
+- The one tool is the dashboard: `uv run dashboard` (finds the CANable; `--fake` for simulated boards that move in
+  time). `uv run launcher` and `launch.bat` run the same. There is no terminal tool, by the user's choice: the
+  dashboard is what they drive the boards with, so new tools and fixes go there. After adding or renaming an entry
+  point (`[project.scripts]`), `uv sync`.
 - The tests never reach hardware: they use python-can's virtual bus and `robotic_arm.fake` only.
   `dashboard --fake --no-browser --port <n>` serves the page on simulated boards (to drive it with a headless
   browser, say).
@@ -19,8 +20,7 @@ next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_can_prot
 - `src/robotic_arm/` is the package (hatchling, `packages = ["src/robotic_arm"]`). It imports nothing outside
   itself but python-can and pyserial: other projects install it (`uv add --editable`), so keep it that way.
 - Layers, each calling only those below it: `can_interface` → `motor_driver` → `joint` → `arm`; `config` holds the
-  arm's constants, `fake` simulates boards. The CLIs (`motor_control`, `launcher`, `command_sweep`) and the
-  dashboard (`dashboard/`) sit on top.
+  arm's constants, `fake` simulates boards. The dashboard (`dashboard/`) sits on top.
 - The dashboard (`dashboard/`): `bus.py` is the only code there that touches the CAN bus, on its own thread (a
   CANInterface is not thread-safe), and it never blocks for long, so a stop goes out at once; it polls every board
   and hands every reply and tick to every motor's listener. `bench.py` (one motor) owns every check and safety
@@ -44,5 +44,3 @@ next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_can_prot
   in its docstring, and the driver takes either reply where the manual shows they differ.
 - An experiment's limits are its own: `JointLimits` passed in by the caller. `config.JOINTS` holds only the arm's
   hard limits.
-- `command_sweep` moves a motor: it takes one `--can-id` from the command line (never the table's), reads only
-  unless `--motion`, asks for `MOVE` at a terminal, and has no console script. Keep it that way.

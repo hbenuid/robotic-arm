@@ -1,4 +1,5 @@
 """`uv run dashboard`: a page in the browser for driving and testing the MKS boards on the bus, served from this machine.
+`uv run launcher` and `launch.bat` (Windows, double-clicked) run the same.
 
     uv run dashboard                          # finds the CANable (slcan), finds the boards, opens the page
     uv run dashboard --channel /dev/cu.usbmodem206E38534D4D1
@@ -26,6 +27,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+from serial.tools import list_ports
 
 from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
@@ -263,6 +266,22 @@ def make_server(rig: Rig, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> 
     return server
 
 
+def find_can_port() -> str:
+    """The CANable's serial port (slcan): the only port, or the first whose description or maker names CANable."""
+    ports = list(list_ports.comports())
+    if not ports:
+        sys.exit("No serial ports detected. Plug the CANable in and try again.")
+    if len(ports) > 1:   # several: prefer the ones that say CANable
+        likely = [p for p in ports
+                  if "canable" in (p.description or "").lower() or "canable" in (p.manufacturer or "").lower()]
+        if likely:
+            ports = likely
+        if len(ports) > 1:
+            shown = ", ".join(f"{p.device} ({p.description or '?'})" for p in ports)
+            print(f"Multiple candidates: {shown}. Using the first; pass --channel to pick another.")
+    return ports[0].device
+
+
 def fake_boards(channel: str):  # -> FakeBoards
     """Simulated boards for --fake: one per joint at its config id, moving in time, its home switch's zone running
     20 deg past home_deg toward the joint's lower end (the shaft's zero is the joint at 0 deg)."""
@@ -311,8 +330,6 @@ def main(argv: list[str] | None = None) -> None:
     elif args.channel is None:
         if args.interface != "slcan":
             sys.exit(f"--channel is needed with --interface {args.interface}")
-        from robotic_arm.launcher import find_can_port
-
         args.channel = find_can_port()
         print(f"Auto-detected CAN port: {args.channel}")
     bitrate = None if args.interface in ("socketcan", "virtual") else args.bitrate

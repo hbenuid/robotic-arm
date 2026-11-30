@@ -29,8 +29,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
-uv run launcher
+REM Finds the CANable and the boards, opens the dashboard in the browser; Ctrl+C here stops the motors and quits.
+uv run dashboard
 
 echo.
-echo Motor controller exited.
+echo Dashboard closed.
 pause

@@ -6,8 +6,7 @@ so everything above the motor driver here is new, and its Arctos numbers (joint 
 this arm.
 
 ```
-  user interface        motor_control.py (CLI), command_sweep.py, dashboard/ (every board on the bus, in the browser);
-                        another project's code
+  user interface        dashboard/ (every board on the bus, in the browser); another project's code
   kinematics            - planned: numeric FK / IK from cad/robot/arm.urdf
   arm (layer 4)         arm.py        every board on one bus: send all, collect, e-stop all, checked moves
   joint (layer 3)       joint.py      one joint: degrees <-> counts, the arm's limits and the caller's
@@ -43,7 +42,7 @@ Every multi-board operation sends all its frames first and only then waits, so a
 timestamps), `move_joints` (all targets checked first: one bad target and nothing moves).
 
 **Fake boards** (`FakeBoards`, `FakeBoard`). A thread on a virtual channel answering the driver's commands from a
-small state model. It records every frame it saw. Tests and the CLI's `--fake` use it; it is not the firmware.
+small state model. It records every frame it saw. Tests and the dashboard's `--fake` use it; it is not the firmware.
 
 ## Using the package from another project
 
@@ -72,11 +71,11 @@ The caller owns its limits: `config.JOINTS` holds only the arm's own. In tests, 
 1. **Layers call down, never up.** A lower layer reports through return values, not imports.
 2. **The arm's constants live in `config.py`**, which mirrors the CAD's numbers (`cad/tests/test_robot.py` checks).
    The protocol's own constants (codes, ranges) live in `motor_driver.py`, beside the bytes they describe.
-3. **The emergency stop works at every layer**: `MotorDriver.emergency_stop`, `Arm.emergency_stop`, the CLIs'
-   Ctrl+C. It goes to every mapped board before waiting for any reply.
+3. **The emergency stop works at every layer**: `MotorDriver.emergency_stop`, `Arm.emergency_stop`, the dashboard's
+   STOP and Ctrl+C. It goes to every board before waiting for any reply.
 4. **Check before sending.** Limits are checked before the first frame of a move goes out; a bad argument raises.
-5. **Fail safe, never silently.** A missing or bad reply is `None` / `False`, never a guess; the CLIs report it, and
-   `command_sweep` stops the motor at a failed motion check.
+5. **Fail safe, never silently.** A missing or bad reply is `None` / `False`, never a guess; the dashboard reports
+   it, and stops the motor when a stop did not take.
 6. **Every layer has tests**, on the fake boards or python-can's virtual bus. Only hardware checks need the arm.
 
 ## The plan for what is not built yet
