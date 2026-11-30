@@ -339,12 +339,21 @@ def main(argv: list[str] | None = None) -> None:
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Dashboard: {url}   (Ctrl+C stops every moving motor and quits)", flush=True)
 
-    def on_terminate(_signum: int, _frame: object) -> None:
-        raise KeyboardInterrupt   # SIGTERM (a killed background run, a closed terminal) stops the motor like Ctrl+C
+    closing = False
 
-    signal.signal(signal.SIGTERM, on_terminate)
-    if hasattr(signal, "SIGHUP"):
-        signal.signal(signal.SIGHUP, on_terminate)
+    def on_terminate(_signum: int, _frame: object) -> None:
+        """Ctrl+C, SIGTERM (a killed background run), SIGHUP (a closed terminal): stop the motors and quit. Only the
+        first one: `uv run` passes a SIGTERM on while the dashboard may get it straight too, and a second
+        KeyboardInterrupt in the closing below cut it short (the bus thread not joined, the CAN bus not closed)."""
+        nonlocal closing
+        if closing:
+            return
+        closing = True
+        raise KeyboardInterrupt
+
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), on_terminate)
     if not args.no_browser:
         webbrowser.open(url)
     try:
