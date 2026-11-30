@@ -12,7 +12,7 @@ def test_every_part_is_counted_once_per_occurrence():
     counts = bom.part_counts()
     leaves = (len(arm.OCCURRENCES) - len(arm.MODULES) + len(gripper.OCCURRENCES) + len(cycloidal_drive.OCCURRENCES)
               + len(forearm_roll_drive.OCCURRENCES) + len(wrist_roll_drive.OCCURRENCES))
-    assert sum(counts.values()) == leaves == 163
+    assert sum(counts.values()) == leaves == 172
     assert set(counts) == set(parts.names()) - set(parts.unplaced()), "a part under parts/ that no assembly places (or the reverse)"
     assert not set(counts) & set(parts.unplaced()), "a placed part still declares UNPLACED - drop it (and its EXTRAS row)"
     assert sum(bom.part_counts("gripper").values()) == len(gripper.OCCURRENCES)
@@ -27,7 +27,7 @@ def test_the_two_lists_partition_the_parts_by_the_cots_flag():
     assert not {r["part"] for r in printed} & {r["part"] for r in bought}
     assert {r["part"] for r in bought} == (set(R.COTS) | {n for n in R.NO_REFERENCE if parts.bought(n)}) - set(parts.unplaced())
     assert (len(printed), sum(r["qty"] for r in printed)) == (43, 45)
-    assert (len(bought), sum(bom.part_counts()[r["part"]] for r in bought)) == (87, 118)
+    assert (len(bought), sum(bom.part_counts()[r["part"]] for r in bought)) == (94, 127)
     assert {r["state"] for r in printed} <= {"wrapper", "parametric", "designed", "native", "measured", "no reference"}
     assert {r["part"] for r in printed if r["state"] == "no reference"} == {n for n in R.NO_REFERENCE if not parts.bought(n)}
     assert {r["part"] for r in printed if r["state"] == "designed"} == set(R.DESIGNED) - set(parts.unplaced())
@@ -101,6 +101,21 @@ def test_wrist_roll_drive_lists_follow_its_rows():
     assert not [spec for owner, spec, _, _ in bom.EXTRAS if owner == "wrist_roll_drive"]
 
 
+def test_gripper_lists_follow_its_rows():
+    """The servo, each rack's 2 M3 + nuts on both racks, the tab screws' and the cage's 4 M3 + nuts, and the servo's own
+    horn screw (in its bag: on the list with its note); its printed parts; every fastener modelled - no EXTRAS row."""
+    pieces = {r["part"]: r["pieces"] for r in bom.buy_rows("gripper")}
+    assert pieces == {"mg996r_servo": 1, "gripper_rack_screws": 4, "gripper_rack_nuts": 4, "gripper_tab_screws": 4,
+                      "gripper_tab_nuts": 4, "gripper_cage_screws": 4, "gripper_cage_nuts": 4, "gripper_horn_screw": 1}
+    for part, spec in (("gripper_rack_screws", "M3 x 15"), ("gripper_tab_screws", "M3 x 12"), ("gripper_cage_screws", "M3 x 8")):
+        assert parts.load(part).PURCHASE_SPEC == f"{spec} socket head cap screw (ISO 4762)", part
+    assert "nothing to buy" in parts.load("gripper_horn_screw").PURCHASE_NOTE
+    states = {r["part"]: r["state"] for r in bom.print_rows("gripper")}
+    assert states == {"gripper_j3_connector": "parametric", "gripper_cage": "no reference", "gripper_base": "measured",
+                      "gripper_pinion": "measured", "gripper_rack": "measured", "gripper_jaw": "measured"}
+    assert not bom.extra_rows("gripper")
+
+
 def test_the_belt_joints_take_a_6806_pair_each():
     """base_yaw, elbow_pitch, wrist_pitch: two 6806-2RS each (lib/mounts.py BEARING_MOUNTS), and the forearm and the
     wrist roll's pairs (assemblies/forearm_roll_drive.py, wrist_roll_drive.py), no vendor model."""
@@ -172,14 +187,14 @@ def test_the_fork_takes_its_m4_screws_and_nuts():
 
 
 def test_extras_are_well_formed_and_scoped_to_a_module():
-    assert bom.EXTRAS, "the grease and the gripper's fasteners are purchased but not modelled - keep them listed"
+    assert bom.EXTRAS, "the grease is purchased but not modelled - keep it listed"
     for owner, spec, pieces, why in bom.EXTRAS:
         assert owner is None or owner in arm.MODULES
         assert isinstance(spec, str) and spec.strip() and isinstance(why, str) and why.strip()
         assert isinstance(pieces, int) and pieces >= 1
     assert len(bom.extra_rows()) == len(bom.EXTRAS)
     assert all(r["module"] == "cycloidal_drive" for r in bom.extra_rows("cycloidal_drive"))
-    assert [r["pieces"] for r in bom.extra_rows("gripper")] == [4] * 6   # its screws and nuts, 4 of each kind
+    assert not bom.extra_rows("gripper")   # its screws and nuts modelled (tests/gripper/test_fasteners.py)
 
 
 def test_cli_prints_the_three_lists(capsys):

@@ -32,8 +32,8 @@ LAYER_H_FINE = 0.16     # [DESIGN] mm - ... but a gear, a cycloidal disc or a ti
 
 # --- Fasteners - lib/fasteners.py (a leaf: the sizes, the clearance holes, the plain screw / nut builders) ----
 from lib.fasteners import (  # noqa: E402, F401
-    M2_CLEAR, M2_NUT, M2_SHCS, M3_CLEAR, M3_NUT, M3_PITCH, M3_SHCS, M4_CLEAR, M4_NUT, M4_PITCH, M4_SHCS, M5_CLEAR,
-    M5_NUT, M5_PITCH, M5_SHCS, nut_volume, shcs_volume,
+    M2_CLEAR, M2_NUT, M2_SHCS, M3_CLEAR, M3_NUT, M3_PAN, M3_PITCH, M3_SHCS, M4_CLEAR, M4_NUT, M4_PITCH, M4_SHCS,
+    M5_CLEAR, M5_NUT, M5_PITCH, M5_SHCS, nut_volume, pan_volume, shcs_volume,
 )
 
 # --- Belt drive (GT2) - lib/belts.py (a leaf: lib/forearm/ imports it directly) ------------------
@@ -317,6 +317,21 @@ WRIST_ROLL_CLAMP_NUTS_MASS_G = STEEL_DENSITY * _WRIST_CLAMP * nut_volume(_WRIST.
 WRIST_ROLL_CONNECTOR_SCREWS_MASS_G = (STEEL_DENSITY * _WRIST_CONNECTOR
                                       * shcs_volume(_WRIST.connector.screw, _WRIST.connector.bolt_len))                   # 4.2, 4x M3x10
 WRIST_ROLL_CONNECTOR_NUTS_MASS_G = STEEL_DENSITY * _WRIST_CONNECTOR * nut_volume(_WRIST.roll.nut)                              # 1.4, 4x M3
+# the gripper's (parts/gripper/gripper_{rack,tab,cage}_{screws,nuts}, gripper_horn_screw; lib/gripper/params.py
+# FastenerParams), likewise - a rack's set is one occurrence each (one per jaw: its 2 screws, its 2 nuts)
+from lib.gripper.layout import cage_screw_points as _gripper_cage_points  # noqa: E402
+from lib.gripper.layout import rack_screw_points as _gripper_rack_points  # noqa: E402
+from lib.gripper.layout import tab_screw_points as _gripper_tab_points  # noqa: E402
+
+_GF = _GRIPPER.fasteners
+_G_RACK, _G_TAB, _G_CAGE = len(_gripper_rack_points(_GRIPPER)), len(_gripper_tab_points(_GRIPPER)), len(_gripper_cage_points(_GRIPPER))
+GRIPPER_RACK_SCREWS_MASS_G = STEEL_DENSITY * _G_RACK * shcs_volume(_GF.screw, _GF.rack_len)   # 2.7, 2x M3x15 (each jaw)
+GRIPPER_RACK_NUTS_MASS_G = STEEL_DENSITY * _G_RACK * nut_volume(_GF.nut)                      # 0.7, 2x M3 (each jaw)
+GRIPPER_TAB_SCREWS_MASS_G = STEEL_DENSITY * _G_TAB * shcs_volume(_GF.screw, _GF.tab_len)      # 4.7, 4x M3x12
+GRIPPER_TAB_NUTS_MASS_G = STEEL_DENSITY * _G_TAB * nut_volume(_GF.nut)                        # 1.4, 4x M3
+GRIPPER_CAGE_SCREWS_MASS_G = STEEL_DENSITY * _G_CAGE * shcs_volume(_GF.screw, _GF.cage_len)   # 3.8, 4x M3x8
+GRIPPER_CAGE_NUTS_MASS_G = STEEL_DENSITY * _G_CAGE * nut_volume(_GF.nut)                      # 1.4, 4x M3
+GRIPPER_HORN_SCREW_MASS_G = STEEL_DENSITY * pan_volume(_GF.horn, _GF.horn_len)                # 0.8, M3x6 pan head
 # the roll frame's back panel's magnets (parts/joints/roll_back_magnets; lib/forearm/params.py BackPanelParams): plain
 # discs, a pair at each point, x NdFeB's density
 NDFEB_DENSITY = 7.5e-3   # [DATASHEET] g/mm^3 - sintered NdFeB magnets

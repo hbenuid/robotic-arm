@@ -14,16 +14,20 @@ MG996R as the vendor model has it (ServoParams), the cage designed here (CagePar
   a tilted half-round, its top rounded across.
 - PinionParams - gripper_pinion: a 14-tooth involute spur on the axis (z), the M3's head recess from its bottom, the
   servo spline's press bore from its top.
+- FastenerParams - the screws and nuts that hold it together, each in a hole, pocket or counterbore the parts above
+  already have (parts/gripper/gripper_*_screws / _nuts, gripper_horn_screw; where: lib/gripper/layout.py).
 
 Every number was measured 2026-11-07 on the STEP exports (lib/reference.py MEASURED: Base.step, Rack.step, Jaw.step,
 'SpurGear-14 teeth.step' in rack-pinion-robotic-gripper-jaw-model_files.zip): [REFERENCE] unless tagged - including the
 export's own few hundredths of asymmetry (the rack's and the jaw's two screw positions); ServoParams on the vendor model;
-CageParams and LayoutParams [DESIGN] where tagged. Units mm. Frozen dataclasses;
-variants via dataclasses.replace. Pure Python: the builders are lib/gripper/body.py.
+CageParams, LayoutParams and FastenerParams [DESIGN] where tagged. Units mm. Frozen dataclasses;
+variants via dataclasses.replace. Pure Python: the builders are lib/gripper/body.py (and lib/fasteners.py's).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+
+from lib.fasteners import M3_NUT, M3_PAN, M3_SHCS, NutSize, PanSize, ShcsSize
 
 
 @dataclass(frozen=True)
@@ -183,6 +187,33 @@ class LayoutParams:
 
 
 @dataclass(frozen=True)
+class FastenerParams:
+    """[DESIGN] the gripper's screws and nuts - PapaBravo's list (4x M3 x 15, 4x M3 x 10, 8 nuts), the tab screws longer
+    here by the cage's ears, and the cage's own - every one in a hole, pocket or counterbore the parts already have
+    (stations: lib/gripper/layout.py):
+    - each rack onto its jaw: the head in the rack bar's counterbore (RackParams.head_z deep: the head stands
+      head_h - head_z proud of the bar, over nothing at any travel), through the split post and the jaw's arm into the nut
+      on its boss pocket's floor (JawParams.t);
+    - the cage's ears and the MG996R's tabs onto the base's posts: the head on the ear (CageParams.ear_t: too thin for a
+      counterbore - the ear is the clamp; the key goes down through the back plate's access hole), through the tab into
+      the post, its nut pulled up to the trap's top (BaseParams.nut_z);
+    - the cage onto gripper_j3_connector's plate: the head on the plate's flange side (ConnectorParams.hub_head_room
+      over it), through the plate into the nut in the back plate's slot, pulled to the slot's connector side;
+    - the pinion onto the servo's spline: the MG996R's own horn screw, its pan head flush in the pinion's recess
+      (PinionParams.head_z = its k)."""
+    screw: ShcsSize = M3_SHCS          # [DATASHEET] ISO 4762 M3
+    nut: NutSize = M3_NUT              # [DATASHEET] ISO 4032 M3
+    rack_len: float = 15.0             # PapaBravo's: the tip 2.1 past the nut, 1.5 past the boss's end (an M3 x 12 would hold
+    #                                    1.5 of the nut's 2.4)
+    tab_len: float = 12.0              # PapaBravo's 10 + the ear: the tip 2.45 past the nut
+    cage_len: float = 8.0              # the tip 0.1 short of the nut's far face - 2.3 of its 2.4 engaged; an M3 x 10 would reach
+    #                                    0.3 into the servo's back (the two over its case)
+    horn: PanSize = M3_PAN             # [DATASHEET] ISO 7045 M3: its head (k 2.4) flush in the pinion's recess
+    horn_len: float = 6.0              # [ESTIMATE] the MG996R's horn screw, in its bag (not bought): 4.65 into the spline -
+    #                                    measure the one in hand (docs/open_issues.md)
+
+
+@dataclass(frozen=True)
 class GripperConfig:
     base: BaseParams = field(default_factory=BaseParams)
     rack: RackParams = field(default_factory=RackParams)
@@ -191,6 +222,7 @@ class GripperConfig:
     servo: ServoParams = field(default_factory=ServoParams)
     cage: CageParams = field(default_factory=CageParams)
     layout: LayoutParams = field(default_factory=LayoutParams)
+    fasteners: FastenerParams = field(default_factory=FastenerParams)
 
 
 DEFAULT = GripperConfig()

@@ -6,10 +6,13 @@ gripper_j3_connector bolts to the wrist roll pulley's face; the cage (gripper_ca
 MG996R upside down by its tabs on the base's posts (gripper_base), the pinion (gripper_pinion) pressed on its spline
 over the base's plate; the two racks (gripper_rack, a and b - b half a turn round the axis) run on the plate between
 its ribs and walls, their posts down through its slots into the jaws (gripper_jaw, a and b) under it: the pinion drives
-them apart and together. MODULE FRAME (lib/gripper/layout.py): origin on R' on the connector's plate's gripper face, +Z
-along R' toward the fingertips, +Y along the jaws' travel; at zero the racks are centred (the jaws 23 apart). Every
-placement comes from lib/gripper/layout.py rows() - never type one here. The tab screws, the racks' screws, their nuts
-and the cage's screws onto the connector are tools/bom.py EXTRAS.
+them apart and together. Its fasteners (lib/gripper/params.py FastenerParams), each in a hole, pocket or counterbore
+the parts already have: each rack's 2 M3 onto its jaw + their nuts (gripper_rack_screws / _nuts, a and b: they move
+with the jaw), the 4 M3 clamping the cage's ears and the servo's tabs onto the posts + their nuts (gripper_tab_screws /
+_nuts), the cage's 4 M3 onto the connector's plate + their nuts (gripper_cage_screws / _nuts) and the servo's horn screw
+holding the pinion (gripper_horn_screw). MODULE FRAME (lib/gripper/layout.py): origin on R' on the connector's plate's
+gripper face, +Z along R' toward the fingertips, +Y along the jaws' travel; at zero the racks are centred (the jaws 23
+apart). Every placement comes from lib/gripper/layout.py rows() - never type one here.
 """
 from cad import step
 
@@ -26,18 +29,20 @@ OCCURRENCES = rows()
 # the jaws it drives, not on a joint of its own -, ":jaw_a" / ":jaw_b" in the jaw links); a member is a part, or a
 # part:role when the module has the part twice.
 BODIES = {
-    "base": frozenset({"gripper_j3_connector", "gripper_cage", "mg996r_servo", "gripper_base", "gripper_pinion"}),
-    "jaw_a": frozenset({"gripper_rack:a", "gripper_jaw:a"}),
-    "jaw_b": frozenset({"gripper_rack:b", "gripper_jaw:b"}),
+    "base": frozenset({"gripper_j3_connector", "gripper_cage", "mg996r_servo", "gripper_base", "gripper_pinion",
+                       "gripper_tab_screws", "gripper_tab_nuts", "gripper_cage_screws", "gripper_cage_nuts",
+                       "gripper_horn_screw"}),
+    "jaw_a": frozenset({"gripper_rack:a", "gripper_jaw:a", "gripper_rack_screws:a", "gripper_rack_nuts:a"}),
+    "jaw_b": frozenset({"gripper_rack:b", "gripper_jaw:b", "gripper_rack_screws:b", "gripper_rack_nuts:b"}),
 }
 
 # Totals lock (tests/test_assembly.py, test_robot.py; robot/ inertials sum the same rows): whole module + per body.
 # Re-derive with totals() / totals("base") after any geometry change.
 EXPECTED = {
-    "leaves": 9, "solids": 12, "solid_volume": 87501.433,
-    "bodies": {"base": {"leaves": 5, "solids": 8, "solid_volume": 70269.29},
-               "jaw_a": {"leaves": 2, "solids": 2, "solid_volume": 8616.072},
-               "jaw_b": {"leaves": 2, "solids": 2, "solid_volume": 8616.072}},
+    "leaves": 18, "solids": 37, "solid_volume": 89908.95,
+    "bodies": {"base": {"leaves": 10, "solids": 25, "solid_volume": 71812.103},
+               "jaw_a": {"leaves": 4, "solids": 6, "solid_volume": 9048.424},
+               "jaw_b": {"leaves": 4, "solids": 6, "solid_volume": 9048.424}},
 }
 
 

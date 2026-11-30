@@ -164,13 +164,6 @@ def build_jaw(cfg: JawParams = DEFAULT.jaw):
 
 # --- gripper_cage (designed here: CageParams) -------------------------------------------------------------------------
 
-def connector_holes(cfg: GripperConfig = DEFAULT) -> list[tuple[float, float]]:
-    """gripper_j3_connector's plate holes in the base frame (x, y): its frame's (x, z) -> the module's (-x, -z) -> B."""
-    from lib.wrist.params import DEFAULT as WRIST
-
-    return [(L.x0(cfg) - z, -x) for x, z, _ in WRIST.connector.holes]
-
-
 def build_cage(cfg: GripperConfig = DEFAULT):
     """The cage in the base frame: the back plate on the servo's back (the connector's 4 holes with their nut slots,
     the tab screws' access holes, the cable's slot and its plug's hole on the axis), the side walls, the ears."""
@@ -191,7 +184,7 @@ def build_cage(cfg: GripperConfig = DEFAULT):
             body -= through(c.access_dia / 2.0, c.back_t, (hx, sgn * b.hole_y), z["back_in"])
     mid = z["back_in"] + c.back_t / 2.0
     nut = (mid - c.nut_h / 2.0, mid + c.nut_h / 2.0)
-    for hx, hy in connector_holes(cfg):   # the connector's screws, their nuts slid in from the nearest free edge
+    for hx, hy in L.connector_holes(cfg):   # the connector's screws, their nuts slid in from the nearest free edge
         body -= through(c.screw_hole / 2.0, c.back_t, (hx, hy), z["back_in"])
         if hx < x:   # the -x pair: out through the -x end (flats along x)
             body -= bd.Pos(hx, hy, nut[0]) * bd.extrude(bd.RegularPolygon(c.nut_af / math.sqrt(3.0), 6), amount=c.nut_h)
