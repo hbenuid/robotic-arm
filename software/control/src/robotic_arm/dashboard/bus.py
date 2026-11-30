@@ -423,6 +423,7 @@ class BusWorker:
             is_poll = plan is not None and reply.code in plan.inflight
             if is_poll:
                 del plan.inflight[reply.code]
+            if plan is not None:   # a late reply too: the board has this read after all
                 plan.misses[reply.code] = 0
                 plan.skipped.pop(reply.code, None)
         for waiter in list(self._waiters):
@@ -451,14 +452,21 @@ class BusWorker:
         notes: list[tuple[int, int]] = []
         with self._poll_lock:
             for can_id, plan in self._plans.items():
-                answered = now - self.last_reply.get(can_id, -1e9) < 1.0
+                last = self.last_reply.get(can_id, -1e9)
                 for code, deadline in list(plan.inflight.items()):
                     if now <= deadline:
                         continue
                     del plan.inflight[code]
                     self.counts["missed"] += 1
-                    plan.misses[code] += 1
-                    if answered and plan.misses[code] >= UNSUPPORTED_AFTER and code not in plan.skipped:
+                    # A miss counts toward "unsupported" only if the board answered something after this read went
+                    # out. Within a second of going silent (switched off) a board has still "answered recently",
+                    # and the fast reads were skipped as unsupported - after power-on 0x31 then came back only on
+                    # the 5 s retry, and the automatic Set zero found no fresh encoder reading (seen on the arm).
+                    if last > deadline - POLL_REPLY_S:
+                        plan.misses[code] += 1
+                    else:
+                        plan.misses[code] = 0   # a silent board, not a read it lacks
+                    if plan.misses[code] >= UNSUPPORTED_AFTER and code not in plan.skipped:
                         plan.skipped[code] = now + UNSUPPORTED_RETRY_S
                         notes.append((can_id, code))
                     elif code in plan.skipped:

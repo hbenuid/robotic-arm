@@ -23,7 +23,9 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
 - A board that comes on - first seen, or back from a silence - gets Set zero (0x92) once it reports stopped, and no
   move goes out before: after power-on 0x31 reads the encoder's own angle while F4 / F5 count from the power-on
   spot, so every target would land that far off (seen on V1.0.9: 1551 counts) until 0x92 or homing. A board just
-  powered may miss it: it is sent up to ZERO_TRIES times, and if none takes, moves wait for Set zero or homing.
+  powered may go quiet and answer late: the arm's shoulder board (V1.0.6) answered for 15 ms, sent no encoder
+  reading for the next 2.5 s, and answered its 0x92 1.4-1.8 s late. So 0x92 is tried for up to ZERO_WINDOW_S, only
+  while the encoder answers, a late status 1 counts, and if none comes, moves wait for Set zero or homing.
 """
 
 from __future__ import annotations
@@ -72,8 +74,8 @@ COUNTS_PER_RPM_S = ENCODER_COUNTS_PER_REV / 60   # encoder counts per second at 
 PAGE_TIMEOUT_S = 2.0      # motion and tests stop when the page is silent this long (it pings every 0.25 s)
 OFFLINE_S = 1.0           # no reply for this long: the board is shown offline
 REPLY_S = 0.15            # the dashboard's commands wait this long for their reply
-ZERO_TRIES = 5            # a board that just came on gets Set zero up to this many times, ZERO_RETRY_S apart: the
-ZERO_RETRY_S = 0.3        # arm's shoulder board, just powered, missed the first one
+ZERO_WINDOW_S = 10.0      # a board that just came on gets Set zero for up to this long (the module's notes) ...
+ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
 BENCH_RPM_CEILING = 1000  # the manual: no immediate stop (F7, acc 0) above 1000 RPM
 DEFAULT_JOINT_SPEED_CAP = 10.0
 MOTOR_DEG_PER_COUNT = 360.0 / ENCODER_COUNTS_PER_REV
@@ -220,6 +222,7 @@ class Bench:
         self._zero_pending = True               # Set zero once the board answers, stopped (the module's notes)
         self._zeroing = False
         self._zero_failed = False               # every automatic try failed: moves wait for Set zero or homing
+        self._zero_replied = 0.0                # time.monotonic() of the last 0x92 status 1
         self.new_can_id: int | None = None      # the id a 0x8B is moving the board to, while it runs
         self._version_asked = 0.0
         self._last_recording: list[tuple] = []
@@ -696,6 +699,11 @@ class Bench:
                 r.home_status, r.updated["home_status"] = tuple(d[1:]), now
             elif code == Cmd.READ_VERSION and (v := decode_version(reply)) is not None:
                 r.version = f"{v.firmware_text} ({HARDWARE_NAMES.get(v.hardware, v.hardware)})"
+            elif code == Cmd.SET_ZERO and reply.status == 1:
+                self._zero_replied = now   # its waiter's, or a late one (_auto_zero)
+                if self._zero_failed:      # every automatic try had timed out: this one took after all
+                    self._zero_set_late()
+                    self.notice("Zero set: the board answered a Set zero late")
             elif (code in (Cmd.MOVE_TO_AXIS, Cmd.MOVE_RELATIVE_AXIS, Cmd.SPEED) and not is_poll
                   and reply.status in (2, 3) and self.motion in ("move", "jog", "run", "step")
                   and self._shaper is None):   # a shaped move ends when its Shaper does (an update's 2 is not it)
@@ -1003,27 +1011,47 @@ class Bench:
             raise Refused(f"{self.joint_config.name} came on and its zero could not be set: press Set zero")
 
     def _auto_zero(self) -> None:
-        """Set zero for a board that just came on (the tick starts it, off the bus thread: it waits for the replies),
-        up to ZERO_TRIES times."""
-        error: Refused | None = None
+        """Set zero for a board that just came on (the tick starts it, off the bus thread: it waits for the replies).
+        One just powered may go quiet and answer late (the module's notes), so 0x92 is tried for up to ZERO_WINDOW_S,
+        ZERO_RETRY_S apart and only while the encoder answers, and a late reply to an earlier try counts."""
+        start = time.monotonic()
+        tries, error = 0, None
         try:
-            for attempt in range(ZERO_TRIES):
-                if attempt:
-                    time.sleep(ZERO_RETRY_S)
+            while time.monotonic() - start < ZERO_WINDOW_S:
+                if self._zero_replied > start:   # an earlier try answered after its wait
+                    with self._lock:
+                        self._zero_set_late()
+                    self.notice("Zero set: the board just came on (it answered late)")
+                    return
+                if self._stale("counts", 0.2):   # not answering (yet): waiting is not a try
+                    time.sleep(0.05)
+                    continue
+                tries += 1
                 try:
                     self.set_zero()
                 except Refused as e:
                     error = e
+                    time.sleep(ZERO_RETRY_S)
                     continue
-                self.notice("Zero set: the board just came on" + (f" (try {attempt + 1})" if attempt else ""))
+                self.notice("Zero set: the board just came on" + (f" (try {tries})" if tries > 1 else ""))
                 return
             with self._lock:
                 self._zero_failed = True
-            self.notice(f"The board just came on and its zero could not be set in {ZERO_TRIES} tries ({error}): "
-                        "moves wait until you press Set zero", "warn")
+            self.notice(f"The board just came on and its zero could not be set in {ZERO_WINDOW_S:g} s ({tries} "
+                        f"tries{'' if error is None else f', last: {error}'}): moves wait until you press Set zero",
+                        "warn")
         finally:
             with self._lock:
                 self._zeroing = False
+
+    def _zero_set_late(self) -> None:
+        """A 0x92 status 1 after its wait ran out: the board's zero is set, without set_zero's bookkeeping (a
+        reference or limits counted from the old zero would be off: cleared). Under the lock."""
+        self._zero_pending = self._zero_failed = False
+        if self.zero_deg is not None:
+            self.zero_deg, self.reference = None, "not set"
+            self.notice("The reference is cleared: a late Set zero moved the encoder's zero - set it again", "warn")
+        self._clear_user_limits("a late Set zero moved the encoder's zero")
 
     def release_stall(self) -> None:
         self._status_command(bytes([Cmd.RELEASE_STALL]), "release stall")

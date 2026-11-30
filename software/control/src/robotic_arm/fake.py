@@ -50,6 +50,7 @@ class FakeBoard:
     firmware: bytes = b"\x01\x00\x09"
     bootloader: int | None = 0x20   # None: 0x40 sends no boot version, as the arm's V1.0.6 boards
     ignore: dict[int, int] = field(default_factory=dict)      # code -> how many more of its frames go unheard (booting)
+    delay: dict[int, float] = field(default_factory=dict)     # code -> its replies come this many s late (booting)
     millivolts: int = 24_000
     milliamps: int = 0
     home_status: tuple[int, ...] = (1, 1)
@@ -113,6 +114,7 @@ class FakeBoards:
         self._can = CANInterface(channel, "virtual", bitrate=None)
         self._stop = threading.Event()
         self._next_report: dict[tuple[int, int], float] = {}
+        self._later: list[tuple[float, FakeBoard, bytes]] = []   # (due, board, reply): FakeBoard.delay's
         self._thread = threading.Thread(target=self._run, name=f"FakeBoards({channel})", daemon=True)
         self._thread.start()
 
@@ -146,6 +148,10 @@ class FakeBoards:
 
     def _tick(self) -> None:
         now = time.monotonic()
+        due = [x for x in self._later if x[0] <= now]
+        self._later = [x for x in self._later if x[0] > now]
+        for _, board, body in due:
+            self._reply(board, body)
         for board in self.boards.values():
             if board.heartbeat_ms and (now - board.last_seen) * 1000 > board.heartbeat_ms and not board.heartbeat_tripped:
                 board.heartbeat_tripped, board.speed_rpm, board.status = True, 0, 1
@@ -245,7 +251,10 @@ class FakeBoards:
             self._set_can_id(board, int.from_bytes(body[1:3], "big"))
             return
         for reply in self._answer(board, body):
-            self._reply(board, reply)
+            if body[0] in board.delay:   # done now, answered later
+                self._later.append((time.monotonic() + board.delay[body[0]], board, reply))
+            else:
+                self._reply(board, reply)
 
     def _set_can_id(self, board: FakeBoard, new: int) -> None:
         """0x8B: the board moves to `new`, its reply as `can_id_reply` says. The fake keeps one board per id: an id
