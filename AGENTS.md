@@ -127,8 +127,8 @@ equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## CAD (`cad/`)
 - `cad/` is a **separate uv project** (Python 3.14, build123d) — the motor-control
-  project (`software/control/`) never depends on it, and `software/control/launch.bat` never installs it. Never run
-  CAD code with the motor-control venv.
+  project (`software/control/`) never depends on it, and `software/control/launch_dashboard.bat` never installs it.
+  Never run CAD code with the motor-control venv.
 - Work from `cad/` via `./cadtool …` (`./cadtool help` lists the commands). Start at `cad/AGENTS.md` — the map and the
   rules for every folder; each folder's own AGENTS.md (`parts/`, `assemblies/`, `robot/`, `lib/`, `tests/`, `tools/`,
   `reference/`, `vendor/`) loads when you work there.

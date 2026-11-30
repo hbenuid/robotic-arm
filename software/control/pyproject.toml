@@ -11,7 +11,6 @@ dependencies = [
 
 [project.scripts]
 dashboard = "robotic_arm.dashboard.server:main"
-launcher = "robotic_arm.dashboard.server:main"   # the old starter's name (it ran the removed CLI): the dashboard now
 
 [build-system]
 requires = ["hatchling"]

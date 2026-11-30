@@ -8,7 +8,7 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
 - `uv run pytest`, `uv run ruff check` and `uv run ty check` from `software/control/`; all three are clean, keep them
   clean. CI runs all three.
 - The one tool is the dashboard: `uv run dashboard` (finds the CANable; `--fake` for simulated boards that move in
-  time). `uv run launcher` and `launch.bat` run the same. There is no terminal tool, by the user's choice: the
+  time); `launch_dashboard.bat` runs it on Windows. There is no terminal tool, by the user's choice: the
   dashboard is what they drive the boards with, so new tools and fixes go there. After adding or renaming an entry
   point (`[project.scripts]`), `uv sync`.
 - The tests never reach hardware: they use python-can's virtual bus and `robotic_arm.fake` only.

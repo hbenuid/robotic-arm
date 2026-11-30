@@ -24,7 +24,7 @@ which way each joint's encoder counts (`sign`), and which MKS firmware the board
 ### Windows
 
 1. Clone the repo.
-2. Double-click `software\control\launch.bat`. That's it.
+2. Double-click `software\control\launch_dashboard.bat`. That's it.
 
 The first run installs uv and the project's dependencies (~30 s); every run then opens the dashboard in your
 browser.
@@ -40,7 +40,7 @@ uv sync
 ```
 
 `uv sync` creates `software/control/.venv/`, installs `python-can`, `pyserial` and the package, and registers the
-`dashboard` command (and `launcher`, the same).
+`dashboard` command.
 
 ## Configure the boards and the joint table
 
@@ -76,7 +76,7 @@ uv run dashboard --interface socketcan --channel can0   # candleLight firmware (
 uv run dashboard --fake                             # simulated boards that move in time, no hardware
 ```
 
-(`uv run launcher` and, on Windows, double-clicking `software\control\launch.bat` run the same.)
+(On Windows, double-clicking `software\control\launch_dashboard.bat` runs `uv run dashboard`.)
 
 It shows the board's readouts live (position, speed, status, enable, stall, the home switch on IN_1, voltage,
 current, angle error), with position and speed graphed, and every CAN frame in a log. From it you can:
@@ -135,7 +135,7 @@ speed run goes on until you cut the motor power.
 ## Layout
 
 ```
-launch.bat                     Windows double-click: runs the dashboard
+launch_dashboard.bat           Windows double-click: runs the dashboard
 src/robotic_arm/
   config.py                    the joint table, CAN bus defaults, motion defaults
   can_interface.py             layer 1: python-can frames with timestamps
@@ -143,7 +143,7 @@ src/robotic_arm/
   joint.py                     layer 3: degrees <-> counts, limits
   arm.py                       layer 4: every board - send all, collect, e-stop all, checked moves
   fake.py                      simulated boards on the virtual bus
-  dashboard/                   the dashboard (`dashboard`, `launcher`): every board on the bus, in the browser
+  dashboard/                   the dashboard (`dashboard`): every board on the bus, in the browser
     bus.py                       the one thread on the CAN bus: queue, polls, replies, log
     bench.py                     one motor: units, limits, the safety rules
     rig.py                       every motor on the page: the active one, STOP all, moves together

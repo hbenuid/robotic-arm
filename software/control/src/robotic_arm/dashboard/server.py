@@ -1,5 +1,5 @@
 """`uv run dashboard`: a page in the browser for driving and testing the MKS boards on the bus, served from this machine.
-`uv run launcher` and `launch.bat` (Windows, double-clicked) run the same.
+On Windows, double-clicking `launch_dashboard.bat` runs it.
 
     uv run dashboard                          # finds the CANable (slcan), finds the boards, opens the page
     uv run dashboard --channel /dev/cu.usbmodem206E38534D4D1
