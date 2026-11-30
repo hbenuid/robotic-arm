@@ -248,6 +248,15 @@ def test_the_raw_box_refuses_what_moves(bench, sim):
     assert bench.raw("40")["reply"].startswith("40 ")
 
 
+def test_a_factory_reset_goes_only_through_its_button(bench, sim):
+    for text in ("3F", "3f 00"):
+        with pytest.raises(Refused, match="factory reset"):
+            bench.raw(text)
+    assert not any(f[0] == 0x3F for f in sim.sent_to(ELBOW))
+    assert bench.write_setting(0x3F) == "restore factory defaults: status 1"   # the Danger section's button
+    assert [f[:-1] for f in sim.sent_to(ELBOW) if f[0] == 0x3F] == [b"\x3f"]     # once, no data (check byte off)
+
+
 # --- the safety rules ----------------------------------------------------------------------------------------------------
 
 

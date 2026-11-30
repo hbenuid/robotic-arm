@@ -136,7 +136,8 @@ after the last one. A jog aims at most 2 s of travel ahead (never past a limit),
 on, so a crashed dashboard leaves at most that much travel. Any motion or test stops if the page goes quiet for 2 s (tab
 closed, laptop asleep). The constant-speed run is bench mode's only, and it stops at a limit. A board that goes silent
 and comes back loses its reference and your limits, in case it lost power. The raw command box refuses the commands
-that move the motor. Ctrl+C in the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
+that move the motor, and the factory reset: its button sits folded away under Danger on the Advanced tab. Ctrl+C in
+the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
 If the CAN adapter drops off (unplugged, a USB reset), the page says so (red under the board's name, and a notice),
 nothing queued then goes out later, and the dashboard reopens the adapter by itself every second until it is back.
 Until then nothing reaches the boards, not even STOP: a moving motor finishes its move, a jog its 2 s lead, and a
