@@ -158,7 +158,7 @@ def cmd_read_version(t: Target) -> str:
     if v is None:
         return "No response"
     return (f"Firmware {v.firmware_text} (bytes {v.firmware.hex(' ')}), board {HARDWARE_NAMES.get(v.hardware, v.hardware)}, "
-            f"{'calibrated' if v.calibrated else 'NOT calibrated'}, bootloader {v.bootloader:#04x}")
+            f"{'calibrated' if v.calibrated else 'NOT calibrated'}, bootloader {v.bootloader_text}")
 
 
 def cmd_read_power(t: Target) -> str:

@@ -48,7 +48,7 @@ class FakeBoard:
     calibrated: bool = True
     hardware: int = 2               # S42D_CAN
     firmware: bytes = b"\x01\x00\x09"
-    bootloader: int = 0x20
+    bootloader: int | None = 0x20   # None: 0x40 sends no boot version, as the arm's V1.0.6 boards
     millivolts: int = 24_000
     milliamps: int = 0
     home_status: tuple[int, ...] = (1, 1)
@@ -301,7 +301,8 @@ class FakeBoards:
         if code == Cmd.READ_STALL:
             return [bytes([code, int(board.stalled)])]
         if code == Cmd.READ_VERSION:
-            return [bytes([code, (int(board.calibrated) << 4) | board.hardware]) + board.firmware + bytes([board.bootloader])]
+            boot = b"" if board.bootloader is None else bytes([board.bootloader])
+            return [bytes([code, (int(board.calibrated) << 4) | board.hardware]) + board.firmware + boot]
         if code == Cmd.SET_CHECKSUM and data:
             board.checksum = Checksum(data[0])
             return [bytes([code, 1])]

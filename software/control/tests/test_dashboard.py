@@ -512,6 +512,21 @@ def test_the_scan_finds_every_board(bench):
     assert found[0]["firmware"] == "1.0.9"
 
 
+def test_a_v1_0_6_board_reads_as_1_0_6(channel):
+    board = FakeBoard(ELBOW, firmware=b"\x01\x00\x06", bootloader=None)   # 0x40 sends no boot version (the arm's)
+    with FakeBoards(channel, [board]), CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", max_joint_speed=60.0)
+        try:
+            wait_until(lambda: b.readout.version is not None)
+            assert b.readout.version == "1.0.6 (S42D_CAN)"
+            assert b.scan(ELBOW, ELBOW)[0]["firmware"] == "1.0.6"
+            r = run(b, "firmware")
+            assert r.status == "done", r.error
+            assert "firmware 1.0.6" in r.summary[0] and ["0x40 bootloader", "not sent (V1.0.9 sends it)"] in r.rows
+        finally:
+            b.close()
+
+
 # --- the tests (routines) ---------------------------------------------------------------------------------------------
 
 

@@ -161,12 +161,19 @@ class Version(NamedTuple):
 
     calibrated: bool
     hardware: int      # HARDWARE_NAMES: 2 = S42D_CAN
-    firmware: bytes    # every byte between Byte2 and the boot version, as the board sent them
-    bootloader: int    # 0x10: upgraded over RS485, 0x20: over CAN
+    firmware: bytes            # firmVer[3]: major, minor, patch
+    bootloader: int | None     # 0x10: upgraded over RS485, 0x20: over CAN; None: not sent (V1.0.6)
 
     @property
     def firmware_text(self) -> str:
         return ".".join(str(b) for b in self.firmware)
+
+    @property
+    def bootloader_text(self) -> str:
+        if self.bootloader is None:
+            return "not sent"
+        via = {0x20: "CAN", 0x10: "RS485"}.get(self.bootloader, "?")
+        return f"0x{self.bootloader:02X} ({via})"
 
 
 class Power(NamedTuple):
@@ -177,12 +184,13 @@ class Power(NamedTuple):
 
 
 def decode_version(reply: Reply) -> Version | None:
-    """The manual's table gives the firmware version as "Bytes 3-4 ... firmVer[3]" under DLC 5 with a Byte6: it is
-    ambiguous, so this takes every byte between Byte2 and the last data byte as the firmware version."""
+    """The manual's table gives the firmware version as "Bytes 3-4 ... firmVer[3]" under DLC 5 with a Byte6, which is
+    ambiguous. The boards measured send three firmware bytes, and the boot version only from V1.0.9: V1.0.6 answers
+    `40 12 01 00 06` (no boot byte), V1.0.9 `40 12 01 00 09 20`."""
     d = reply.data
-    if len(d) < 4:
+    if len(d) < 3:
         return None
-    return Version(bool(d[1] >> 4), d[1] & 0x0F, bytes(d[2:-1]), d[-1])
+    return Version(bool(d[1] >> 4), d[1] & 0x0F, bytes(d[2:5]), d[5] if len(d) > 5 else None)
 
 
 def decode_power(reply: Reply) -> Power | None:
