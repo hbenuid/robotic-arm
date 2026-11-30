@@ -18,6 +18,11 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   (ramped) when the keep-alives stop for JOG_KEEPALIVE_S, and a crashed dashboard leaves at most that lead of travel.
 - Any motion or test stops when the page has not been heard from for PAGE_TIMEOUT_S.
 - A bench speed run stops when it passes a limit.
+- A ramped stop is checked: a board still running STOP_CHECK_S after its ramp should have ended gets STOP's frames.
+  The arm's V1.0.6 elbow board answered a ramped F5 stop (status 1) at 7 RPM and ran on at that speed toward the
+  jog's target, 2 s of full-speed travel ahead, until STOP - seen twice on 2026-11-30, for 7 s and for 56 s (the
+  same stop at the same speed took, 02 in 9 ms, a few seconds before). A shaped move or jog ends with the immediate
+  F5 stop for it: it is at its floor speed by then, 3 % of its top.
 - A board that goes silent for longer than OFFLINE_S and comes back loses the reference and the user's limits: if it
   lost power, its encoder's zero moved.
 - A board that comes on - first seen, or back from a silence - gets Set zero (0x92) once it reports stopped, and no
@@ -74,6 +79,7 @@ COUNTS_PER_RPM_S = ENCODER_COUNTS_PER_REV / 60   # encoder counts per second at 
 PAGE_TIMEOUT_S = 2.0      # motion and tests stop when the page is silent this long (it pings every 0.25 s)
 OFFLINE_S = 1.0           # no reply for this long: the board is shown offline
 REPLY_S = 0.15            # the dashboard's commands wait this long for their reply
+STOP_CHECK_S = 0.5        # a board still running this long after a stop's ramp should have ended gets STOP's frames
 ZERO_WINDOW_S = 10.0      # a board that just came on gets Set zero for up to this long (the module's notes) ...
 ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
 BENCH_RPM_CEILING = 1000  # the manual: no immediate stop (F7, acc 0) above 1000 RPM
@@ -216,6 +222,8 @@ class Bench:
         self._jog_goal: int | None = None       # the running jog's F5 target, counts
         self._jog_rpm = 0
         self._window_stop = False
+        self._stop_check: float | None = None   # when a sent stop should have taken (time.monotonic()): see _tick
+        self._stop_sent = 0.0
         self._last_page = time.monotonic()
         self._last_page_halt = 0.0
         self._online = False
@@ -732,6 +740,14 @@ class Bench:
             if self._jog is not None and now - self._jog_keepalive > JOG_KEEPALIVE_S:
                 self._jog = None
                 self._soft_stop_frames()   # the page lost: the board's own ramp, not an eased stop
+            if self._stop_check is not None and now >= self._stop_check:
+                if self.readout.status == 3 and not self._stale("status", 0.5) and now - self._stop_sent < 20.0:
+                    self._stop_check = now + STOP_CHECK_S   # still slowing down: a longer ramp than reckoned (the
+                    #                                         longest, 1000 RPM at acc 1, takes 12.75 s)
+                else:
+                    self._stop_check = None
+                    if self._moving() and self._shaper is None and self._jog is None:
+                        self._halt_frames("the board ran on after a ramped stop (the module's notes)")
             busy = self.motion is not None or self._moving() or (self.routine is not None and self.routine.active)
             if busy and now - self._last_page > PAGE_TIMEOUT_S and now - self._last_page_halt > 0.5:
                 self._last_page_halt = now
@@ -776,6 +792,7 @@ class Bench:
     def _soft_stop_frames(self) -> None:
         """A ramped stop for what is running, queued ahead of everything (any thread, never blocks); queued moves
         and a shaped move's further speeds are dropped first."""
+        rpm = max(abs(self.readout.speed_rpm or 0), abs(self.readout.cmd_rpm or 0))   # before _stop_shaper clears it
         self._stop_shaper()
         self.worker.purge(self.can_id, MOTION_CODES)
         acc = self._last_acc
@@ -783,9 +800,19 @@ class Bench:
             self.worker.send(self.can_id, speed_request(0, 0, acc), priority=True)
         elif self.motion in ("home", "calibrate"):
             self.worker.send(self.can_id, emergency_stop_request(self.priority_estop), priority=True)
+            acc = 0
         else:
             self.worker.send(self.can_id, move_to_axis_request(0, 0, acc), priority=True)
         self._motion_since = time.monotonic()
+        self._expect_stopped(acc, rpm)
+
+    def _expect_stopped(self, acc: int, rpm: float) -> None:
+        """Under the lock: a stop just went out at `acc` from `rpm` (real RPM). The tick checks that it took: still
+        running STOP_CHECK_S after the ramp (9.1: one speed value per (256 - acc) x 50 us), the board gets STOP's
+        frames - the arm's V1.0.6 boards sometimes answer a ramped stop and run on (the module's notes)."""
+        ramp = 0.0 if acc == 0 else abs(rpm) / self.speed_factor * (256 - acc) * 50e-6
+        self._stop_sent = time.monotonic()
+        self._stop_check = self._stop_sent + ramp + STOP_CHECK_S
 
     def _halt_frames(self, reason: str) -> None:
         """STOP: F7 first, then the immediate F5 stop (and F6's after a run) - all ahead of everything queued."""
@@ -794,6 +821,7 @@ class Bench:
         run = self.motion == "run"
         self._end_motion()
         self._stop_shaper()
+        self._stop_check = None
         self.worker.purge(self.can_id, MOTION_CODES)   # no move queued before the stop goes out after it
         if run:
             self.worker.send(self.can_id, speed_request(0, 0, 0), priority=True)
@@ -847,6 +875,7 @@ class Bench:
                     raise Refused(f"the board is {'homing' if self.motion == 'home' else 'calibrating'}: wait or STOP")
             self.motion, self._motion_since, self._last_acc = kind, time.monotonic(), acc
             self._window_stop = False
+            self._stop_check = None   # a new motion: a stop before it is no longer the board's last word
         seq = self.worker.event_seq
         reply = self.worker.request(self.can_id, data, timeout=REPLY_S)
         if reply is None or reply.status not in (1, 2):

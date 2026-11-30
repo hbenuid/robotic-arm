@@ -461,7 +461,37 @@ def test_an_s_curve_jog_eases_out_after_release(bench, sim):
     wait_until(lambda: bench.readout.status == 1 and bench.readout.speed_rpm == 0, 3.0)
     after = speeds_sent(sim, before)
     assert len(after) >= 5 and after == sorted(after, reverse=True)   # eased down in steps
-    assert frames(sim, Cmd.MOVE_TO_AXIS)[-1][1:3] == b"\x00\x00"      # then the board's own stop
+    assert frames(sim, Cmd.MOVE_TO_AXIS)[-1][1:4] == b"\x00\x00\x00"  # then, at its floor speed, the immediate stop
+
+
+def test_an_s_curve_jog_stops_on_a_board_that_runs_on_after_a_ramped_stop(bench, sim):
+    sim.boards[ELBOW].ramped_stop_ignored = True         # as the arm's V1.0.6 elbow did, at 7 RPM
+    bench_mode(bench, 300)
+    bench.set_profile(kind="scurve", curve="sine", ease_s=0.3, rate_hz=100, follow_acc=250)
+    bench.jog(1, 300, 2)
+    for _ in range(4):
+        time.sleep(0.1)
+        bench.jog(1, 300, 2)
+    bench.jog_release()
+    wait_until(lambda: bench.readout.status == 1 and bench.readout.speed_rpm == 0, 2.0)
+    assert not frames(sim, Cmd.EMERGENCY_STOP)           # the shaper's own immediate stop did it, no STOP needed
+
+
+@pytest.mark.parametrize("ignored", [False, True])
+def test_a_ramped_stop_that_does_not_take_gets_stops_frames(bench, sim, ignored):
+    sim.boards[ELBOW].ramped_stop_ignored = ignored
+    bench_mode(bench, 300)
+    bench.jog(1, 300, 250)                               # the board's own ramp: a jog let go stops ramped
+    for _ in range(4):
+        time.sleep(0.1)
+        bench.jog(1, 300, 250)
+    bench.jog_release()
+    t0 = time.monotonic()
+    wait_until(lambda: bench.readout.status == 1 and bench.readout.speed_rpm == 0, 3.0)
+    ran_on = any("ran on after a ramped stop" in n["text"] for n in bench.notices)
+    assert ran_on == ignored and bool(frames(sim, Cmd.EMERGENCY_STOP)) == ignored
+    if ignored:                                          # stopped within the ramp (~0.1 s here) + STOP_CHECK_S
+        assert time.monotonic() - t0 < bench_module.STOP_CHECK_S + 0.5
 
 
 def test_a_shaped_move_ends_when_the_board_settles_short(bench, sim):

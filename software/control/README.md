@@ -133,11 +133,13 @@ counts; if none comes, moves stay refused until you press Set zero. The Set zero
 **Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
 anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
 after the last one. A jog aims at most 2 s of travel ahead (never past a limit), and its keep-alives move that target
-on, so a crashed dashboard leaves at most that much travel. Any motion or test stops if the page goes quiet for 2 s (tab
-closed, laptop asleep). The constant-speed run is bench mode's only, and it stops at a limit. A board that goes silent
-and comes back loses its reference and your limits, in case it lost power. The raw command box refuses the commands
-that move the motor, and the factory reset: its button sits folded away under Danger on the Advanced tab. Ctrl+C in
-the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
+on, so a crashed dashboard leaves at most that much travel. Every ramped stop is checked: a board still running 0.5 s
+after its ramp should have ended gets STOP (the arm's V1.0.6 elbow board sometimes answers a ramped stop and runs on
+slowly), and an S-curve move or jog ends with the immediate stop, from its crawl. Any motion or test stops if the page
+goes quiet for 2 s (tab closed, laptop asleep). The constant-speed run is bench mode's only, and it stops at a limit.
+A board that goes silent and comes back loses its reference and your limits, in case it lost power. The raw command
+box refuses the commands that move the motor, and the factory reset: its button sits folded away under Danger on the
+Advanced tab. Ctrl+C in the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
 If the CAN adapter drops off (unplugged, a USB reset), the page says so (red under the board's name, and a notice),
 nothing queued then goes out later, and the dashboard reopens the adapter by itself every second until it is back.
 Until then nothing reaches the boards, not even STOP: a moving motor finishes its move, a jog its 2 s lead, and a
