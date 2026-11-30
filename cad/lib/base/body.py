@@ -10,7 +10,7 @@ motor mount; build_motor_mount (cfg.mount) is the base's other half - the same l
 joint face to a round end about mount_end_x() (_mount_d: the wedge and a cone round that centre), the foot round it,
 the plate with the motor's seat and the belt's idler's seat (cfg.idler), and two posts at the joint facing the base's,
 the M4 through both, their heads in counterbores in the mount's posts, and with cfg.key a tapered key on each of
-the mount's posts in a pocket in the base's (_joint_key); build_yaw_idler_spacer is that idler's printed
+the base's posts in a pocket in the mount's (_joint_key); build_yaw_idler_spacer is that idler's printed
 spacer. Without it (LEGACY)
 build_base is the whole SolidWorks part. With a shell draft (DEFAULT) the walls lean out going down, inside and out:
 _d's cylinder becomes a cone round the axis and its block a wedge between leaning planes (_dd); with cfg.foot (DEFAULT)
@@ -343,7 +343,7 @@ def _slit_cuts(cfg: BaseConfig, body, part: str):
 
 def build_base(cfg: BaseConfig = DEFAULT):
     """The base: the whole SolidWorks part (cfg.joint None), else its -X side up to the joint face, the posts, the M4
-    holes and the nuts' hex pockets (from the posts' back face, nut.h deep), the joint keys' pockets (cfg.key); the
+    holes and the nuts' hex pockets (from the posts' back face, nut.h deep), a joint key on each post (cfg.key); the
     home sensor's bracket's M3 holes through the plate and its nuts' hex pockets in the plate's top (cfg.home); the
     foot's screw holes (cfg.foot), the slits (cfg.slits)."""
     body = _cap(cfg, _walls(cfg)) + _plate(cfg)
@@ -356,9 +356,7 @@ def build_base(cfg: BaseConfig = DEFAULT):
         for z, y in joint_bolt_points(cfg):
             body = body - _x_hex(j.nut_pocket_af, (st["x_post"] - NUDGE, st["x_nut_face"]), z, y)
         if cfg.key is not None:
-            k = cfg.key
-            for sz in (1, -1):
-                body = body - _joint_key(cfg, sz, grow=k.fit, extra=k.relief, past=1.0)
+            body = body + _joint_key(cfg, 1, past=0.5) + _joint_key(cfg, -1, past=0.5)
     if cfg.home is not None:
         h, (y0, y1) = cfg.home, cfg.plate.y
         for x, z in home_screw_points(cfg):
@@ -420,8 +418,8 @@ def build_motor_mount(cfg: BaseConfig = DEFAULT):
     hollow, `shell.wall` thick, open underneath and toward the base, on the foot (_mount_foot) and its screw holes; the
     plate across its top with the motor's seat (_motor_seat: under it only the pad, the screws hold the motor) and, with cfg.idler, the
     belt's tensioner's seat (_idler_seat); two posts at the joint face, post_t deep, from the window out to the walls,
-    the M4 holes through them and the heads' counterbores in their inner faces (_head_bores), a key on each (cfg.key);
-    the slits (cfg.slits)."""
+    the M4 holes through them and the heads' counterbores in their inner faces (_head_bores), a pocket in each for the
+    base's key (cfg.key); the slits (cfg.slits)."""
     s, p, j, mt = cfg.shell, cfg.plate, cfg.joint, cfg.mount
     x0, r_out, r_in = j.split_x, partial(outer_r, cfg), partial(inner_r, cfg)
     body = _mount_d(cfg, r_out, (s.y0, p.y[1]), x0)
@@ -432,7 +430,9 @@ def build_motor_mount(cfg: BaseConfig = DEFAULT):
     posts = _block(x, (w_in, ri + NUDGE), y) + _block(x, (-ri - NUDGE, -w_in), y)
     body = body + (posts & _mount_d(cfg, r_out, (s.y0 - 1.0, p.y[1]), x0))
     if cfg.key is not None:
-        body = body + _joint_key(cfg, 1, past=0.5) + _joint_key(cfg, -1, past=0.5)
+        k = cfg.key
+        for sz in (1, -1):
+            body = body - _joint_key(cfg, sz, grow=k.fit, extra=k.relief, past=1.0)
     body = _motor_seat(cfg, body)
     if cfg.idler is not None:
         body = _idler_seat(cfg, body)

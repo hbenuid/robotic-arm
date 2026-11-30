@@ -17,7 +17,7 @@ from tests import built
 from tests.helpers import is_inside
 
 S, C, P, F, J = DEFAULT.shell, DEFAULT.cap, DEFAULT.plate, DEFAULT.foot, DEFAULT.joint
-VOLUME = 405445.0          # mm^3, measured on the build, faceted, its slits cut, the home bracket's 2 M3 holes and nut pockets, the plate's curved slot filled, the joint's nut pockets 7.15, the joint keys' 2 pockets (the SolidWorks base: 286169.1, cut at the joint 235439.1)
+VOLUME = 409228.6          # mm^3, measured on the build, faceted, its slits cut, the home bracket's 2 M3 holes and nut pockets, the plate's curved slot filled, the joint's nut pockets 7.15, the joint's 2 keys (the SolidWorks base: 286169.1, cut at the joint 235439.1)
 
 
 def test_legacy_stands_straight_without_a_foot():
@@ -76,7 +76,7 @@ def test_the_build(base):
     assert solid_volume(base) == pytest.approx(VOLUME, abs=0.5)
     bb = base.bounding_box()
     assert tuple(bb.min) == pytest.approx((-F.r, S.y0, -F.r), abs=1e-6)
-    assert tuple(bb.max) == pytest.approx((J.split_x, C.ring_top_y, F.r), abs=1e-6)
+    assert tuple(bb.max) == pytest.approx((J.split_x + DEFAULT.key.depth, C.ring_top_y, F.r), abs=1e-6)   # the joint's keys
 
 
 @pytest.mark.slow
