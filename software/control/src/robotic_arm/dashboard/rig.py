@@ -39,6 +39,7 @@ class Rig:
                  priority_estop: bool = False, label: str = ""):
         self.worker = BusWorker(can)
         self.notices = Notices()
+        self.worker.notify = self.notices.add   # the adapter lost and back (bus.py)
         self.max_joint_speed, self.priority_estop, self.label = max_joint_speed, priority_estop, label
         self.motors: dict[str, Bench] = {}
         self.active: str | None = None

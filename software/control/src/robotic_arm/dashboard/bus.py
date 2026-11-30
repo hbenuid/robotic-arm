@@ -5,6 +5,11 @@ goes through one worker thread. It sends what the other threads queue (a stop ju
 board's readouts, hands each reply to the waiter that asked for it, keeps every other reply as an event (a move's
 second reply, when it ends), and logs every frame. It never blocks for more than a few milliseconds, so a stop goes
 out at once.
+
+A read that fails (the adapter dropped off: unplugged, its USB reset - seen on the arm's CANable as "Device not
+configured") marks the bus lost instead of ending the thread: `bus_error` says so, the owner's `notify` gets a
+notice, every frame still queued is dropped (none goes out late, after the adapter is back), polling pauses, and the
+bus is reopened every RECONNECT_S until it opens. The boards' silence meanwhile is handled as any silence (bench.py).
 """
 
 from __future__ import annotations
@@ -23,6 +28,8 @@ RECEIVE_S = 0.002          # the worker's longest wait on the bus: how late a qu
 POLL_REPLY_S = 0.1         # a poll read not answered in this long counts as missed
 UNSUPPORTED_AFTER = 5      # misses in a row (while the board answers other reads) before a read is skipped
 UNSUPPORTED_RETRY_S = 5.0  # a skipped read is tried again after this long
+RECONNECT_S = 1.0          # a lost bus is reopened this often
+FLAP_S = 10.0              # a bus lost again this soon after it came back gets no new notice (the log has it)
 LOG_MAX = 4000
 EVENTS_MAX = 2000
 
@@ -116,6 +123,11 @@ class BusWorker:
         self._plans: dict[int, _PollPlan] = {}   # can_id -> its polling, under _poll_lock
         self.last_reply: dict[int, float] = {}   # can_id -> time.monotonic() of its last checked reply
         self.bus_error: str | None = None
+        self.notify: Callable[[str, str], None] | None = None   # (text, level): the owner's notices, for the page
+        self._lost_at: float | None = None       # the bus was lost (a read failed) at this time.monotonic()
+        self._reopen_at = 0.0
+        self._back_at = -1e9                     # the last reopen that worked
+        self._lost_shown = True                  # the loss got a notice: so does the return
         # every key there from the start: the page's threads copy it while the worker counts
         self.counts = collections.Counter(tx=0, rx=0, missed=0, bad=0, bus_error=0)
         self._tick_error_at = 0.0
@@ -258,12 +270,23 @@ class BusWorker:
             self._log_seq += 1
             self._log.append(LogEntry(self._log_seq, time.time(), direction, can_id, raw.hex(" "), text))
 
+    @property
+    def lost(self) -> bool:
+        """The bus is lost (the module's notes) and not reopened yet."""
+        return self._lost_at is not None
+
     def _run(self) -> None:
         while not self._stop.is_set():
             now = time.monotonic()
-            self._flush(now)
-            self._poll(now)
-            self._receive()
+            lost_at = self._lost_at
+            if lost_at is not None:
+                self._drop_queued()
+                self._reopen(now, lost_at)
+                self._stop.wait(0.01)
+            else:
+                self._flush(now)
+                self._poll(now)
+                self._receive()
             self._expire(time.monotonic())
             for _, on_tick in self._listeners:
                 try:
@@ -274,6 +297,51 @@ class BusWorker:
                         self.note(f"internal error in the safety tick: {e!r}")
         for waiter in self._waiters:
             waiter.future.set_result(None)
+
+    def _lose(self, error: Exception) -> None:
+        """A read failed: the adapter is gone (the module's notes)."""
+        now = time.monotonic()
+        self._lost_at, self._reopen_at = now, now + RECONNECT_S
+        self.counts["bus_error"] += 1
+        self.bus_error = f"CAN adapter lost ({type(error).__name__}: {error}) - reconnecting"
+        with self._poll_lock:
+            for plan in self._plans.values():
+                plan.inflight.clear()   # neither answered nor missed: nothing could answer
+        for waiter in self._waiters:
+            waiter.future.set_result(None)
+        self._waiters.clear()
+        self._drop_queued()
+        self._lost_shown = now - self._back_at > FLAP_S   # one that drops again at once: no notice pair every second
+        self._announce(f"{self.bus_error}. Nothing reaches the boards until it is back, not even STOP: cut the motor "
+                       "power to stop a motor that is moving", "warn", self._lost_shown)
+
+    def _drop_queued(self) -> None:
+        with self._out_lock:
+            dropped, self._out = list(self._out), collections.deque()
+        for _, _, waiter, _ in dropped:
+            if waiter is not None:
+                waiter.future.set_result(None)
+
+    def _reopen(self, now: float, lost_at: float) -> None:
+        if now < self._reopen_at:
+            return
+        self._reopen_at = now + RECONNECT_S
+        try:
+            self._can.reopen()
+        except Exception:  # noqa: BLE001 - still gone: try again in RECONNECT_S
+            return
+        self._lost_at, self.bus_error, self._back_at = None, None, now
+        self._announce(f"CAN adapter back after {now - lost_at:.0f} s: the boards are read again", "info",
+                       self._lost_shown)
+
+    def _announce(self, text: str, level: str, show: bool = True) -> None:
+        """A line in the log and, with `show`, a notice on the page."""
+        self.note(text)
+        if show and self.notify is not None:
+            try:
+                self.notify(text, level)
+            except Exception as e:  # noqa: BLE001 - as on_tick: report, keep the bus thread alive
+                self.note(f"internal error posting a notice: {e!r}")
 
     def _flush(self, now: float) -> None:
         while True:
@@ -328,10 +396,17 @@ class BusWorker:
                         plan.inflight.pop(code, None)
 
     def _receive(self) -> None:
-        frame = self._can.receive(timeout=RECEIVE_S)
+        frame = self._read(RECEIVE_S)
         while frame is not None:
             self._dispatch(frame)
-            frame = self._can.receive(timeout=0.0)
+            frame = self._read(0.0)
+
+    def _read(self, timeout: float) -> Frame | None:
+        try:
+            return self._can.receive(timeout=timeout)
+        except Exception as e:  # noqa: BLE001 - python-can, serial or OS: the adapter is gone, keep the thread alive
+            self._lose(e)
+            return None
 
     def _dispatch(self, frame: Frame) -> None:
         self.counts["rx"] += 1

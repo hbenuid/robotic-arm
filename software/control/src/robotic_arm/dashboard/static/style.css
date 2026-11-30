@@ -126,6 +126,7 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-weak); }
 .board-name { font-weight: 700; font-size: 14px; }
 .conn { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.conn.err { color: var(--err); font-weight: 600; }
 .stop {
   width: 100%; background: var(--stop); color: #fff; border: 0; border-radius: 12px; cursor: pointer;
   font-weight: 800; font-size: 22px; letter-spacing: 0.12em; padding: 16px 0; box-shadow: 0 3px 0 #9b2c30;

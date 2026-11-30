@@ -80,10 +80,10 @@ firmware.
 A page in your browser for driving and testing the boards on the bus, served from your own machine. It starts with
 `--joint`'s board and adds every other board whose CAN id is a joint's in `config.JOINTS`, at the start and, as
 each comes on later, within a couple of seconds (`--no-scan` skips both; the page's **Add a motor** card adds one by
-hand, and a card you take off stays off until you add it again). Each motor is a card across the top: its position, speed and state, and a
-small jog. Click a card (or press 1-9) to make it the active one, which the panels below drive, graph and test.
-**Move together** gives each motor a target and starts them in the same instant, timed to arrive together; if one
-move is refused, nothing moves. STOP stops them all.
+hand, and a card you take off stays off until you add it again). Each motor is a card across the top: its position,
+speed and state, and a small jog. Click a card (or press 1-9) to make it the active one, which the panels below
+drive, graph and test. **Move together** gives each motor a target and starts them in the same instant, timed to
+arrive together; if one move is refused, nothing moves. STOP stops them all.
 
 ```
 uv run dashboard                                    # finds the CANable (slcan), opens http://127.0.0.1:8765/
@@ -137,6 +137,10 @@ on, so a crashed dashboard leaves at most that much travel. Any motion or test s
 closed, laptop asleep). The constant-speed run is bench mode's only, and it stops at a limit. A board that goes silent
 and comes back loses its reference and your limits, in case it lost power. The raw command box refuses the commands
 that move the motor. Ctrl+C in the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
+If the CAN adapter drops off (unplugged, a USB reset), the page says so (red under the board's name, and a notice),
+nothing queued then goes out later, and the dashboard reopens the adapter by itself every second until it is back.
+Until then nothing reaches the boards, not even STOP: a moving motor finishes its move, a jog its 2 s lead, and a
+speed run goes on until you cut the motor power.
 
 ### Checking one board
 

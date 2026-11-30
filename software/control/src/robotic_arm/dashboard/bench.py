@@ -188,7 +188,9 @@ class Bench:
             worker = BusWorker(can, checksum)
         self.worker = worker
         self._notices = notices if notices is not None else Notices()
-        self.tagged = False                     # a Rig's motor: its notices start "<joint>: " (its joint now)
+        if self._owns_worker:
+            self.worker.notify = self._notices.add   # the adapter lost and back (bus.py); a Rig's worker posts its own
+        self.tagged = False                    # a Rig's motor: its notices start "<joint>: " (its joint now)
         self._background = False                # a Rig's inactive motor: polled slower
         self._lock = threading.RLock()
         self.mode = "joint"

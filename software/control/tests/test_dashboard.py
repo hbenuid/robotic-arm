@@ -9,6 +9,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 
+import can
 import pytest
 
 from robotic_arm.can_interface import CANInterface
@@ -703,6 +704,51 @@ def test_the_watch_does_not_add_a_board_whose_can_id_is_changing(channel):
             assert r.bench().write_setting(0x8B, 5).startswith("CAN id set to 5")
             time.sleep(0.2)
             assert [b.can_id for b in r.motors.values()] == [5]
+        finally:
+            r.close()
+
+
+class DroppingCAN(CANInterface):
+    """A bus whose adapter drops off while `gone`: reads raise and reopening fails, as the arm's CANable did."""
+
+    gone = False
+
+    def receive(self, can_id=None, timeout=1.0, match=None):
+        if self.gone:
+            raise can.CanOperationError("Could not read from serial device")
+        return super().receive(can_id, timeout, match)
+
+    def reopen(self) -> None:
+        if self.gone:
+            raise can.CanOperationError("could not open port")
+        super().reopen()
+
+
+def test_a_lost_adapter_is_reported_nothing_goes_out_and_it_reconnects(channel):
+    with FakeBoards(channel, [FakeBoard(ELBOW, simulate=True)]) as sim, \
+            DroppingCAN(channel, "virtual", bitrate=None) as bus:
+        r = Rig(bus, max_joint_speed=60.0)
+        try:
+            r.add_motor("elbow_pitch", ELBOW)
+            b = r.bench()
+            wait_until(lambda: b.readout.counts is not None and zeroed(b))
+            bus.gone = True                              # unplugged
+            wait_until(lambda: r.worker.lost)
+            assert "CAN adapter lost (CanOperationError" in known(b.state()["bus_error"])
+            texts = [n["text"] for n in r.notices.since(0)]
+            assert any(t.startswith("CAN adapter lost") and "not even STOP" in t for t in texts)
+            sent = len(sim.received)
+            with pytest.raises(Refused, match="no reply"):
+                b.enable(True)                           # dropped, not kept for later
+            time.sleep(0.3)
+            assert len(sim.received) == sent             # no polling, no frame queued meanwhile
+            wait_until(lambda: not b._online, 2.5)
+            bus.gone = False                             # plugged back in
+            wait_until(lambda: not r.worker.lost and b._online, 3.0)
+            assert r.worker.bus_error is None and r.worker._thread.is_alive()
+            assert any(n["text"].startswith("CAN adapter back") for n in r.notices.since(0))
+            assert len(sim.received) > sent and not any(f.data[0] == Cmd.ENABLE for f in sim.received[sent:])
+            wait_until(lambda: zeroed(b) and len(frames(sim, Cmd.SET_ZERO)) == 2)   # a silence: zeroed again
         finally:
             r.close()
 
