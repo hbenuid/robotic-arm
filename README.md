@@ -8,7 +8,7 @@ cad/                 the mechanical design: parametric build123d code, its own u
                      description (URDF / SRDF / SDF)
 software/
   control/           robotic_arm, the motor-control package and its dashboard (CAN via a CANable), its own uv project
-  firmware/          microcontroller firmware (archived STM32 test projects)
+  firmware/          microcontroller firmware (none yet: the gripper's goes here)
 ```
 
 The main work is the CAD. The software is the arm's motor control: its basic commands are in place, homing and
