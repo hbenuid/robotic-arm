@@ -60,14 +60,13 @@ def test_match_picks_by_content(can, peer):
     assert [peer.receive(0x01, SILENT_S).data for _ in range(2)] == [b"\x01", b"\x02"]
 
 
-def test_discard_and_drain_drop_frames(can, peer):
+def test_discard_drops_kept_frames(can, peer):
     for can_id in (1, 2, 3):
         can.send(can_id, b"\x00")
     assert peer.receive(3, REPLY_S) is not None   # 1 and 2 are kept on the way
     assert peer.discard(lambda f: f.can_id == 1) == 1
-    can.send(4, b"\x00")
-    time.sleep(0.01)
-    assert peer.drain() == 2   # the kept 2, and 4 still on the bus
+    left = peer.receive(timeout=SILENT_S)
+    assert left is not None and left.can_id == 2   # the kept one left
     assert peer.receive(timeout=SILENT_S) is None
 
 

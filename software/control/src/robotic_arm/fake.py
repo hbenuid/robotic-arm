@@ -371,8 +371,3 @@ class FakeBoards:
             return [bytes([code, 1])]
         return []
 
-
-def frame_bytes(can_id: int, body: bytes, method: Checksum = Checksum.SUM8) -> bytes:
-    """`body` with its check byte - for a test that writes a board's reply by hand."""
-    return body + bytes([checksum(can_id, body, method)])
-
