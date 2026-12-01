@@ -170,9 +170,9 @@
   </link>
   <link name="wrist_pitch_link">
     <inertial>
-      <origin xyz="0.001189 0.012968 0.007714" rpy="0 0 0" />
-      <mass value="0.450668" />
-      <inertia ixx="5.079910e-04" ixy="-2.665318e-05" ixz="-6.719102e-06" iyy="2.728619e-04" iyz="-4.281017e-05" izz="3.497666e-04" />
+      <origin xyz="0.001147 0.012546 0.00688" rpy="0 0 0" />
+      <mass value="0.442546" />
+      <inertia ixx="4.923349e-04" ixy="-2.902653e-05" ixz="-7.931794e-06" iyy="2.603660e-04" iyz="-3.972555e-05" izz="3.450075e-04" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />

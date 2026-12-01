@@ -134,9 +134,17 @@ def toward_motor(cfg: WristConfig = DEFAULT) -> float:
     return -cfg.roll.side
 
 
+def far_face_x(cfg: WristConfig = DEFAULT) -> float:
+    """The closed far face (module x): the plate's coupler face (x_coupler, -axis_h) mirrored about R' - the frame
+    symmetric about the centre plane R' and the motor's axis share; the tower's octagon (frame_r) cut by both faces
+    alike."""
+    return cfg.roll.axis_h
+
+
 def side_wall_x(cfg: WristConfig = DEFAULT) -> float:
-    """The closed far face's wall's inside (module x): the pocket and the board's window stop there."""
-    return cfg.roll.frame_r - cfg.roll.side_t
+    """The closed far face's wall's inside (module x): side_t in from the far face, the plate's free face mirrored - the
+    pocket and the board's window stop there."""
+    return far_face_x(cfg) - cfg.roll.side_t
 
 
 def board_window(cfg: WristConfig = DEFAULT) -> tuple[float, float, float, float]:
@@ -175,35 +183,64 @@ def rear_z(y: float, cfg: WristConfig = DEFAULT) -> float:
     return za + (zb - za) * min(max(t, 0.0), 1.0)
 
 
-def pancake_plug_groove(cfg: WristConfig = DEFAULT) -> tuple[float, float, float, float, float, float]:
-    """(x0, x1, y0, y1, z0, z1) of the groove inside the side wall for the pancake's plug (its boss plug_d proud of the body
-    toward +X: motor_spin_deg): plug_clear round the boss and along Y past the tension travel, from the plug on down out
-    through the bottom (it slides in with the motor) - y1 the bottom's side, open-ended - and from plug_clear over the
-    boss on down out through the rear (its lead to the board): z0 open-ended."""
-    d, S, s = cfg.roll, stack_positions(cfg), toward_motor(cfg)
-    p = d.pancake
-    x1 = S["x_motor"] + p.body_w / 2.0 + p.plug_d + d.plug_clear
-    near = S["y_motor"] - s * (p.plug_w / 2.0 + d.pad_slot_len / 2.0 + d.plug_clear)
-    z1 = S["z_motor_rear"] + p.plug_h + d.plug_clear
-    return side_wall_x(cfg), x1, near, s * math.inf, -math.inf, z1
-
-
-def board_plug_rooms(cfg: WristConfig = DEFAULT) -> dict[str, tuple[float, float, float, float, float, float]]:
-    """name -> (x0, x1, y0, y1, z0, z1) in the module frame of each of the MKS board's three plugs' rooms (lib/motors.py:
-    each header's outline carried MKS_PLUG_ROOM straight out from its face - tests/test_sweeps.py _plug_rooms), the
-    board on the pancake's rear face turned with it (motor_spin_deg)."""
+def board_headers(cfg: WristConfig = DEFAULT) -> dict[str, tuple[tuple[float, ...], tuple[int, int]]]:
+    """name -> ((x0, x1, y0, y1, z0, z1), (ux, uy)) of each of the MKS board's three plug headers in the module frame
+    (lib/motors.py MKS_SERVO42D_HEADERS), the board on the pancake's rear face turned with it (motor_spin_deg, a
+    quarter turn's multiple): its box and the way its plug goes in."""
     d, S = cfg.roll, stack_positions(cfg)
     a = math.radians(d.motor_spin_deg)
     c, sn = round(math.cos(a), 12), round(math.sin(a), 12)
-    rooms = {}
+    out = {}
     for name, ((x0, y0, z0, x1, y1, z1), (ux, uy)) in MKS_SERVO42D_HEADERS.items():
-        r = MKS_PLUG_ROOM[name]
+        xs = [S["x_motor"] + x * c - y * sn for x in (x0, x1) for y in (y0, y1)]
+        ys = [S["y_motor"] + x * sn + y * c for x in (x0, x1) for y in (y0, y1)]
+        out[name] = ((min(xs), max(xs), min(ys), max(ys), S["z_motor_rear"] + z0, S["z_motor_rear"] + z1),
+                     (round(ux * c - uy * sn), round(ux * sn + uy * c)))
+    return out
+
+
+def side_plug_room(cfg: WristConfig = DEFAULT) -> dict[str, float]:
+    """name -> the straight room of each board plug that faces a side wall (the plate or the far face: motor_spin_deg),
+    out from its header's face to the skin (plug_skin) its notch leaves inside the wall's outer face - less than
+    MKS_PLUG_ROOM straight out: its cable bends straight back at the plug, out through the rear (board_plug_notches; the
+    forearm roll's rule, lib/forearm/layout.py side_plug_room)."""
+    d, S = cfg.roll, stack_positions(cfg)
+    room = {}
+    for name, ((x0, x1, *_), (ux, _uy)) in board_headers(cfg).items():
+        if ux > 0:
+            room[name] = far_face_x(cfg) - d.plug_skin - x1
+        elif ux < 0:
+            room[name] = x0 - (S["x_coupler"] + d.plug_skin)
+    return room
+
+
+def board_plug_rooms(cfg: WristConfig = DEFAULT) -> dict[str, tuple[float, float, float, float, float, float]]:
+    """name -> (x0, x1, y0, y1, z0, z1) in the module frame of each of the MKS board's three plugs' rooms: each header's
+    outline carried straight out from its face (board_headers) - MKS_PLUG_ROOM (lib/motors.py), or a plug facing a side
+    wall its bent room (side_plug_room) - tests/test_sweeps.py _plug_rooms."""
+    bent = side_plug_room(cfg)
+    rooms = {}
+    for name, ((x0, x1, y0, y1, z0, z1), (ux, uy)) in board_headers(cfg).items():
+        r = bent.get(name, MKS_PLUG_ROOM[name])
         xa, xb = ((x1, x1 + r) if ux > 0 else (x0 - r, x0)) if ux else (x0, x1)
         ya, yb = ((y1, y1 + r) if uy > 0 else (y0 - r, y0)) if uy else (y0, y1)
-        xs = [S["x_motor"] + x * c - y * sn for x in (xa, xb) for y in (ya, yb)]
-        ys = [S["y_motor"] + x * sn + y * c for x in (xa, xb) for y in (ya, yb)]
-        rooms[name] = (min(xs), max(xs), min(ys), max(ys), S["z_motor_rear"] + z0, S["z_motor_rear"] + z1)
+        rooms[name] = (xa, xb, ya, yb, z0, z1)
     return rooms
+
+
+def board_plug_notches(cfg: WristConfig = DEFAULT) -> dict[str, tuple[float, float, float, float, float, float]]:
+    """name -> (x0, x1, y0, y1, z0, z1) of the notch in a side wall's rear edge for each board plug that faces it
+    (side_plug_room): from the window through the wall to the plug room's end, plug_skin inside the wall's outer face;
+    plug_clear round the header's outline and along Y past the tension travel; from plug_clear over the header on down
+    out through the rear (z0 open-ended: the cable's way out)."""
+    d, S = cfg.roll, stack_positions(cfg)
+    grow = d.plug_clear + d.pad_slot_len / 2.0
+    rooms, out = board_plug_rooms(cfg), {}
+    for name in side_plug_room(cfg):
+        x0, x1, y0, y1, _z0, z1 = rooms[name]
+        xs = (side_wall_x(cfg), x1) if x0 > S["x_motor"] else (x0, S["x_free"])
+        out[name] = (*xs, y0 - grow, y1 + grow, -math.inf, z1 + d.plug_clear)
+    return out
 
 
 def pad_bolt_points(cfg: WristConfig = DEFAULT) -> list[tuple[float, float]]:
@@ -215,7 +252,8 @@ def pad_bolt_points(cfg: WristConfig = DEFAULT) -> list[tuple[float, float]]:
 
 def pancake_location(cfg: WristConfig = DEFAULT) -> tuple:
     """The pancake's row in the module (its vendor frame as data): its axis on (x_motor, y_motor) along +Z, its mounting
-    face on the plate's rear face, spun motor_spin_deg about its axis (its plug, the vendor frame's -Y, toward +X)."""
+    face on the plate's rear face, spun motor_spin_deg about its axis (its plug, the vendor frame's -Y, toward +Y: the
+    open bottom end)."""
     d, S = cfg.roll, stack_positions(cfg)
     a = math.radians(d.motor_spin_deg)
     p = d.pancake
@@ -313,7 +351,8 @@ def home_fin_top(cfg: WristConfig = DEFAULT) -> float:
 
 
 def home_fin_back(cfg: WristConfig = DEFAULT) -> float:
-    """The fin's back (module x): flush with the far face."""
+    """The fin's back (module x): on the tower octagon's far flat (frame_r), past the far face (far_face_x) - the KY-003
+    stands where the pulley face's rim puts its chip (home_hall_point), the fin under it."""
     return cfg.roll.frame_r
 
 

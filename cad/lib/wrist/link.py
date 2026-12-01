@@ -18,7 +18,7 @@ from lib.style import SIDES
 from lib.units import NUDGE
 from lib.wrist.layout import end_face_holes, pulley_bolt_points, seat_bolt_points, slope_x, stack_positions
 from lib.wrist.params import DEFAULT, WristConfig
-from lib.wrist.roll import build_frame, front_facets, module_to_host
+from lib.wrist.roll import build_frame, front_facets, module_to_host, plug_notches
 
 _FAR = 200.0         # beyond the part: the span of a cutter or a core that only one side limits
 _CORE_BELOW = 5.0    # the fillet's core, under the plate's underside ...
@@ -176,8 +176,13 @@ def build_wrist_link(cfg: WristConfig = DEFAULT):
             body = body - cut
         return single_solid(body)
     # the wrist roll drive's frame (lib/wrist/roll.py) - its wall on the forearm's side all the plate there is - with the
-    # foot and the key the wrist_pitch output flange (its own part: build_wrist_flange) stands on, the 90T's nuts in it
-    body = build_frame(cfg).moved(module_to_host(cfg)) + _foot(cfg)
+    # foot and the key the wrist_pitch output flange (its own part: build_wrist_flange) stands on, the 90T's nuts in it;
+    # the foot through the plate kept off the forearm-side plug's notch in the plate's rear edge
+    m2h = module_to_host(cfg)
+    foot = _foot(cfg)
+    for notch in plug_notches(cfg):
+        foot = foot - notch.moved(m2h)
+    body = build_frame(cfg).moved(m2h) + foot
     for cut in _frame_cuts(cfg):
         body = body - cut
     return single_solid(body)

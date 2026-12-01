@@ -124,9 +124,9 @@ drive; `test_roll_screws`: the drive's fasteners - the pancake's 4x M3, the roto
 end into the connector; no reference) - their numbers, their seats, the counterbores in the plate's front face the pancake's heads sit in, the
 wrist 90T's nuts' way in from the pocket kept open; `test_roll_home`: the wrist_roll home sensor - the home angle,
 the switch's zone past the lower end for every A3144 operate point and a magnet glued 1 mm off, the layout (the KY-003
-upright, its chip `air` off the magnet, the fin's back flush with the far face, the screws' and nuts' lengths), its
-fin's, magnet's and fasteners' numbers (no reference), the fin's holes, nut pockets and slots, its fit in the module
-(`gap` off the frame, nothing past the far face), the magnet on the rim, over the chip at home and the rotor clear of
+upright, its chip `air` off the magnet, the fin's back on the tower octagon's far flat, 3 past the far face, the
+screws' and nuts' lengths), its fin's, magnet's and fasteners' numbers (no reference), the fin's holes, nut pockets and
+slots, its fit in the module (`gap` off the frame, nothing past the fin's back), the magnet on the rim, over the chip at home and the rotor clear of
 the sensor over the travel; `gripper_j3_connector`: LEGACY's two bodies, DEFAULT's seated plate - its counterbores and nut pockets), `tests/gripper/` (the gripper's measured parts against their exports' numbers; the module: its layout, its fits, the jaws in mesh over their travel (their fasteners with them), the cage on the connector; `test_fasteners`: the gripper's screws + nuts and the horn screw (no reference) - their numbers, their stations and reach, each on its seat, the nuts held from turning), `tests/pulley/` (`gt2_pulley_90t`: the GT2 groove's tangency
 solve against the export's arcs, the LEGACY build's feature probes and surfaces, DEFAULT's opened holes and its hub
 filled from the ring to the step;

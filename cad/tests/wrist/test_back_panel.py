@@ -4,7 +4,7 @@ magnet pairs (wrist_back_magnets) - the forearm roll frame's (tests/forearm/test
 out. Both are designed here with no reference (lib/reference.py NO_REFERENCE) - THIS file locks their numbers (pieces,
 volume, bounding box, measured on the build and written in) and what they are: the panel's outer face on the rear plane,
 one plane (it prints flat), on the step's floor, run_gap off the turning shaft, located by its rim in the
-bay's bore, its notches open (the gripper servo's cable's, the MKS board's near side plug's room), its grill's slots open
+bay's bore, its notches open (the gripper servo's cable's, any MKS board plug room under it), its grill's slots open
 onto the bay, grill_clear off the rim and the cable's notch; the frame's step and
 pockets; each magnet pressed to its pocket's bottom, the pair facing across the step's floor - and all of it clear of
 the rest of the drive."""
@@ -39,8 +39,8 @@ B = D.back
 PANEL, MAGNETS = "wrist_back_panel", "wrist_back_magnets"
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    PANEL: (1, 5858.891, (-27.0, -30.0, -18.424332), (57.0, 53.932894, 8.799233)),
-    MAGNETS: (8, 113.097, (-23.03, -18.99795, -17.781645), (46.53, 39.819558, 6.991984)),
+    PANEL: (1, 5738.005, (-27.0, -30.0, -18.424332), (54.0, 53.932894, 8.799233)),
+    MAGNETS: (8, 113.097, (-23.03, -18.99795, -17.781645), (46.06, 39.819558, 6.991984)),
 }
 
 
@@ -77,10 +77,12 @@ def test_they_are_designed_here_with_no_reference_on_the_stator():
 
 
 def test_the_magnets():
-    """A pair at each point, the disc's datasheet size, the mass the modelled NdFeB; each disc in a pocket 0.2 wider and
-    0.1 deeper than it, the panel's pocket leaving 0.4 of the panel outside it."""
+    """A pair at each point, the points mirrored about R' as the frame is (its far face the coupler face's mirror); the
+    disc's datasheet size, the mass the modelled NdFeB; each disc in a pocket 0.2 wider and 0.1 deeper than it, the
+    panel's pocket leaving 0.4 of the panel outside it."""
     mod = parts.load(MAGNETS)
     assert mod.PURCHASE_QTY == 2 * len(B.magnet_points) == LOCKS[MAGNETS][0] == 8
+    assert sorted(B.magnet_points) == sorted((-x, y) for x, y in B.magnet_points)
     assert (B.magnet_dia, B.magnet_t) == (3.0, 2.0) and mod.PURCHASE_SPEC == "3 x 2 mm N52 NdFeB disc magnet"
     assert mod.MASS_G == PARAMS.WRIST_BACK_MAGNETS_MASS_G == pytest.approx(PARAMS.NDFEB_DENSITY * 8 * math.pi * 1.5**2 * 2.0)
     assert B.pocket_dia - B.magnet_dia == pytest.approx(0.2) and B.pocket_depth - B.magnet_t == pytest.approx(0.1)
@@ -182,7 +184,7 @@ def test_the_panel_is_flush_flat_and_clear_of_the_shaft(module, frame):
 @pytest.mark.slow
 def test_the_panels_notches(module):
     """The gripper servo's cable's notch - notch_w wide, from notch_reach inside the bay's bore out through the panel's
-    edge toward the motor - and the MKS board's near side plug's room: nothing of the panel in either."""
+    edge toward the motor - and the MKS board's plug rooms: nothing of the panel in any."""
     panel = _leaf(module, PANEL)
     s = toward_motor(DEFAULT)
     for y in (D.bay_r - B.notch_reach + 0.5, D.bay_r, D.bay_r + 1.0):
