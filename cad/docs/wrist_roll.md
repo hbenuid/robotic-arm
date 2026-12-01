@@ -127,4 +127,4 @@ at home.
 ## 6. Not modelled / to confirm
 `open_issues.md`: the belt's tensioner (none yet: the pancake's slots tension it), the frame's flex under the gripper's
 load and the belt's pull, the 6806 fits in PETG, the cable's route through the rotor, the home switch's zone and its wiring,
-the pancake's exact model and mass, the board's screw length on it, the wrist offset in a future IK.
+the pancake's mass, the board's screw length on it, the wrist offset in a future IK.
