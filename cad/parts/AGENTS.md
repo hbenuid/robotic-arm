@@ -186,7 +186,9 @@ generated from the label:
   `--candidates` the six axis-aligned build orientations ranked by support; `--json` gives the figures as `measurements`
   and what they show as `findings`. A mesh takes the same check as `./cadtool cad stl dfm <file.stl>` (watertightness
   too). The verdict is the last line and the exit: `OK` (0), `FAILED` (1), `NOT CHECKED` (3, never a pass). A finding
-  that holds up the print is a row in `docs/open_issues.md`.
+  that holds up the print is a row in `docs/open_issues.md`. The check can miss a thin wall between two faces that meet
+  at an angle (it once passed a slanted wall it had flagged, still too thin): confirm a fixed wall by measuring it
+  (`closest_points` between its two faces) before calling it fixed.
 - **Colours** — the grey of purchased parts in `arm.step` and every module's STEP; a printed part is ivory, or orange
   where it drives, turns or covers or is a small separate print (an idler's spacer, the plate a split part bolts to):
   its module then declares `ACCENT = True` (`parts.accent()`;

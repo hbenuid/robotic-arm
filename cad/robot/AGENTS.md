@@ -18,7 +18,8 @@ robot/
 - `robot/arm.urdf` is the **source of truth** (hand-authored XML, ledger comment on top);
   `arm.srdf` pairs by colocation + robot name; `arm.sdf` is derived from the URDF. Never build a
   Python generator for them - `tools/robot/derive.py --urdf-draft/--sdf-draft` only prints scaffolding
-  to copy numbers from, and `--check` (run by `tests/test_robot.py`) catches drift.
+  to copy numbers from, and `--check` (run by `tests/test_robot.py`) catches drift - of the joints in both files and
+  of the URDF's inertials, never of the SDF's (`cad/AGENTS.md` Recipe C step 7).
 - `robot/frames.py` is the kinematic SSOT: `LINKS` (occurrence keys per rigid link; a designed-module
   key may carry a `:<body>` suffix — `cycloidal_drive#1:stator` / `:rotor` from
   `assemblies/cycloidal_drive.py BODIES`, expanded by `_occurrences.world_rows`) and `JOINTS` (axis

@@ -119,7 +119,8 @@ release's plugin> ./cadtool doctor` checks the plugin's release, the installed e
 names against upstream's source first: a renamed one does nothing, silently. A change of Python alone needs the same for
 the document cache, whose key omits Python. The proof the geometry did not move: the hash gate in Gotchas below (every
 model is a file ending in its build call under `parts/`, `assemblies/` and `robot/links/` - `parts/_templates/` holds
-templates, not models; `./cadtool gen` stops at the first model that fails).
+templates, not models; `./cadtool gen` stops at the first model that fails). Run the old pin's baseline suite before
+`uv lock`, never after: a test in the suite runs a plain `uv run`, which syncs the venv to the edited lock mid-run.
 
 ## Gotchas (all verified)
 - `uv sync` prunes anything `uv pip install`-ed; `uv run` doesn't — that's why `cad` is a pyproject dependency, not a
