@@ -104,10 +104,8 @@ joint's; without it they count from the encoder's zero. **Bench mode** works in 
 
 **Speed limit** (the Setup tab), one per motor and mode. Joint mode's starts at 10 °/s (`--max-joint-speed` starts it
 elsewhere), and goes back there when the card changes joint; the page sets it up to the motor's 1000 RPM through the
-joint's gearing (wrist roll 3000 °/s, elbow 266 °/s). Bench mode's starts at 60 RPM and goes up to 3000 RPM. Above
-1000 RPM the MKS manual rules out stopping dead, so there STOP ramps the motor down (from 3000 RPM in 1.5 s) instead
-of sending F7, and a move, jog or run needs a ramp (acc above 0) - bench mode's only: joint mode stops at 1000 RPM so
-a joint's STOP always stops dead (on the elbow, a ramp from 3000 RPM would swing it some 600°).
+joint's gearing (wrist roll 3000 °/s, elbow 266 °/s). Bench mode's starts at 60 RPM and goes up to 1000 RPM. 1000
+RPM is the ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead.
 
 **Limits** are on by default and start open. Each side is what you set (Here, or typed); × or an empty box opens that
 side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a
@@ -115,7 +113,7 @@ reference never sets them by itself. Every move and jog is checked against them 
 the physical position through a change of mode, sign or reference. Set zero shifts them with the zero; homing or a
 power loss clears them. Switched off, nothing limits the position: only the speed cap and STOP remain - and the
 board's own position range: a move, step or jog goes to a position, which the board takes only within 512 motor turns
-of its zero (±8,388,607 counts; at 3000 RPM, 10 s of turning). At its end the page says so: Set zero there to go on
+of its zero (±8,388,607 counts; at 1000 RPM, 31 s of turning). At its end the page says so: Set zero there to go on
 (the motor does not move), or, in bench mode, Run, which turns at a speed with no target.
 
 **Set zero when a board comes on**: after power-up a board's targets count from where it switched on, while its
@@ -125,8 +123,8 @@ presses Set zero for it once it reports stopped, and refuses moves until then. A
 late (the shoulder and elbow boards: 1.4-1.8 s), so the dashboard keeps trying for up to 10 s, and a late answer
 counts; if none comes, moves stay refused until you press Set zero. The Set zero button stays for any other time.
 
-**Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop - above 1000 RPM a
-ramped F5 stop instead (Speed limit, above). These go ahead of anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
+**Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
+anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
 after the last one. A jog aims at most 2 s of travel ahead (never past a limit), and its keep-alives move that target
 on, so a crashed dashboard leaves at most that much travel. Every ramped stop is checked: a board still running 0.5 s
 after its ramp should have ended gets STOP (the arm's V1.0.6 elbow board sometimes answers a ramped stop and runs on

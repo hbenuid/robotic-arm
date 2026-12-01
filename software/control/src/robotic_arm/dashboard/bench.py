@@ -1,8 +1,8 @@
 """The dashboard's model of the board under test: its joint, the units of each mode, the limits, the safety rules.
 
 Two modes. **Joint mode**: joint degrees through the joint's gear ratio and sign (config.JOINTS), at no more than the
-page's speed limit - it starts at `start_joint_speed` deg/s and the page sets it, up to JOINT_RPM_CEILING of the
-motor through the joint's gearing (joint_speed_ceiling), so a joint's STOP is always the immediate one. With a reference (the joint angle at the encoder's zero:
+page's speed limit - it starts at `start_joint_speed` deg/s and the page sets it, up to BENCH_RPM_CEILING of the
+motor through the joint's gearing (joint_speed_ceiling). With a reference (the joint angle at the encoder's zero:
 homing, or the user saying where the joint is) the angles are the joint's; without one they count from the encoder's
 zero. **Bench mode**: degrees and RPM of the motor's own shaft, at no more than the page's RPM limit (up to
 BENCH_RPM_CEILING).
@@ -15,10 +15,7 @@ and homing or a power loss (the zero moves by an unknown amount) clears them. Sw
 position: only the speed cap and STOP remain.
 
 The safety rules, all on the bus thread's tick so they hold whatever the page does:
-- STOP (halt) sends F7 and an immediate F5 stop (and an F6 stop after a speed run) ahead of everything queued - but
-  above FAST_STOP_RPM, where the manual rules out an immediate stop (F7 or acc 0), the F5 / F6 stops ramp at
-  FAST_STOP_ACC instead, and no F7 goes out. No motion starts with acc 0 (no ramp) above FAST_STOP_RPM either, and a
-  ramped stop that would be acc 0 there ramps at FAST_STOP_ACC.
+- STOP (halt) sends F7 and an immediate F5 stop (and an F6 stop after a speed run) ahead of everything queued.
 - A jog aims JOG_LEAD_S of travel ahead (never past a limit) and the page's keep-alives move that target on; it stops
   (ramped) when the keep-alives stop for JOG_KEEPALIVE_S, and a crashed dashboard leaves at most that lead of travel.
 - Any motion or test stops when the page has not been heard from for PAGE_TIMEOUT_S.
@@ -87,11 +84,7 @@ REPLY_S = 0.15            # the dashboard's commands wait this long for their re
 STOP_CHECK_S = 0.5        # a board still running this long after a stop's ramp should have ended gets STOP's frames
 ZERO_WINDOW_S = 10.0      # a board that just came on gets Set zero for up to this long (the module's notes) ...
 ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
-BENCH_RPM_CEILING = 3000  # the fastest the page's limits allow: SR_vFOC's top speed (9.1: vFOC 3000 RPM)
-FAST_STOP_RPM = 1000      # the manual: no immediate stop (F7, acc 0) above 1000 RPM - "use a ramp"
-FAST_STOP_ACC = 246       # that ramp: 1 RPM every (256 - 246) x 50 us = 0.5 ms - 3000 RPM stops in 1.5 s, 1000 in 0.5 s
-JOINT_RPM_CEILING = FAST_STOP_RPM   # joint mode's ceiling at the motor (the user's pick): a joint never goes where STOP
-#                                     would ramp - on the elbow's 22.5:1 a ramp from 3000 RPM would swing it ~600 deg
+BENCH_RPM_CEILING = 1000  # the manual: no immediate stop (F7, acc 0) above 1000 RPM - the fastest either mode goes
 DEFAULT_JOINT_SPEED = 10.0   # joint mode's speed limit at the start, deg/s (the page raises it)
 MOTOR_DEG_PER_COUNT = 360.0 / ENCODER_COUNTS_PER_REV
 # F4 / F5 take a position as int24: a move, step or jog reaches no further than this from the encoder's zero (a speed
@@ -235,7 +228,6 @@ class Bench:
         self._jog_keepalive = 0.0
         self._jog_goal: int | None = None       # the running jog's F5 target, counts
         self._jog_rpm = 0
-        self._motion_rpm = 0.0                  # the running motion's top speed, real RPM (what STOP may meet)
         self._window_stop = False
         self._stop_check: float | None = None   # when a sent stop should have taken (time.monotonic()): see _tick
         self._stop_sent = 0.0
@@ -411,9 +403,9 @@ class Bench:
             return min(self.limits.joint_speed, self.joint_speed_ceiling())
 
     def joint_speed_ceiling(self) -> float:
-        """The fastest joint speed limit the page may set, deg/s: JOINT_RPM_CEILING of the motor through the joint's
+        """The fastest joint speed limit the page may set, deg/s: BENCH_RPM_CEILING of the motor through the joint's
         gearing (the wrist roll's 2:1 3000 deg/s, the elbow's 22.5:1 266.7)."""
-        return abs(self.joint().rpm_to_dps(JOINT_RPM_CEILING))
+        return abs(self.joint().rpm_to_dps(BENCH_RPM_CEILING))
 
     @property
     def speed_factor(self) -> float:
@@ -444,12 +436,6 @@ class Bench:
                           f"({MAX_SPEED_RPM * f:g} RPM at {self.microsteps} microsteps)")
         return value
 
-    def _check_ramp(self, value: int, acc: int) -> None:
-        """No motion at the board's speed `value` starts with acc 0 (no ramp) above FAST_STOP_RPM: the manual."""
-        if acc == 0 and value * self.speed_factor > FAST_STOP_RPM:
-            raise Refused(f"acc 0 (no ramp) above {FAST_STOP_RPM} RPM: the manual advises against it - set a ramp "
-                          f"(acc 1..{MAX_ACC})")
-
     def check(self, value: float, speed: float, acc: int) -> tuple[int, int]:
         """(position counts, RPM) for a move to `value` at `speed` (the mode's units); raises Refused."""
         with self._lock:
@@ -458,8 +444,6 @@ class Bench:
             if not math.isfinite(value):
                 raise Refused(f"not a position: {value}")
             rpm = self.speed_to_rpm(speed)
-            if self.profile.kind != "scurve":   # a shaped move ramps at the profile's follow_acc, never 0
-                self._check_ramp(rpm, acc)
             counts = self.value_to_counts(value)
             if abs(counts) > INT24_MAX:
                 raise Refused(f"{value:g} is past {RANGE_NOTE}: Set zero nearer it first (the motor does not move)")
@@ -531,8 +515,7 @@ class Bench:
                 ceiling = self.joint_speed_ceiling()
                 if not 0 < joint_speed <= ceiling + 1e-9:
                     raise Refused(f"joint speed limit 0..{math.floor(ceiling * 10) / 10:g} deg/s (the motor's "
-                                  f"{JOINT_RPM_CEILING} RPM through {self.joint_config.name}'s gearing; faster is "
-                                  "bench mode's)")
+                                  f"{BENCH_RPM_CEILING} RPM through {self.joint_config.name}'s gearing)")
                 new = replace(new, joint_speed=float(joint_speed))
             if bench_rpm is not None:
                 if not 1 <= bench_rpm <= BENCH_RPM_CEILING:
@@ -765,7 +748,7 @@ class Bench:
             self._recording.append(row)
 
     def _end_motion(self) -> None:
-        self.motion, self._jog, self._jog_goal, self._motion_rpm = None, None, None, 0.0
+        self.motion, self._jog, self._jog_goal = None, None, None
 
     def _moving(self) -> bool:
         return self.readout.status in (2, 3, 4, 5, 6) and not self._stale("status", 0.5)
@@ -781,9 +764,8 @@ class Bench:
                     #                                         longest, 1000 RPM at acc 1, takes 12.75 s)
                 else:
                     self._stop_check = None
-                    if self._moving() and self._shaper is None and self._jog is None:   # by the board's own speed now
-                        self._halt_frames("the board ran on after a ramped stop (the module's notes)",
-                                          rpm=abs(self.readout.speed_rpm or 0))
+                    if self._moving() and self._shaper is None and self._jog is None:
+                        self._halt_frames("the board ran on after a ramped stop (the module's notes)")
             busy = self.motion is not None or self._moving() or (self.routine is not None and self.routine.active)
             if busy and now - self._last_page > PAGE_TIMEOUT_S and now - self._last_page_halt > 0.5:
                 self._last_page_halt = now
@@ -828,12 +810,10 @@ class Bench:
     def _soft_stop_frames(self) -> None:
         """A ramped stop for what is running, queued ahead of everything (any thread, never blocks); queued moves
         and a shaped move's further speeds are dropped first."""
-        rpm = self._running_rpm()   # before _stop_shaper clears the shaped speed
+        rpm = max(abs(self.readout.speed_rpm or 0), abs(self.readout.cmd_rpm or 0))   # before _stop_shaper clears it
         self._stop_shaper()
         self.worker.purge(self.can_id, MOTION_CODES)
         acc = self._last_acc
-        if acc == 0 and rpm > FAST_STOP_RPM:
-            acc = FAST_STOP_ACC   # no stop at once above it: the manual
         if self.motion == "run":
             self.worker.send(self.can_id, speed_request(0, 0, acc), priority=True)
         elif self.motion in ("home", "calibrate"):
@@ -852,18 +832,8 @@ class Bench:
         self._stop_sent = time.monotonic()
         self._stop_check = self._stop_sent + ramp + STOP_CHECK_S
 
-    def _running_rpm(self) -> float:
-        """Under the lock: how fast the motor may be turning, real RPM - the faster of the board's reading (0x32 lags,
-        ~1 s), a shaped move's speed and the running motion's top speed (a move just started reads slow)."""
-        return max(abs(self.readout.speed_rpm or 0), abs(self.readout.cmd_rpm or 0), self._motion_rpm)
-
-    def _halt_frames(self, reason: str, rpm: float | None = None) -> int:
-        """STOP: F7 first, then the immediate F5 stop (and F6's after a run) - all ahead of everything queued. Above
-        FAST_STOP_RPM (`rpm`, or _running_rpm) the F5 / F6 stops ramp at FAST_STOP_ACC and no F7 goes out (the
-        manual), and the tick checks the ramp took. Returns the code whose reply confirms the stop."""
-        if rpm is None:
-            rpm = self._running_rpm()   # before _end_motion and _stop_shaper clear what it reads
-        acc = FAST_STOP_ACC if rpm > FAST_STOP_RPM else 0
+    def _halt_frames(self, reason: str) -> None:
+        """STOP: F7 first, then the immediate F5 stop (and F6's after a run) - all ahead of everything queued."""
         if self.routine is not None and self.routine.active:
             self.routine.cancel.set()
         run = self.motion == "run"
@@ -872,30 +842,18 @@ class Bench:
         self._stop_check = None
         self.worker.purge(self.can_id, MOTION_CODES)   # no move queued before the stop goes out after it
         if run:
-            self.worker.send(self.can_id, speed_request(0, 0, acc), priority=True)
-        self.worker.send(self.can_id, move_to_axis_request(0, 0, acc), priority=True)
-        if acc:
-            self._expect_stopped(acc, rpm)
-            self.notice(f"STOP: {reason} - ramped down from about {rpm:.0f} RPM (no immediate stop above "
-                        f"{FAST_STOP_RPM} RPM: the manual)", "warn")
-            return Cmd.MOVE_TO_AXIS
+            self.worker.send(self.can_id, speed_request(0, 0, 0), priority=True)
+        self.worker.send(self.can_id, move_to_axis_request(0, 0, 0), priority=True)
         self.worker.send(self.can_id, emergency_stop_request(self.priority_estop), priority=True)
         self.notice(f"STOP: {reason}", "warn")
-        return Cmd.EMERGENCY_STOP
-
-    @staticmethod
-    def stop_confirmed(code: int, status: int | None) -> bool:
-        """A stop's reply (code as _halt_frames returned it) says it took: F7's 1, or a ramped F5 stop's 1 / 2."""
-        return status == 1 if code == Cmd.EMERGENCY_STOP else status in (1, 2)
 
     def halt(self, reason: str = "STOP pressed") -> bool | None:
-        """Stop everything now; True when the board confirmed the stop (F7, or above FAST_STOP_RPM the ramped F5
-        stop), None when it did not answer."""
+        """Stop everything now; True when the board confirmed F7, None when it did not answer."""
         seq = self.worker.event_seq
         with self._lock:
-            code = self._halt_frames(reason)
-        reply = self.worker.wait_event(seq, lambda r: r.can_id == self.can_id and r.code == code, 0.5)
-        return None if reply is None else self.stop_confirmed(code, reply.status)
+            self._halt_frames(reason)
+        reply = self.worker.wait_event(seq, lambda r: r.can_id == self.can_id and r.code == Cmd.EMERGENCY_STOP, 0.5)
+        return None if reply is None else reply.status == 1
 
     def stop(self) -> None:
         """A ramped stop of the running motion (the Stop button beside the motion controls)."""
@@ -924,9 +882,8 @@ class Bench:
                 self._stop_shaper()
         self._status_command(bytes([Cmd.ENABLE, int(on)]), "enable" if on else "disable")
 
-    def _start_motion(self, kind: str, data: bytes, acc: int, *, rpm: int, routine: bool = False) -> int:
-        """Send a motion frame - `rpm` the board's speed value it runs up to (a shaped move's top, not its slow
-        first frame); returns the event seq from before it (to wait for its end). Raises Refused."""
+    def _start_motion(self, kind: str, data: bytes, acc: int, *, routine: bool = False) -> int:
+        """Send a motion frame; returns the event seq from before it (to wait for its end). Raises Refused."""
         with self._lock:
             self._require_zeroed()
             if not routine:
@@ -935,7 +892,6 @@ class Bench:
                 if self.motion in ("home", "calibrate"):
                     raise Refused(f"the board is {'homing' if self.motion == 'home' else 'calibrating'}: wait or STOP")
             self.motion, self._motion_since, self._last_acc = kind, time.monotonic(), acc
-            self._motion_rpm = rpm * self.speed_factor
             self._window_stop = False
             self._stop_check = None   # a new motion: a stop before it is no longer the board's last word
         seq = self.worker.event_seq
@@ -960,11 +916,10 @@ class Bench:
             self._stop_shaper()
             shaped, start = self.profile.kind == "scurve", self.readout.counts
         if not shaped or start is None:
-            self._check_ramp(rpm, acc)   # check() left it to a shaped move, which this one is not
-            return self._start_motion("move", move_to_axis_request(counts, rpm, acc), acc, rpm=rpm, routine=routine)
+            return self._start_motion("move", move_to_axis_request(counts, rpm, acc), acc, routine=routine)
         follow = self.profile.follow_acc
         seq = self._start_motion("move", move_to_axis_request(counts, max(1, round(0.03 * rpm)), follow), follow,
-                                 rpm=rpm, routine=routine)
+                                 routine=routine)
         self._start_shaper(start, rpm, target=counts)
         return seq
 
@@ -977,9 +932,7 @@ class Bench:
     def move_counts_relative(self, delta_counts: int, speed: float, acc: int, *, routine: bool = False) -> int:
         """A relative move by encoder counts - the direction check's, which works before the reference is set."""
         rpm = self.speed_to_rpm(speed)
-        self._check_ramp(rpm, acc)
-        return self._start_motion("move", move_relative_axis_request(delta_counts, rpm, acc), acc, rpm=rpm,
-                                  routine=routine)
+        return self._start_motion("move", move_relative_axis_request(delta_counts, rpm, acc), acc, routine=routine)
 
     def _jog_target(self, here: int, direction: int, rpm: int, acc: int) -> int | None:
         """A jog's F5 target in counts: JOG_LEAD_S of travel ahead (and at least twice the braking distance, so it
@@ -1023,8 +976,6 @@ class Bench:
         if not 0 <= acc <= MAX_ACC:
             raise Refused(f"acc {acc} outside 0..{MAX_ACC}")
         rpm = self.speed_to_rpm(speed)
-        if self.profile.kind != "scurve":   # a shaped jog ramps at the profile's follow_acc, never 0
-            self._check_ramp(rpm, acc)
         now_t = time.monotonic()
         with self._lock:
             here = self.readout.counts
@@ -1037,7 +988,7 @@ class Bench:
                     shaper.release()
                     raise Refused(self._jog_end(here, direction))
                 self._jog, self._jog_keepalive = direction, now_t   # a shaped jog: kept alive, sped up or resumed
-                shaper.vmax = self._motion_rpm = rpm * self.speed_factor
+                shaper.vmax = rpm * self.speed_factor
                 shaper.resume()
                 return "jogging"
             if self.profile.kind == "scurve":
@@ -1051,7 +1002,7 @@ class Bench:
             else:
                 shaped = False
         if shaped:
-            self._start_motion("jog", move_to_axis_request(target, max(1, round(0.03 * rpm)), follow), follow, rpm=rpm)
+            self._start_motion("jog", move_to_axis_request(target, max(1, round(0.03 * rpm)), follow), follow)
             with self._lock:
                 self._jog = direction   # _start_motion's reply path may have cleared it
             self._start_shaper(here, rpm, jog_dir=direction * self._value_dir())
@@ -1063,7 +1014,6 @@ class Bench:
                 if new is None or goal is None or (rpm == self._jog_rpm and abs(new - goal) * 4 < abs(new - here)):
                     return "jogging"
                 self._jog_goal, self._jog_rpm, self._last_acc = new, rpm, acc
-                self._motion_rpm = rpm * self.speed_factor
                 retarget = move_to_axis_request(new, rpm, acc)
             else:
                 target = self._jog_target(here, direction, rpm, acc)
@@ -1074,7 +1024,7 @@ class Bench:
         if retarget is not None:
             self.worker.send(self.can_id, retarget)   # 11.4 note 2: F5 takes a new target while it runs
             return "jogging"
-        self._start_motion("jog", move_to_axis_request(target, rpm, acc), acc, rpm=rpm)
+        self._start_motion("jog", move_to_axis_request(target, rpm, acc), acc)
         return "jog started"
 
     def jog_release(self) -> None:
@@ -1101,8 +1051,7 @@ class Bench:
             whole = self.speed_to_rpm(rpm)
             if not 0 <= acc <= MAX_ACC:
                 raise Refused(f"acc {acc} outside 0..{MAX_ACC}")
-            self._check_ramp(whole, acc)
-        self._start_motion("run", speed_request(int(cw), whole, acc), acc, rpm=whole)
+        self._start_motion("run", speed_request(int(cw), whole, acc), acc)
 
     def set_zero(self) -> None:
         """0x92: the current position becomes the encoder's zero; the reference and your limits follow it."""
@@ -1368,7 +1317,6 @@ class Bench:
                 "counts_per_unit": self.counts_per_unit(),
                 "joint_speed_ceiling": self.joint_speed_ceiling(),
                 "bench_rpm_ceiling": BENCH_RPM_CEILING,
-                "fast_stop_rpm": FAST_STOP_RPM,
                 "limits": {**self.limit_view(), "joint_speed": self.limits.joint_speed,
                            "bench_rpm": self.limits.bench_rpm},
                 "profile": asdict(self.profile),

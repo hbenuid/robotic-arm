@@ -176,25 +176,24 @@ class Rig:
     # --- every motor at once ------------------------------------------------------------------------------------------
 
     def halt_all(self, reason: str = "STOP pressed") -> dict[str, bool | None]:
-        """STOP every motor: all the stops go out first, then the confirmations are collected (key -> the stop
-        confirmed - F7, or a fast motor's ramped F5 stop (Bench._halt_frames) -, None when the board did not answer)."""
+        """STOP every motor: all the stops go out first, then the confirmations are collected (key -> F7 confirmed,
+        None when the board did not answer)."""
         seq = self.worker.event_seq
         with self._lock:
             motors = dict(self.motors)
-        code: dict[int, int] = {}   # CAN id -> the reply that confirms its stop
         for bench in motors.values():
             with bench._lock:
-                code[bench.can_id] = bench._halt_frames(reason)
+                bench._halt_frames(reason)
         by_id = {b.can_id: key for key, b in motors.items()}
         got: dict[str, bool] = {}
         deadline = time.monotonic() + 0.5
         while len(got) < len(by_id) and time.monotonic() < deadline:
             reply = self.worker.wait_event(
-                seq, lambda r: r.can_id in by_id and r.code == code[r.can_id] and by_id[r.can_id] not in got,
+                seq, lambda r: r.code == Cmd.EMERGENCY_STOP and r.can_id in by_id and by_id[r.can_id] not in got,
                 deadline - time.monotonic())
             if reply is None:
                 break
-            got[by_id[reply.can_id]] = Bench.stop_confirmed(code[reply.can_id], reply.status)
+            got[by_id[reply.can_id]] = reply.status == 1
         return {key: got.get(key) for key in motors}
 
     def move_together(self, targets: dict[str, float], speed_pct: float, acc: int, *, together: bool = True) -> dict[str, Any]:

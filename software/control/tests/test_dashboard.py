@@ -216,9 +216,9 @@ def test_bench_mode_speed_cap(bench, sim):
     with pytest.raises(Refused, match="cap"):
         bench.move_to(90, 100, 2)                        # the 60 RPM default
     with pytest.raises(Refused):
-        bench.set_speed_limits(bench_rpm=3001)           # past SR_vFOC's 3000 RPM
-    bench.set_speed_limits(bench_rpm=3000)
-    assert bench.speed_cap() == 3000
+        bench.set_speed_limits(bench_rpm=1001)           # the manual's 1000 RPM ceiling
+    bench.set_speed_limits(bench_rpm=1000)
+    assert bench.speed_cap() == 1000
     bench.set_speed_limits(bench_rpm=600)
     seq = bench.move_to(90, 600, 250)
     assert bench.wait_motion_end(seq, 2.0, threading.Event()) == 2
@@ -239,46 +239,6 @@ def test_the_page_raises_the_joint_speed_limit_past_its_start_to_the_motors_ceil
     bench.set_speed_limits(joint_speed=2000)
     bench.select("wrist_roll", ELBOW)                    # the same joint: kept
     assert bench.speed_cap() == 2000
-
-
-def test_a_joint_at_its_fastest_still_stops_dead(bench, sim):
-    bench.set_speed_limits(joint_speed=bench.joint_speed_ceiling())
-    bench.enable(True)
-    bench.move_to(140, bench.speed_cap(), 250)           # the elbow at 266 deg/s: just under 1000 RPM at the motor
-    time.sleep(0.3)
-    f7_before = len(frames(sim, Cmd.EMERGENCY_STOP))
-    assert bench.halt() is True
-    assert len(frames(sim, Cmd.EMERGENCY_STOP)) == f7_before + 1   # F7, not the ramped stop
-    assert frames(sim, Cmd.MOVE_TO_AXIS)[-1][1:4] == b"\x00\x00\x00"
-
-
-def test_no_motion_starts_without_a_ramp_above_1000_rpm(bench, sim):
-    bench_mode(bench, 3000)
-    for start in (lambda: bench.move_to(3600, 1500, 0), lambda: bench.run(True, 1500, 0),
-                  lambda: bench.jog(1, 1500, 0), lambda: bench.move_counts_relative(0x4000, 1500, 0)):
-        with pytest.raises(Refused, match="acc 0"):
-            start()
-    assert frames(sim, Cmd.MOVE_TO_AXIS) == [] and frames(sim, Cmd.SPEED) == []
-    seq = bench.move_to(90, 1000, 0)                     # 1000 RPM itself: no ramp is allowed
-    assert bench.wait_motion_end(seq, 2.0, threading.Event()) == 2
-    seq = bench.move_to(3600, 1500, 250)                 # a ramp: fine
-    assert bench.wait_motion_end(seq, 3.0, threading.Event()) == 2
-
-
-def test_stop_above_1000_rpm_ramps_down_and_sends_no_f7(bench, sim):
-    bench_mode(bench, 3000)
-    bench.move_to(100 * 360, 2000, 250)                  # 100 motor turns at 2000 RPM: 3 s
-    time.sleep(0.2)
-    f7_before = len(frames(sim, Cmd.EMERGENCY_STOP))
-    assert bench.halt() is True                          # confirmed by the ramped F5 stop's reply
-    assert len(frames(sim, Cmd.EMERGENCY_STOP)) == f7_before
-    stop = frames(sim, Cmd.MOVE_TO_AXIS)[-1]
-    assert stop[1:3] == b"\x00\x00" and stop[3] == bench_module.FAST_STOP_ACC
-    wait_until(lambda: bench.readout.status == 1, 3.0)
-    assert bench.readout.counts < 100 * 0x4000
-    assert any("ramped down" in n["text"] for n in bench.notices)
-    assert bench.halt() is True                          # stopped: STOP is F7 again
-    assert len(frames(sim, Cmd.EMERGENCY_STOP)) == f7_before + 1
 
 
 def test_a_constant_speed_run_is_bench_modes_only_and_stops_at_a_limit(bench, sim):
@@ -989,19 +949,6 @@ def test_stop_stops_every_motor(rig, sim):
     time.sleep(0.2)
     assert rig.halt_all() == {"m1": True, wrist: True}
     assert frames(sim, Cmd.EMERGENCY_STOP, 3) and frames(sim, Cmd.EMERGENCY_STOP, 5)
-
-
-def test_stop_all_ramps_a_motor_above_1000_rpm_and_confirms_both(rig, sim):
-    wrist = rig.add_motor("wrist_pitch", 5)
-    wait_until(lambda: rig.bench(wrist).readout.counts is not None and zeroed(rig.bench(wrist)))
-    bench_mode_all(rig, 3000)
-    rig.bench("m1").move_to(100 * 360, 2000, 250)        # fast: a ramped stop, no F7
-    rig.bench(wrist).move_to(300, 60, 2)                 # slow: F7 as ever
-    time.sleep(0.2)
-    f7_elbow = len(frames(sim, Cmd.EMERGENCY_STOP, 3))
-    assert rig.halt_all() == {"m1": True, wrist: True}
-    assert len(frames(sim, Cmd.EMERGENCY_STOP, 3)) == f7_elbow and frames(sim, Cmd.EMERGENCY_STOP, 5)
-    wait_until(lambda: rig.bench("m1").readout.status == 1 and rig.bench(wrist).readout.status == 1, 3.0)
 
 
 def test_a_move_together_checks_every_target_then_arrives_together(rig, sim):
