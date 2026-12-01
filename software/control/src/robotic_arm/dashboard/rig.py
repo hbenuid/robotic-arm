@@ -20,7 +20,7 @@ from typing import Any
 from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard.bench import (
-    DEFAULT_JOINT_SPEED_CAP,
+    DEFAULT_JOINT_SPEED,
     REPLY_S,
     Bench,
     Notices,
@@ -35,12 +35,12 @@ WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page wheth
 class Rig:
     """The motors on the page, listed by CAN id (`ordered`); `active` is the one the panels drive."""
 
-    def __init__(self, can: CANInterface, *, max_joint_speed: float = DEFAULT_JOINT_SPEED_CAP,
+    def __init__(self, can: CANInterface, *, joint_speed: float = DEFAULT_JOINT_SPEED,
                  priority_estop: bool = False, label: str = ""):
         self.worker = BusWorker(can)
         self.notices = Notices()
         self.worker.notify = self.notices.add   # the adapter lost and back (bus.py)
-        self.max_joint_speed, self.priority_estop, self.label = max_joint_speed, priority_estop, label
+        self.joint_speed, self.priority_estop, self.label = joint_speed, priority_estop, label   # each card's start
         self.motors: dict[str, Bench] = {}
         self.active: str | None = None
         self._next = 1
@@ -84,7 +84,7 @@ class Rig:
             key = f"m{self._next}"
             self._next += 1
             bench = Bench(worker=self.worker, notices=self.notices, joint=joint, can_id=can_id,
-                          max_joint_speed=self.max_joint_speed, priority_estop=self.priority_estop, label=self.label)
+                          joint_speed=self.joint_speed, priority_estop=self.priority_estop, label=self.label)
             bench.tagged = True
             self.motors[key] = bench
             self._taken_off.discard(can_id)
@@ -176,24 +176,25 @@ class Rig:
     # --- every motor at once ------------------------------------------------------------------------------------------
 
     def halt_all(self, reason: str = "STOP pressed") -> dict[str, bool | None]:
-        """STOP every motor: all the stops go out first, then the confirmations are collected (key -> F7 confirmed,
-        None when the board did not answer)."""
+        """STOP every motor: all the stops go out first, then the confirmations are collected (key -> the stop
+        confirmed - F7, or a fast motor's ramped F5 stop (Bench._halt_frames) -, None when the board did not answer)."""
         seq = self.worker.event_seq
         with self._lock:
             motors = dict(self.motors)
+        code: dict[int, int] = {}   # CAN id -> the reply that confirms its stop
         for bench in motors.values():
             with bench._lock:
-                bench._halt_frames(reason)
+                code[bench.can_id] = bench._halt_frames(reason)
         by_id = {b.can_id: key for key, b in motors.items()}
         got: dict[str, bool] = {}
         deadline = time.monotonic() + 0.5
         while len(got) < len(by_id) and time.monotonic() < deadline:
             reply = self.worker.wait_event(
-                seq, lambda r: r.code == Cmd.EMERGENCY_STOP and r.can_id in by_id and by_id[r.can_id] not in got,
+                seq, lambda r: r.can_id in by_id and r.code == code[r.can_id] and by_id[r.can_id] not in got,
                 deadline - time.monotonic())
             if reply is None:
                 break
-            got[by_id[reply.can_id]] = reply.status == 1
+            got[by_id[reply.can_id]] = Bench.stop_confirmed(code[reply.can_id], reply.status)
         return {key: got.get(key) for key in motors}
 
     def move_together(self, targets: dict[str, float], speed_pct: float, acc: int, *, together: bool = True) -> dict[str, Any]:

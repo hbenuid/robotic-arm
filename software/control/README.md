@@ -98,10 +98,15 @@ current, angle error), with position and speed graphed, and every CAN frame in a
 - read and write the board's settings (work mode, current, microsteps, stall protection, CAN id, heartbeat), send a
   raw command, and record the readouts to CSV.
 
-It has two modes. **Joint mode** works in joint degrees through the joint's ratio and sign, at no more than 10 °/s
-(`--max-joint-speed` raises the cap). With the joint's reference (the joint angle at the encoder's zero: home the
-joint, or tell the page where it is) the angles are the joint's; without it they count from the encoder's zero.
-**Bench mode** works in degrees and RPM of the motor's shaft.
+It has two modes. **Joint mode** works in joint degrees through the joint's ratio and sign. With the joint's
+reference (the joint angle at the encoder's zero: home the joint, or tell the page where it is) the angles are the
+joint's; without it they count from the encoder's zero. **Bench mode** works in degrees and RPM of the motor's shaft.
+
+**Speed limit** (the Setup tab), one per motor and mode. Joint mode's starts at 10 °/s (`--max-joint-speed` starts it
+elsewhere), and goes back there when the card changes joint; the page sets it up to the motor's 3000 RPM through the
+joint's gearing (wrist roll 9000 °/s, elbow 800 °/s). Bench mode's starts at 60 RPM and goes up to 3000 RPM. Above
+1000 RPM the MKS manual rules out stopping dead, so there STOP ramps the motor down (from 3000 RPM in 1.5 s) instead
+of sending F7, and a move, jog or run needs a ramp (acc above 0).
 
 **Limits** are on by default and start open. Each side is what you set (Here, or typed); × or an empty box opens that
 side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a
@@ -116,8 +121,8 @@ presses Set zero for it once it reports stopped, and refuses moves until then. A
 late (the shoulder and elbow boards: 1.4-1.8 s), so the dashboard keeps trying for up to 10 s, and a late answer
 counts; if none comes, moves stay refused until you press Set zero. The Set zero button stays for any other time.
 
-**Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
-anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
+**Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop - above 1000 RPM a
+ramped F5 stop instead (Speed limit, above). These go ahead of anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
 after the last one. A jog aims at most 2 s of travel ahead (never past a limit), and its keep-alives move that target
 on, so a crashed dashboard leaves at most that much travel. Every ramped stop is checked: a board still running 0.5 s
 after its ramp should have ended gets STOP (the arm's V1.0.6 elbow board sometimes answers a ramped stop and runs on

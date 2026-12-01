@@ -33,7 +33,7 @@ from serial.tools import list_ports
 from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import routines
-from robotic_arm.dashboard.bench import DEFAULT_JOINT_SPEED_CAP, Refused
+from robotic_arm.dashboard.bench import BENCH_RPM_CEILING, DEFAULT_JOINT_SPEED, Refused
 from robotic_arm.dashboard.rig import Rig
 
 DEFAULT_PORT = 8765
@@ -65,7 +65,8 @@ def dispatch(rig: Rig, action: str, b: dict[str, Any]) -> dict[str, Any]:
             failed = [rig.motors[k].joint_config.name for k, ok in confirmed.items() if ok is False and k in rig.motors]
             return {"message": f"STOP sent to {len(confirmed)} motor(s)"
                     + (f"; no confirmation from {', '.join(silent)}" if silent else "")
-                    + (f"; F7 failed on {', '.join(failed)}" if failed else "") + ("" if silent or failed else ", confirmed")}
+                    + (f"; the stop failed on {', '.join(failed)}" if failed else "")
+                    + ("" if silent or failed else ", confirmed")}
         case "select_motor":
             rig.set_active(str(b["key"]))
             return {}
@@ -309,8 +310,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--joint", default=config.JOINTS[0].name, choices=[j.name for j in config.JOINTS],
                         help="the joint the page starts on (it can be changed there)")
     parser.add_argument("--can-id", type=lambda s: int(s, 0), help="the board's CAN id (default: the joint's in config)")
-    parser.add_argument("--max-joint-speed", type=float, default=DEFAULT_JOINT_SPEED_CAP,
-                        help=f"joint mode's speed cap, deg/s (default {DEFAULT_JOINT_SPEED_CAP:g}); the page cannot pass it")
+    parser.add_argument("--max-joint-speed", type=float, default=DEFAULT_JOINT_SPEED,
+                        help=f"joint mode's speed limit at the start, deg/s (default {DEFAULT_JOINT_SPEED:g}); the page "
+                             f"changes it, up to the motor's {BENCH_RPM_CEILING} RPM through the joint's gearing")
     parser.add_argument("--priority-estop", action="store_true",
                         help="STOP sends V1.0.9's immediate form (F7 01) - once the boards are known to run it")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"the page's port (default {DEFAULT_PORT})")
@@ -338,7 +340,7 @@ def main(argv: list[str] | None = None) -> None:
     except Exception as e:  # noqa: BLE001 - serial, python-can or OS: any failure to open ends the run
         sys.exit(f"Failed to open the CAN bus: {e}")
     label = f"{args.channel} ({args.interface}{f', {bitrate} bps' if bitrate else ''})" + (" - SIMULATED" if fake else "")
-    rig = Rig(can, max_joint_speed=args.max_joint_speed, priority_estop=args.priority_estop, label=label)
+    rig = Rig(can, joint_speed=args.max_joint_speed, priority_estop=args.priority_estop, label=label)
     first = next(j for j in config.JOINTS if j.name == args.joint)
     rig.add_motor(args.joint, args.can_id or first.can_id or 1)
     try:
