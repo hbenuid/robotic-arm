@@ -20,7 +20,7 @@ from typing import Any
 from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard.bench import (
-    DEFAULT_JOINT_SPEED_CAP,
+    DEFAULT_JOINT_SPEED,
     REPLY_S,
     Bench,
     Notices,
@@ -35,12 +35,12 @@ WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page wheth
 class Rig:
     """The motors on the page, listed by CAN id (`ordered`); `active` is the one the panels drive."""
 
-    def __init__(self, can: CANInterface, *, max_joint_speed: float = DEFAULT_JOINT_SPEED_CAP,
+    def __init__(self, can: CANInterface, *, joint_speed: float = DEFAULT_JOINT_SPEED,
                  priority_estop: bool = False, label: str = ""):
         self.worker = BusWorker(can)
         self.notices = Notices()
         self.worker.notify = self.notices.add   # the adapter lost and back (bus.py)
-        self.max_joint_speed, self.priority_estop, self.label = max_joint_speed, priority_estop, label
+        self.joint_speed, self.priority_estop, self.label = joint_speed, priority_estop, label   # each card's start
         self.motors: dict[str, Bench] = {}
         self.active: str | None = None
         self._next = 1
@@ -84,7 +84,7 @@ class Rig:
             key = f"m{self._next}"
             self._next += 1
             bench = Bench(worker=self.worker, notices=self.notices, joint=joint, can_id=can_id,
-                          max_joint_speed=self.max_joint_speed, priority_estop=self.priority_estop, label=self.label)
+                          joint_speed=self.joint_speed, priority_estop=self.priority_estop, label=self.label)
             bench.tagged = True
             self.motors[key] = bench
             self._taken_off.discard(can_id)

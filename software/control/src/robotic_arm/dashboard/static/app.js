@@ -230,7 +230,7 @@ function render(st) {
   ["goto-btn", "step-minus", "step-plus", "jog-minus", "jog-plus", "run-cw", "run-ccw"].forEach((id) => ($(id).disabled = testing || !st.online));
 
   // setup
-  $("cap-text").textContent = `max ${st.max_joint_speed}`;
+  $("cap-text").textContent = `max ${Math.floor(st.joint_speed_ceiling * 10) / 10}`;   // the motor's ceiling, geared
   $("bench-ceiling").textContent = `max ${st.bench_rpm_ceiling}`;
   $("limits-hint").textContent = joint_mode ? `The arm's own range: ${st.hard_limits[0]} to ${st.hard_limits[1]}° (Use arm range, under Limits, sets it once the joint has a reference).` :
     joint ? `1 motor turn = ${fmt(360 * joint.gear_ratio, 1)}° at ${st.joint}.` : "";

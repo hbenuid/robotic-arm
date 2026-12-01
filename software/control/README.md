@@ -98,16 +98,23 @@ current, angle error), with position and speed graphed, and every CAN frame in a
 - read and write the board's settings (work mode, current, microsteps, stall protection, CAN id, heartbeat), send a
   raw command, and record the readouts to CSV.
 
-It has two modes. **Joint mode** works in joint degrees through the joint's ratio and sign, at no more than 10 °/s
-(`--max-joint-speed` raises the cap). With the joint's reference (the joint angle at the encoder's zero: home the
-joint, or tell the page where it is) the angles are the joint's; without it they count from the encoder's zero.
-**Bench mode** works in degrees and RPM of the motor's shaft.
+It has two modes. **Joint mode** works in joint degrees through the joint's ratio and sign. With the joint's
+reference (the joint angle at the encoder's zero: home the joint, or tell the page where it is) the angles are the
+joint's; without it they count from the encoder's zero. **Bench mode** works in degrees and RPM of the motor's shaft.
+
+**Speed limit** (the Setup tab), one per motor and mode. Joint mode's starts at 10 °/s (`--max-joint-speed` starts it
+elsewhere), and goes back there when the card changes joint; the page sets it up to the motor's 1000 RPM through the
+joint's gearing (wrist roll 3000 °/s, elbow 266 °/s). Bench mode's starts at 60 RPM and goes up to 1000 RPM. 1000
+RPM is the ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead.
 
 **Limits** are on by default and start open. Each side is what you set (Here, or typed); × or an empty box opens that
 side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a
 reference never sets them by itself. Every move and jog is checked against them before anything is sent. They follow
 the physical position through a change of mode, sign or reference. Set zero shifts them with the zero; homing or a
-power loss clears them. Switched off, nothing limits the position: only the speed cap and STOP remain.
+power loss clears them. Switched off, nothing limits the position: only the speed cap and STOP remain - and the
+board's own position range: a move, step or jog goes to a position, which the board takes only within 512 motor turns
+of its zero (±8,388,607 counts; at 1000 RPM, 31 s of turning). At its end the page says so: Set zero there to go on
+(the motor does not move), or, in bench mode, Run, which turns at a speed with no target.
 
 **Set zero when a board comes on**: after power-up a board's targets count from where it switched on, while its
 encoder reads the magnet's own angle, so every move would land that far off until Set zero or homing (base_yaw:
