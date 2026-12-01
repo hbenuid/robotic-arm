@@ -23,7 +23,7 @@ NEMA17_SHAFT_DIA = 5.0          # [DATASHEET]
 PANCAKE_BODY_W = 41.5           # [REFERENCE] body width  (reference bbox 41.5 x 47.0 x 43.0 incl. connector + shaft)
 PANCAKE_BODY_D = 47.0           # [REFERENCE] body depth incl. connector
 PANCAKE_BODY_H = 43.0           # [REFERENCE] height incl. shaft
-PANCAKE_MASS_G = 180.0          # [ESTIMATE] typical 17HS08-type pancake 150-200 g - replace with the datasheet value
+PANCAKE_MASS_G = 180.0          # [ESTIMATE] a 23 mm pancake typically 150-200 g (its model: nema17_pancake PURCHASE_SPEC) - weigh it
 
 # --- Belt-drive motors: NEMA 17 x 40 mm + MKS SERVO42D (parts/joints/nema17_40mm, mks_servo42d) ----
 # The elbow_pitch / wrist_pitch (and, once the forearm roll exists, forearm_roll) motors of the arm: the
