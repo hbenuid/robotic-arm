@@ -4,6 +4,13 @@ Every byte here was checked against the **MKS SERVO42D/57D CAN User Manual V1.0.
 not kept in this repo); § numbers are the manual's. `src/robotic_arm/motor_driver.py` implements it and
 `tests/test_motor_driver.py` checks the frames against the manual's own examples.
 
+MKS's own files are on GitHub in `makerbase-motor/MKS-SERVO42D-57D` (not `makerbase-mks/…`, which holds only the
+42A/B/C): the manual is `User Manual/V1.0.9/MKS SERVO42&57D_CAN User Manual V1.0.9_20261112.pdf`, the board's
+schematic `Hardware/MKS SERVO42D_CAN V1.0_003 Schematic.pdf`. Fetch one with
+`gh api -H "Accept: application/vnd.github.raw" "repos/makerbase-motor/MKS-SERVO42D-57D/contents/<url-encoded path>"`.
+The pin labels are only in the manual's pictures (p. 11 the board's connectors, p. 18 the motor's, p. 20-22 CAN and
+the limit switch).
+
 **Which firmware the arm's boards run is not known yet** (`cad/docs/open_issues.md`). Read it with `0x40` (the
 dashboard's firmware check, or its raw command box) or on the board's About menu. Where the manual's version notes
 date a command, the "since" column says so. Older firmware may not have a command, or may answer it differently.
@@ -26,6 +33,19 @@ gear ratios, DH parameters, wiring and endstop sections do not apply to this arm
 - With the default response mode (`0x8C`: respond and active), a move or homing replies twice: when it starts (1)
   and when it ends (2, or 3 when stopped at a limit).
 
+## The board's connectors (manual p. 11, the schematic)
+
+- **Left, 5-pin screw terminal (J3 "COMM")**, top to bottom: EVCC (5 V, 20 mA, fused), EGND, IN_1, CAN H, CAN L.
+  IN_1 is pulled up to 3.3 V on the board, so a home switch pulls it to EGND (NPN): each joint's KY-003 wires into its
+  own board's plug ("IN1, pin 3" in `cad/docs/open_issues.md`).
+- **Right, 6-pin:** V+ (12-24 V), GND, COM (common anode, optocoupled), EN, STP, DIR.
+- **Motor, 4-pin (J2):** A+, A-, B+, B-.
+- **CAN termination:** the 120 Ω jumper (SW1) just below the left terminal.
+- The SERVO42D has no IN_2 / OUT_1 / OUT_2: a second limit switch needs the `9E` remap (left limit on EN, right
+  limit on DIR, COM to the high level).
+- Firmware updates go over CAN in place (manual §5.6, settings and calibration kept), but only with MKS's own Windows
+  tool, whose CAN adapter is a candleLight / gs_usb one, not the arm's slcan CANable.
+
 ## Setting up a board for this arm
 
 Once per board, on its menu or by command:
@@ -34,7 +54,7 @@ Once per board, on its menu or by command:
 |---|---|---|---|
 | Mode | **SR_vFOC** | `82 05` | bus control, up to 3000 RPM. The factory default is CR_vFOC, a pulse mode, in which the motion commands below are not valid (Parts 9-11) |
 | CanRate | 500K | `8A 02` | the factory default; `config.CAN_BITRATE` |
-| CanID | its joint's row in `config.JOINTS` (1 base_yaw … 6 wrist_roll) | `8B` + uint16 | only one new board on the bus at a time while setting it. The board answers on the new id at once: the arm's elbow board sent no `8B` reply on its old id (whether one comes on the new id is unchecked), so the dashboard confirms the change by `40` on the new id |
+| CanID | its joint's row in `config.JOINTS` (1 base_yaw … 6 wrist_roll) | `8B` + uint16 | only one new board on the bus at a time while setting it. The board answers on the new id at once: the arm's elbow board (V1.0.6) sent no `8B` reply on its old id (whether one comes on the new id is unchecked), the wrist_roll board (V1.0.9) answered it, so the dashboard confirms the change by `40` on the new id |
 | Ma | the motor's rated current | `83` + uint16 mA | SERVO42D: 0-3000 mA, default 1600; the manual advises against the board's maximum |
 | Protect | to decide on the arm | `88 00/01` | stall protection, default off; `3E` reads it, `3D` releases it |
 | MPlyer | Enable | `89 01` | the default: internal 256 microstep interpolation |

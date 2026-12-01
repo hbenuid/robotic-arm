@@ -14,7 +14,9 @@
   lobe spline instead (`spline_deviation`). A part `DEFAULT_CONFIG` has moved away from its export (the discs' bearing
   lips, §1.2; the bolt count, §5.2; the gear size and the pillar tips, §5.4; the turning shell, §5.5) declares
   `REFERENCE_BUILD`, its
-  `LEGACY_CONFIG` build, and the test compares that.
+  `LEGACY_CONFIG` build, and the test compares that. `LEGACY_CONFIG` is `DriveConfig()`, the classes' defaults, so a
+  value measured on a print (a grip, a relief, a fit) replaces its field in `DEFAULT_CONFIG` and the class default
+  stays the port's - a changed class default fails `test_port.py`.
 
 ## Overview
 
@@ -31,6 +33,10 @@
 The drive's own dimensions live in **`lib/cycloidal/params.py`** (`DriveConfig`, its frozen groups:
 `gear, disc, shaft, bearings, housing, motor, output_hub, tolerances, profile, stack_up`, and `shell` - the turning
 shell's `ShellParams`, `None` in the port's `LEGACY_CONFIG`); every number below names its field.
+
+**The two ends mirror.** The drive is mirror images about the middle of the discs (§5.2, §5.5), and stays so: a
+feature added at one end - a lead-in, a relief, a running gap, a lip - gets its twin at the other unless the user says
+otherwise (the ring pins' and the output pins' lead-ins at both ends, the plates' running gap both ways).
 
 ## 1. Drive geometry
 

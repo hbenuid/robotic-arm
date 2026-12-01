@@ -48,10 +48,14 @@ here. The toolchain, its pins and upgrades: `docs/toolchain.md`.
    "Where the locks live"; a drive's `EXPECTED` (`assemblies/<drive>.py`) from
    `./cadtool python -c "from assemblies.<drive> import totals; print(totals(), totals('stator'))"`).
 6. A mounted part's geometry changed → `./cadtool python tools/reference/mount_placements.py` (its records carry
-   solids / volume / bbox); a SolidWorks-derived change →
+   solids / volume / bbox). A mount whose key or place changed needs it BEFORE step 3 as well: the arm places its
+   mounted parts from `placements.json`, so a new key fails the arm build with a `KeyError` and a moved mount stays at
+   its old place until the records are rewritten. A SolidWorks-derived change →
    `./cadtool python tools/reference/extract_placements.py --monolith <full assembly> --no-pancake`.
 7. `./cadtool python tools/robot/derive.py --check robot/arm.urdf robot/arm.sdf`; for every link it names, copy that
    link's `<inertial>` block from `--urdf-draft` / `--sdf-draft` into `robot/arm.urdf` / `arm.sdf` (never a generator).
+   `--check` reads the SDF's joints only, and the URDF's inertials within `check_urdf`'s `rel_inertia`: a link whose
+   parts changed gets its block copied into BOTH files even when `--check` does not name it.
 8. `./cadtool python tools/robot/export_link_meshes.py --links <those links>` and `./cadtool gen robot/links/<link>.py`
    (a mesh left stale fails `tests/test_robot.py`'s slow lane).
 9. `./cadtool validate robot/arm.urdf --strict` (and `arm.srdf --strict`; `arm.sdf` has no cad validator, step 7's
@@ -122,6 +126,19 @@ Every command, its flags and what it prints: `./cadtool help` (for people: the `
   never an odd length ordered on its own) and every belt gets a **tensioner** - an idler on its back taking up what the
   stock length has over its open loop (`idler_on_run()`), adjustable; so a belt joint's centre distance is a design
   value, not the belt's. A belt still without its tensioner is a `docs/open_issues.md` row.
+- **Screws into printed parts**: a modelled screw's head sits flush in a closed round counterbore in the print, never
+  standing proud and never in an open channel; where the print is too thin for the counterbore, offer moving the part
+  to thicken it (with what that costs) before a pad. No screw is cut to length: every screw is a stock length that
+  neither bottoms out in its tapped hole or nut nor stands proud (`tests/test_mounts.py` holds the pulley screws to
+  it).
+- **Running gaps**: a printed part held still and a printed part turning against it, face to face (a plate on a
+  turning shell, a fork leg at a drive's end, a rim over the base), stand at least 1.5 mm apart - FDM warp and the
+  bearings' axial play eat a smaller one (`ShellParams.plate_relief_depth`, `end_plate_gap`). The sweeps'
+  clearance over a joint's whole range is a separate, smaller rule (`tests/test_sweeps.py CLEAR`).
+- **Round features print upright**: a bearing seat, a journal, a boss - any round face that fits or runs - prints with
+  its axis vertical, so it comes out round; when two of a part's round features need different orientations, split
+  the part or make one feature a separate printed spacer (`j2_wall_bracket`, the idler spacers). Small sideways screw
+  holes and nut pockets are fine (`lib/fasteners.py`'s sideways sizes). A part's print face is in its docstring.
 - Import `lib` / `parts` plainly — **no `sys.path` shim**: `cadtool` exports `PYTHONPATH=cad/`, pytest
   has `pythonpath = ["."]`, `.env` covers VS Code. **Never add `cad/__init__.py`** (the package root would become the
   repo root). The one `sys.path` line in `cad/` is `tools/cycloidal/export_cadquery.py` (`tools/AGENTS.md`).
@@ -156,12 +173,26 @@ while a build runs, the raw body otherwise. `tests/conftest.py` makes an acciden
 loudly.
 
 ### Design choices
-A change that is a design choice — how far to shrink a part, which fastener, what moves — is the user's to make: ask,
-with 2–4 concrete options, each with its measured numbers and explained simply (AskUserQuestion). Then SHOW the chosen
-geometry before the branch is touched: build it from the part builders with the proposed config in a scratch script
-(nothing in the repo) and publish a page with matched before / after renders and a to-scale overlay, close-ups where
-the difference is subtle; the work starts once the user has seen it. Renders at one scale: Gotchas (`snapshot` fits
-every view).
+A change that is a design choice — how far to shrink a part, which fastener, what moves — is the user's to make, and
+the user picks by eye. Put 2–4 concrete options on a published page FIRST: each built from the part builders with its
+config in a scratch script (nothing in the repo), rendered at one camera (a switcher between them), a to-scale section,
+and a table of each option's measured numbers explained simply; then ask (AskUserQuestion, or the page's own pick
+list) - text-only options the user cannot picture get "no preference". A variant the user asks for joins the same
+page. **A pick is not the go-ahead**: then SHOW exactly the picked option against today - matched today / after renders
+at one camera per pair, a to-scale overlay or fade, close-ups where the difference is subtle, its numbers - and start
+the branch only on an explicit go. Renders at one scale: Gotchas (`snapshot` fits every view).
+- **Before the options:** a pasted CAD Viewer reference with a one-line note whose scope or action is open gets its
+  questions first - resolve the reference (`./cadtool cad step inspect <file.step> "<ref>"`: its label, its children)
+  and ask what it covers and what to do, before any preview, worktree or branch. A face ref is named after the last
+  feature that touched the face, not what the user means by it, and "the joint" can mean the link itself.
+- **Every option passes the tests' rules** for its feature before its numbers are published: grep `tests/` for the
+  feature's params and compute each option with the tests' own helpers and margins, not just a clash scan. Quote a
+  wall or a "flush with" only from the real part (`closest_points`, `bounding_box(optimal=True)` in an aligned frame -
+  vertices miss round edges).
+- **Keep the part's symmetry**: a resize keeps every symmetry the part has (about an axis, a centre plane) and says
+  what moves on each side; a one-sided cut only when nothing else fits, said so.
+- **Render a part with what it mates with**, never alone: a trim that looks clean on its own reads as a mistake next to
+  the round part bolted to it.
 - **The page comes before the plan is approved**, in plan mode too (the scratch build and the page touch nothing in
   the repo): a plan whose first step is "build the preview" is not one to ask approval for. A decision that changes
   after that - another option, a round of feedback, even after "start the branch" - gets its own render before the
@@ -202,7 +233,11 @@ machines"; CI is the third machine: root `AGENTS.md` "CI").
   part rebuilt alone is right, so the hash gate would pass on old geometry. Seen with a source edited while `gen` ran
   (so never edit sources a running `gen` reaches), with a fresh worktree whose baseline arm came from the cache, and
   with a warm engine through an edit of a constant a module's `DEFAULT` is computed from. `gen assemblies/arm.py
-  --force` clears it, before the hash gate (it can rewrite other STEPs' bytes: settle them with `inspect diff`).
+  --force` clears it, before the hash gate (it can rewrite other STEPs' bytes: settle them with `inspect diff`). A
+  module-level constant computed at import from another module's `DEFAULT` (`lib/mounts.py`'s idler places) stays old
+  in a warm worker even through `--force` - its own source did not change: `./cadtool stop` first, then `--force`, and
+  check the moved occurrences in `inspect diff`. The main checkout goes stale the same way after a pull that brings a
+  merge: rebuild its arm with `--force` before showing it, then confirm a changed part with `./cadtool inspect`.
 - Don't compare large STEP artifacts with `git diff`; compare source, `inspect` output and snapshots. A STEP edited
   (or deleted) by anything but its model comes back on the model's next run, byte for byte (`wrote …`).
 - A model run takes no options: `./cadtool gen` refuses any flag but its own `--force` (`CAD_ENGINE_MEMO=0`: every

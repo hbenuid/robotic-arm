@@ -113,9 +113,12 @@ a file outside git fails there first. Everyday pushes do not need it (the pre-co
 them); run it on the branch, before its pull request is merged, when the branch carries: a cad / build123d / OCP
 bump, a new SolidWorks or vendor export or vendor STEP, a change to `cad/lib/reference.py` or to how parts read their
 inputs, or any large change - on the branch as it will merge (with `main` merged in if `main` moved), its result
-noted on the pull request (`gh pr comment <n>`). Suggest it then; never trigger it unasked. It checks and never
-writes (no hash gate, no snapshots, no commits). The runners are a third machine (x86_64 Linux): the "no exact float
-equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
+noted on the pull request (`gh pr comment <n>`). Suggest it then; never trigger it unasked. Judge a run only by its
+status (`gh run view <id> --json status,conclusion`): a running job's step list stays empty until it ends. A "Build the
+arm" failure `build of <part>.py finished without a source result` on a part the branch does not touch was a
+cold-build race, seen once: read the log, re-run the failed job once (`gh run rerun <id> --failed`) and say so on the
+PR. It checks and never writes (no hash gate, no snapshots, no commits). The runners are a third machine (x86_64
+Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## Software (`software/`)
 - `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its dashboard, its own uv project; its tests

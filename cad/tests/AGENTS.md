@@ -178,6 +178,8 @@ diverged part keeps in its own test (`parts/AGENTS.md` Part states) and the shar
 step 5 in `cad/AGENTS.md` has the `totals()` one-liner).
 
 ## Gotchas (all verified)
+- `pytest.approx` takes no nested containers (pytest 9.2 raises `TypeError`; older pytest compared the inner pairs
+  exactly, not approximately): flatten a list of points before comparing it (`tests/yaw_coupler/test_j1_coupler.py`).
 - `Shape.intersect` on composite operands changed in build123d 0.11 (a placed module against a part reported
   whole solids as common) — `tests/helpers.interference` runs the kernel's `BRepAlgoAPI_Common` directly: the
   two-shape constructor already runs the boolean (a `Build()` after it runs it all again), so it sets the operands on

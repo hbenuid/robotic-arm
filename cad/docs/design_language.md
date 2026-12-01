@@ -43,6 +43,9 @@ designed here), each with its own look; these rules make them one.
   it comes off by hand to reach its belt's tensioner. Its wall is `lib/style.py COVER_WALL`, `COVER_CLEAR` off what it
   covers. A link a cover follows is as wide as what turns inside the cover needs: the forearm's web
   (`lib/forearm/params.py WebParams.half_w`) round the wrist's 90T.
+- **Openings are plain slits.** A vent or a decorative opening in a printed part is a straight through-slit with
+  round ends, upright as the part prints, so it needs no bridge or support (the base's ring of slits,
+  `lib/base/layout.py slits`) - never a framed window with recessed bars or other multi-level detail.
 - **Back panels are grilled.** A roll drive's removable back panel carries a grill over its shaft's bay: straight slots
   `lib/style.py GRILL_SLOT` wide at `GRILL_PITCH`, cut through, one on the roll axis, the same on both panels, so the
   turning shaft shows behind it. The slots are clipped to a field inside the panel's locating rim and clear of its
