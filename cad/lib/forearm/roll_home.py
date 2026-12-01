@@ -29,7 +29,7 @@ def _on_floor(x, s, depth, cfg: ForearmConfig):
 
 def build_home_carrier(cfg: ForearmConfig = DEFAULT):
     """The carrier, one solid in the module frame (RollHomeParams): the board's plate under the KY-003's sensor end
-    (plate_x, plate_w, plate_t) with its 2 M2 teardrop holes (peaks toward +X: up as it prints on its -X side) and the
+    (the strip's x span - plate_x with the chip at strip_deg -, plate_w, plate_t) with its 2 M2 teardrop holes (peaks toward +X: up as it prints on its -X side) and the
     slot under the chip's leads' tails, a pocket under each M2's head; the leg - the hull of the plate's lower edge and the strip's top end on the
     floor's plane inside the bay's bore (knee_s); the strip down the opening's floor to floor_gap off its bottom wall; the
     rim's notch - a lip under the back panel's rim's bottom run and a block beside it, key_gap off it -; a boss round the
@@ -37,12 +37,15 @@ def build_home_carrier(cfg: ForearmConfig = DEFAULT):
     boss's upper face out through the tube's end. Every part of it spans the strip's x (home_strip_x), the tube flush
     with its -X side."""
     b, h = cfg.drive.back, cfg.drive.home
-    sensor = to_location(home_sensor_frame(cfg))
+    frame = home_sensor_frame(cfg)
+    sensor = to_location(frame)
     x0, x1 = home_strip_x(cfg)
+    px = (x0 - frame[0][0], x1 - frame[0][0])   # the plate along the KY-003's x: the strip's span (one flat -X side to
+    #                                             print on), plate_x itself while home_deg is strip_deg
     d0, d1 = b.opening_depth - h.plate_t, b.opening_depth
     s0 = b.opening_bottom + h.floor_gap
-    plate = sensor * box(h.plate_x, (-h.plate_w / 2.0, h.plate_w / 2.0), (-h.plate_t, 0.0))
-    edge = [sensor * bd.Location((x, y, z)) for x in h.plate_x for y in (-h.plate_w / 2.0, -h.plate_w / 2.0 + h.plate_t)
+    plate = sensor * box(px, (-h.plate_w / 2.0, h.plate_w / 2.0), (-h.plate_t, 0.0))
+    edge = [sensor * bd.Location((x, y, z)) for x in px for y in (-h.plate_w / 2.0, -h.plate_w / 2.0 + h.plate_t)
             for z in (-h.plate_t, 0.0)]
     knee = [back_point(x, s, dd, cfg) for x in (x0, x1) for s in h.knee_s for dd in (d0, d1)]
     leg = hull_solid([(p.position.X, p.position.Y, p.position.Z) for p in edge] + knee)
@@ -62,7 +65,7 @@ def build_home_carrier(cfg: ForearmConfig = DEFAULT):
     body = body - sensor * box((rx0, rx1), (-rlen / 2.0, rlen / 2.0), (-rdepth, NUDGE))
     head_r, head_h = h.board_screw.head_dia / 2.0 + h.head_clear, h.board_screw.head_h + h.head_clear
     for x, y in home_board_points(cfg):
-        body = body - sensor * cylinder(head_r, head_h, (x, y), z0=-h.plate_t - head_h)
+        body = body - sensor * cylinder(head_r, head_h + h.head_seat, (x, y), z0=-h.plate_t - head_h)
         start = (sensor * bd.Location((x, y, -h.plate_t - 1.0))).position
         body = body - teardrop_along((start.X, start.Y, start.Z), (0.0, 0.0, 1.0), h.board_hole_dia / 2.0, h.plate_t + 2.0, (1.0, 0.0, 0.0))
     return single_solid(body)

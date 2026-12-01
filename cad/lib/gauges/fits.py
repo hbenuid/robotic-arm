@@ -200,7 +200,8 @@ GAUGES = (
         (("af", _WROLL.nut.af), ("height", _WROLL.nut.h + 0.2), ("screw", M3_CLEAR)),
         note="The size is the slot's width; a screw hole through each."),
     Gauge("m2hex", "nuts", "M2 nut hex pockets", "M2 NUT", "hole_strip", (
-        Use(_WROLL.home.nut_pocket_af, "wrist_roll_home_fin's back: the KY-003 board's nuts (drop in)"),),
+        Use(_WROLL.home.nut_pocket_af, "wrist_roll_home_fin's back: the KY-003 board's nuts (drop in)"),
+        Use(BASE.home.board_nut_pocket_af, "yaw_home_bracket's underside: the KY-003 board's nuts (drop in, 1 deep)")),
         (("depth", _WROLL.home.nut_pocket_depth), ("width", 5.4), ("shape", "hex"), ("floor", 1.6), ("under", M2_CLEAR)),
         note="A corner along the strip, an M2 hole under each."),
     Gauge("m3hex", "nuts", "M3 nut hex pockets", "M3 NUT", "hole_strip", (

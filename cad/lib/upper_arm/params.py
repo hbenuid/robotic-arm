@@ -44,7 +44,7 @@ from lib.fasteners import (
     ShcsSize,
 )
 from lib.motors import EG17_G5, NEMA17_BOLT_SP
-from lib.sensors import HOME_MAGNET_DIA
+from lib.sensors import HOME_MAGNET_DIA, HOME_MAGNET_T
 
 
 @dataclass(frozen=True)
@@ -274,8 +274,8 @@ class ElbowHomeParams:
     chip_z: float = -9.0                  # ... and across it: r 23.77, 22.2 deg round from the end flat toward -z - under the
     #                                       90T's outer face (r 29.6), clear of its 4 counterbored M4s (r 11.3)
     air: float = 1.5                      # the magnet's pole face .. the chip's branded face, at home
-    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] a Ø6 x 2 N52 disc: 1 thinner than base_yaw's and the shoulder's, ...
-    magnet_t: float = 2.0                 # ... so the plate sits higher under the face (the user's choice)
+    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] the arm's one home magnet, a Ø6 x 2 N52 disc - 2 rather than 3 thick so the
+    magnet_t: float = HOME_MAGNET_T       # plate sits higher under the face (the user's choice)
     pulley_y: float = 1.3                 # [REFERENCE] the elbow 90T's own origin (its lower flange's top) along j1_link's Y: the
     #                                       belt's plane (lib/params.py J1_BELT_Y) less half its tooth band - placements.json
     #                                       gt2_pulley_90t#3, j1_link#1 (tests/upper_arm/test_elbow_home.py)

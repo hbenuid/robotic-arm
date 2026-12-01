@@ -72,12 +72,12 @@ PLUG_LEN = 14.0       # [ESTIMATE] a 3-pin Dupont housing on the header's pins, 
 BOX_CLEAR = 0.5       # the board's footprint, its pins and the plug this far in from the plate's opening where it is there
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    "yaw_home_bracket": (1, 2897.381, (-23.0, -55.0, 0.0), (43.0, 37.0, 3.0)),
-    "yaw_home_magnet": (1, 84.823, (-3.0, -3.0, 0.0), (6.0, 6.0, 3.0)),
+    "yaw_home_bracket": (1, 3135.328, (-23.0, -55.0, 0.0), (43.0, 37.0, 4.0)),
+    "yaw_home_magnet": (1, 56.549, (-3.0, -3.0, 0.0), (6.0, 6.0, 2.0)),
     "yaw_home_screws": (2, 269.849, (3.25, -52.25, -3.0), (14.5, 5.5, 13.0)),
     "yaw_home_nuts": (2, 91.818, (2.824574, -52.25, 5.6), (15.350853, 5.5, 2.4)),
-    "yaw_home_board_screws": (2, 91.733, (-7.41, -33.9, -3.4), (3.8, 13.8, 10.0)),
-    "yaw_home_board_nuts": (2, 34.287, (-7.51, -34.309401, -1.6), (4.0, 14.618802, 1.6)),
+    "yaw_home_board_screws": (2, 91.733, (-7.41, -33.9, -2.4), (3.8, 13.8, 10.0)),
+    "yaw_home_board_nuts": (2, 34.287, (-7.51, -34.309401, -0.6), (4.0, 14.618802, 1.6)),
 }
 SENSOR = ("ky003_hall_sensor#1", "yaw_home_bracket#1", "yaw_home_screws#1", "yaw_home_nuts#1", "yaw_home_board_screws#1",
           "yaw_home_board_nuts#1")
@@ -98,7 +98,7 @@ def test_the_home_angle():
     """The magnet's spot on the chip's radius; on the 120T in its place it stands over the chip at BASE_YAW_HOME_DEG,
     inside the travel and near its - end; nothing is cut in the 120T for it; LEGACY has no sensor."""
     assert H.chip_r == YAW_MAGNET_R and LEGACY.home is None and not hasattr(YAW, "magnet")
-    assert PARAMS.BASE_YAW_HOME_DEG == pytest.approx(yaw_magnet_deg() - H.chip_deg) == pytest.approx(-169.5)
+    assert PARAMS.BASE_YAW_HOME_DEG == pytest.approx(yaw_magnet_deg() - H.chip_deg) == pytest.approx(-170.45)
     assert yaw_magnet_deg(deg=YAW_MAGNET_DEG + 10.0) == pytest.approx(yaw_magnet_deg() - 10.0)   # the pulley is flipped
     assert -PARAMS.BASE_YAW_LIMIT_DEG < PARAMS.BASE_YAW_HOME_DEG < -PARAMS.BASE_YAW_LIMIT_DEG + 10.0
     assert home_chip_xz() == pytest.approx((0.0, H.chip_r))
@@ -109,10 +109,11 @@ def test_the_switch_zone_fits_between_the_ends():
     to short of the + end (360 - 2 x the limit round the circle), MARGIN to spare both ways."""
     gap = POLE_Y - HALL_Y
     assert gap == pytest.approx(3.48, abs=0.01)
-    assert disc_magnet_bz(HOME_MAGNET_DIA, HOME_MAGNET_T, 0.0, gap) >= 3.0 * max(A3144_OPERATE_MT)
+    assert HOME_MAGNET_T == 2.0                                    # the arm's one home magnet, Ø6 x 2
+    assert disc_magnet_bz(HOME_MAGNET_DIA, HOME_MAGNET_T, 0.0, gap) >= 2.4 * max(A3144_OPERATE_MT)   # 86 mT
     home, limit = PARAMS.BASE_YAW_HOME_DEG, PARAMS.BASE_YAW_LIMIT_DEG
     half = [_deg(switch_half_width(HOME_MAGNET_DIA, HOME_MAGNET_T, gap, mt)) for mt in A3144_OPERATE_MT]
-    assert half == pytest.approx([12.8, 8.5], abs=0.1)              # the most sensitive chip's zone, the least's
+    assert half == pytest.approx([11.7, 7.4], abs=0.1)              # the most sensitive chip's zone, the least's
     assert home - min(half) <= -limit - MARGIN                     # past the - end ...
     assert home - max(half) >= -(360.0 - limit) + MARGIN           # ... short of the + end, round the circle
     assert home + max(half) < 0.0                                  # the edge homing stops at: well inside the travel
@@ -120,16 +121,16 @@ def test_the_switch_zone_fits_between_the_ends():
 
 
 def test_the_layout():
-    """The board on the bracket, level with the plate's underside; the chip 2.98 under the magnet's pole, the header 1.96
-    under it and 4.96 under the 120T's face; the board, its pins and the plug clear of the plate and under the belt; the
+    """The board on the bracket's pad, board_lift over the plate's underside; the chip 2.98 under the magnet's pole, the
+    header 1.96 under it and 3.96 under the 120T's face; the board, its pins and the plug clear of the plate and under the belt; the
     M3s under the plate - clear of its opening and the wall (and of its arc slot, on a plate that has one) -, through
     the plate into their nuts, flush in pockets in its top, 4 pitches past them, with 2.6 of plate under the pockets;
-    the M2s through the board's holes, past their nuts; the slots under the pins' (through the bracket) and the leads'
-    tails."""
-    assert home_board_y() == PL.y[0]
-    assert POLE_Y - CHIP_TOP == pytest.approx(2.98) and FACE_Y - CHIP_TOP == pytest.approx(5.98)
+    the M2s through the board's holes, as far past their nuts (sunk in the bracket) as before the pad; the slots under
+    the pins' and the leads' tails, both blind (the pins' 0.5 short of the bracket's underside)."""
+    assert home_board_y() == pytest.approx(PL.y[0] + H.board_lift) and H.board_lift == 1.0
+    assert POLE_Y - CHIP_TOP == pytest.approx(2.98) and FACE_Y - CHIP_TOP == pytest.approx(4.98)
     header_top = home_board_y() + KY003_BOARD_T + KY003_HEADER_H
-    assert POLE_Y - header_top == pytest.approx(1.96) and FACE_Y - header_top == pytest.approx(4.96)
+    assert POLE_Y - header_top == pytest.approx(1.96) and FACE_Y - header_top == pytest.approx(3.96)
     (ox, oy, oz), _ = home_sensor_frame()
     hx, hy, _ = ky003_hall_point()
     assert (ox - hx, oz + hy) == pytest.approx(home_chip_xz()) and oy == home_board_y()
@@ -148,13 +149,14 @@ def test_the_layout():
     tip = home_bracket_frame()[0][1] + H.screw_len
     assert tip - PL.y[1] == pytest.approx(2.0) and tip - PL.y[1] >= 4 * M3_PITCH
     assert PL.y[1] - PL.y[0] - H.nut.h == pytest.approx(2.6) and H.nut_clear > 0.0 and H.screw_hole_dia > H.screw.d
-    assert H.board_screw_len - KY003_BOARD_T - H.bracket_t - H.board_nut.h == pytest.approx(1.8)
+    assert H.board_screw_len - KY003_BOARD_T - H.board_lift - H.bracket_t + H.board_nut_sink - H.board_nut.h == pytest.approx(1.8)
+    assert H.board_nut_sink == H.board_lift and H.board_nut_pocket_af == pytest.approx(H.board_nut.af + 0.2)
     assert H.board_hole_dia > M2_SHCS.d
     x0, x1, z0, z1 = home_board_box()
     assert all(x0 < x < x1 and z0 < z < z1 for x, z in home_board_points())
     (pin_x0, pin_x1, pin_z0, pin_z1, pin_d), (lead_x0, lead_x1, lead_z0, lead_z1, lead_d) = home_reliefs()
     assert pin_d == pytest.approx(KY003_PIN_TAIL + H.relief_past) and lead_d == pytest.approx(KY003_LEAD_TAIL + H.relief_past)
-    assert pin_d > H.bracket_t > lead_d                              # the pins' slot through the bracket, the leads' blind
+    assert H.bracket_t < pin_d < H.bracket_t + H.board_lift and lead_d < H.bracket_t   # both blind, the pins' 0.5 short
     assert pin_z1 - pin_z0 > 2.0 * KY003_PIN_PITCH and lead_z1 - lead_z0 > 2.0 * A3144_LEAD_PITCH
     assert x0 < pin_x0 < pin_x1 < lead_x0 < lead_x1 < x1
     xs, zs = zip(*home_outline(), strict=True)
@@ -181,17 +183,23 @@ def test_the_parts_have_no_reference():
 
 @pytest.mark.slow
 def test_the_slots_holes_and_pockets():
-    """The bracket: the pins' slot open through it, the leads' slot to its depth, the M3 and M2 holes open; the base:
+    """The bracket: its pad under the board, the pins' and the leads' slots to their depths, the M3 and M2 holes open,
+    each M2's nut pocket open from its underside to board_nut_sink and solid over it; the base:
     each M3's hole open through the plate, its nut's hex pocket open from the plate's top down to its floor, solid
     under it and round it."""
     bracket, base = built.part("yaw_home_bracket"), built.part("base")
-    t = H.bracket_t
-    (px0, px1, pz0, pz1, _), (lx0, lx1, lz0, lz1, lead_d) = home_reliefs()
-    assert not is_inside(bracket, (px0 + px1) / 2.0, -(pz0 + pz1) / 2.0, 0.2)
+    t, top = H.bracket_t, H.bracket_t + H.board_lift
+    (px0, px1, pz0, pz1, pin_d), (lx0, lx1, lz0, lz1, lead_d) = home_reliefs()
+    x, z = (px0 + px1) / 2.0, (pz0 + pz1) / 2.0
+    assert not is_inside(bracket, x, -z, top - pin_d + 0.2) and is_inside(bracket, x, -z, top - pin_d - 0.2)
     x, z = (lx0 + lx1) / 2.0, (lz0 + lz1) / 2.0
-    assert not is_inside(bracket, x, -z, t - lead_d + 0.2) and is_inside(bracket, x, -z, t - lead_d - 0.2)
+    assert not is_inside(bracket, x, -z, top - lead_d + 0.2) and is_inside(bracket, x, -z, top - lead_d - 0.2)
+    bx0, _bx1, bz0, _bz1 = home_board_box()
+    assert is_inside(bracket, bx0 + 1.0, -(bz0 + 1.0), top - 0.2) and not is_inside(bracket, bx0 + 1.0, -(bz0 + 1.0), top + 0.2)
+    side = H.board_hole_dia / 2.0 + 0.5                              # in the nut's pocket, off the hole
     for x, z in home_board_points():
-        assert not is_inside(bracket, x, -z, t / 2.0) and is_inside(bracket, x + H.board_hole_dia / 2.0 + 0.4, -z, t / 2.0)
+        assert not is_inside(bracket, x, -z, top / 2.0) and is_inside(bracket, x + H.board_hole_dia / 2.0 + 0.4, -z, top / 2.0)
+        assert not is_inside(bracket, x + side, -z, H.board_nut_sink - 0.3) and is_inside(bracket, x + side, -z, H.board_nut_sink + 0.3)
     floor = PL.y[1] - H.nut.h
     for x, z in home_screw_points():
         assert not is_inside(bracket, x, -z, t / 2.0) and is_inside(bracket, x + H.screw_hole_dia / 2.0 + 0.4, -z, t / 2.0)
@@ -204,8 +212,8 @@ def test_the_slots_holes_and_pockets():
 @pytest.mark.slow
 def test_the_sensor_fits():
     """In the base's frame: the bracket on the plate's underside, the board on the bracket, the screws' heads on the
-    board and under the bracket, the nuts under it and on their pockets' floors - touching, nothing overlapping; the
-    KY-003 4.96 under the 120T's face, well off the belt; nothing of it near the 120T's screws."""
+    board and under the bracket, the nuts on their pockets' floors, in the bracket's and in the plate's - touching,
+    nothing overlapping; the KY-003 3.96 under the 120T's face, well off the belt; nothing of it near the 120T's screws."""
     into = "base#1"
     base = built.placed("base#1", into=into)
     ky, bracket, screws, nuts, board_screws, board_nuts = (built.placed(k, into=into) for k in SENSOR)
@@ -221,7 +229,7 @@ def test_the_sensor_fits():
     assert closest_points(board_screws, ky).distance < 0.01 and closest_points(board_nuts, bracket).distance < 0.01
     assert closest_points(screws, bracket).distance < 0.01 and closest_points(nuts, screws).distance < 0.01
     assert closest_points(nuts, base).distance < 0.01
-    assert closest_points(ky, turning[0]).distance == pytest.approx(4.96, abs=0.01)
+    assert closest_points(ky, turning[0]).distance == pytest.approx(3.96, abs=0.01)
     assert closest_points(ky, turning[1]).distance > 5.0 and closest_points(ky, near[1]).distance > 5.0
 
 

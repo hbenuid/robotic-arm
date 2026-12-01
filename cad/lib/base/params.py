@@ -299,19 +299,23 @@ class YawHomeParams:
     (lib/params.py). The board's long axis runs along -X from the chip, its header and plug into the base's open -X side
     (the plate's opening runs out to the wall from +Z round -X: PlateParams.open_deg), under the belt.
     The module lies on a printed bracket (parts/base/yaw_home_bracket) hung under the motor plate: a plain plate
-    bracket_t thick, its top on the plate's underside - the board's underside on it, level with the plate's -, its outline
-    (x, z) from the chip's centre in the base's axes: a root under the plate on the +Z side, past the opening's edge,
-    carried in under the 120T to the board. 2 M3 SHCS (screw_len) up through it and the
+    bracket_t thick, its top on the plate's underside, its outline (x, z) from the chip's centre in the base's axes: a
+    root under the plate on the +Z side, past the opening's edge, carried in under the 120T to the board - and a pad
+    board_lift high on it under the board's footprint, up into the plate's opening: the board's underside on it,
+    board_lift over the plate's. 2 M3 SHCS (screw_len) up through it and the
     plate at screw_points (from the chip too) into M3 nuts dropped into hex pockets in the plate's top (nut.af and
     nut_clear across the flats, nut.h deep: flush), reached from under the base through its open side. Slots relief_w
     wide in it under the header's pins (header_relief_len long) and under the chip's leads (lead_relief_len), each
     relief_past deeper than the tails reach (through the bracket where that is past its thickness). The board by its two
-    holes on 2 M2 SHCS (board_screw_len) down through it and the bracket into M2 nuts under it."""
+    holes on 2 M2 SHCS (board_screw_len) down through it, the pad and the bracket into M2 nuts under it, board_nut_sink
+    up in hex pockets in its underside (board_nut_pocket_af across the flats)."""
 
     chip_r: float = YAW_MAGNET_R          # the magnet's radius on the 120T
     chip_deg: float = 90.0                # on +Z: the bracket's root under the plate on that side, the board toward -X
-    bracket_t: float = 3.0                # the chip's face 5.98 under the 120T's, 2.98 under the glued-on magnet (3.48 to the
-    #                                       hall element: 107 mT)
+    bracket_t: float = 3.0                # the bracket's plate
+    board_lift: float = 1.0               # the pad under the board, in the plate's opening: it takes up the Ø6 x 2 magnet's
+    #                                       1 mm less than the 3 mm disc it replaces - the chip's face 4.98 under the 120T's,
+    #                                       2.98 under the glued-on magnet (3.48 to the hall element: 86 mT) as before
     outline: tuple = ((-23.0, -9.0), (4.0, -9.0), (20.0, 13.0), (20.0, 28.0), (-2.0, 28.0), (-2.0, 9.0), (-23.0, 9.0))
     relief_w: float = 2.0                 # the slots across the pins' / the leads' row ...
     header_relief_len: float = 9.0        # ... along the header's 3 pins ...
@@ -325,8 +329,11 @@ class YawHomeParams:
     nut: NutSize = M3_NUT                 # in its pocket, flush with the plate's top: 2.6 of the 5 mm plate under it
     nut_clear: float = 0.2                # the pocket over the nut's flats: it drops in, and cannot turn
     board_screw: ShcsSize = M2_SHCS
-    board_screw_len: float = 8.0          # through the board and the bracket, 1.8 past the nut
+    board_screw_len: float = 8.0          # through the board, the pad and the bracket, 1.8 past the nut
     board_nut: NutSize = M2_NUT
+    board_nut_sink: float = 1.0           # the nuts this far up into the bracket's underside: the M2 x 8s as far past them
+    #                                       as before the pad (board_lift)
+    board_nut_pocket_af: float = M2_NUT.af + 0.2   # the nut drops in, the hex stops it turning (wrist_roll_home_fin's)
     board_hole_dia: float = M2_CLEAR
 
 

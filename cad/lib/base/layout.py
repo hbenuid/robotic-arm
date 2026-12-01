@@ -255,8 +255,8 @@ def home_chip_xz(cfg: BaseConfig = DEFAULT) -> tuple[float, float]:
 
 
 def home_board_y(cfg: BaseConfig = DEFAULT) -> float:
-    """The KY-003's board's underside: on the bracket's top, which lies on the plate's underside."""
-    return cfg.plate.y[0]
+    """The KY-003's board's underside: on the bracket's pad, board_lift over the plate's underside."""
+    return round(cfg.plate.y[0] + cfg.home.board_lift, 6)
 
 
 def home_sensor_frame(cfg: BaseConfig = DEFAULT) -> tuple:
