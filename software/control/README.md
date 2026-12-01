@@ -103,10 +103,11 @@ reference (the joint angle at the encoder's zero: home the joint, or tell the pa
 joint's; without it they count from the encoder's zero. **Bench mode** works in degrees and RPM of the motor's shaft.
 
 **Speed limit** (the Setup tab), one per motor and mode. Joint mode's starts at 10 °/s (`--max-joint-speed` starts it
-elsewhere), and goes back there when the card changes joint; the page sets it up to the motor's 3000 RPM through the
-joint's gearing (wrist roll 9000 °/s, elbow 800 °/s). Bench mode's starts at 60 RPM and goes up to 3000 RPM. Above
+elsewhere), and goes back there when the card changes joint; the page sets it up to the motor's 1000 RPM through the
+joint's gearing (wrist roll 3000 °/s, elbow 266 °/s). Bench mode's starts at 60 RPM and goes up to 3000 RPM. Above
 1000 RPM the MKS manual rules out stopping dead, so there STOP ramps the motor down (from 3000 RPM in 1.5 s) instead
-of sending F7, and a move, jog or run needs a ramp (acc above 0).
+of sending F7, and a move, jog or run needs a ramp (acc above 0) - bench mode's only: joint mode stops at 1000 RPM so
+a joint's STOP always stops dead (on the elbow, a ramp from 3000 RPM would swing it some 600°).
 
 **Limits** are on by default and start open. Each side is what you set (Here, or typed); × or an empty box opens that
 side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a

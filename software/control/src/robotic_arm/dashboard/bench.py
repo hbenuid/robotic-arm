@@ -1,8 +1,8 @@
 """The dashboard's model of the board under test: its joint, the units of each mode, the limits, the safety rules.
 
 Two modes. **Joint mode**: joint degrees through the joint's gear ratio and sign (config.JOINTS), at no more than the
-page's speed limit - it starts at `start_joint_speed` deg/s and the page sets it, up to BENCH_RPM_CEILING of the
-motor through the joint's gearing (joint_speed_ceiling). With a reference (the joint angle at the encoder's zero:
+page's speed limit - it starts at `start_joint_speed` deg/s and the page sets it, up to JOINT_RPM_CEILING of the
+motor through the joint's gearing (joint_speed_ceiling), so a joint's STOP is always the immediate one. With a reference (the joint angle at the encoder's zero:
 homing, or the user saying where the joint is) the angles are the joint's; without one they count from the encoder's
 zero. **Bench mode**: degrees and RPM of the motor's own shaft, at no more than the page's RPM limit (up to
 BENCH_RPM_CEILING).
@@ -90,6 +90,8 @@ ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
 BENCH_RPM_CEILING = 3000  # the fastest the page's limits allow: SR_vFOC's top speed (9.1: vFOC 3000 RPM)
 FAST_STOP_RPM = 1000      # the manual: no immediate stop (F7, acc 0) above 1000 RPM - "use a ramp"
 FAST_STOP_ACC = 246       # that ramp: 1 RPM every (256 - 246) x 50 us = 0.5 ms - 3000 RPM stops in 1.5 s, 1000 in 0.5 s
+JOINT_RPM_CEILING = FAST_STOP_RPM   # joint mode's ceiling at the motor (the user's pick): a joint never goes where STOP
+#                                     would ramp - on the elbow's 22.5:1 a ramp from 3000 RPM would swing it ~600 deg
 DEFAULT_JOINT_SPEED = 10.0   # joint mode's speed limit at the start, deg/s (the page raises it)
 MOTOR_DEG_PER_COUNT = 360.0 / ENCODER_COUNTS_PER_REV
 # F4 / F5 take a position as int24: a move, step or jog reaches no further than this from the encoder's zero (a speed
@@ -409,9 +411,9 @@ class Bench:
             return min(self.limits.joint_speed, self.joint_speed_ceiling())
 
     def joint_speed_ceiling(self) -> float:
-        """The fastest joint speed limit the page may set, deg/s: BENCH_RPM_CEILING of the motor through the joint's
-        gearing (the wrist roll's 2:1 9000 deg/s, the elbow's 22.5:1 800)."""
-        return abs(self.joint().rpm_to_dps(BENCH_RPM_CEILING))
+        """The fastest joint speed limit the page may set, deg/s: JOINT_RPM_CEILING of the motor through the joint's
+        gearing (the wrist roll's 2:1 3000 deg/s, the elbow's 22.5:1 266.7)."""
+        return abs(self.joint().rpm_to_dps(JOINT_RPM_CEILING))
 
     @property
     def speed_factor(self) -> float:
@@ -529,8 +531,8 @@ class Bench:
                 ceiling = self.joint_speed_ceiling()
                 if not 0 < joint_speed <= ceiling + 1e-9:
                     raise Refused(f"joint speed limit 0..{math.floor(ceiling * 10) / 10:g} deg/s (the motor's "
-                                  f"{BENCH_RPM_CEILING} RPM "
-                                  f"through {self.joint_config.name}'s gearing)")
+                                  f"{JOINT_RPM_CEILING} RPM through {self.joint_config.name}'s gearing; faster is "
+                                  "bench mode's)")
                 new = replace(new, joint_speed=float(joint_speed))
             if bench_rpm is not None:
                 if not 1 <= bench_rpm <= BENCH_RPM_CEILING:

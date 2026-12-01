@@ -227,18 +227,29 @@ def test_bench_mode_speed_cap(bench, sim):
 
 def test_the_page_raises_the_joint_speed_limit_past_its_start_to_the_motors_ceiling(bench):
     assert bench.speed_cap() == 60                       # the start (--max-joint-speed)
-    assert bench.joint_speed_ceiling() == pytest.approx(800)   # 3000 RPM through the elbow's 22.5:1
-    bench.set_speed_limits(joint_speed=500)
-    assert bench.speed_cap() == 500
-    bench.set_speed_limits(joint_speed=800)
-    with pytest.raises(Refused, match="0..800 deg/s"):
-        bench.set_speed_limits(joint_speed=800.1)
-    bench.select("wrist_roll", ELBOW)                    # another gearing: back to the start, not the elbow's 800
-    assert bench.joint_speed_ceiling() == pytest.approx(9000)   # 3000 RPM through the wrist roll's 2:1
+    assert bench.joint_speed_ceiling() == pytest.approx(266.667, abs=1e-3)   # 1000 RPM through the elbow's 22.5:1
+    bench.set_speed_limits(joint_speed=200)
+    assert bench.speed_cap() == 200
+    bench.set_speed_limits(joint_speed=266.6)
+    with pytest.raises(Refused, match="0..266.6 deg/s"):
+        bench.set_speed_limits(joint_speed=267)
+    bench.select("wrist_roll", ELBOW)                    # another gearing: back to the start, not the elbow's 266
+    assert bench.joint_speed_ceiling() == pytest.approx(3000)   # 1000 RPM through the wrist roll's 2:1
     assert bench.speed_cap() == 60
-    bench.set_speed_limits(joint_speed=800)
+    bench.set_speed_limits(joint_speed=2000)
     bench.select("wrist_roll", ELBOW)                    # the same joint: kept
-    assert bench.speed_cap() == 800
+    assert bench.speed_cap() == 2000
+
+
+def test_a_joint_at_its_fastest_still_stops_dead(bench, sim):
+    bench.set_speed_limits(joint_speed=bench.joint_speed_ceiling())
+    bench.enable(True)
+    bench.move_to(140, bench.speed_cap(), 250)           # the elbow at 266 deg/s: just under 1000 RPM at the motor
+    time.sleep(0.3)
+    f7_before = len(frames(sim, Cmd.EMERGENCY_STOP))
+    assert bench.halt() is True
+    assert len(frames(sim, Cmd.EMERGENCY_STOP)) == f7_before + 1   # F7, not the ramped stop
+    assert frames(sim, Cmd.MOVE_TO_AXIS)[-1][1:4] == b"\x00\x00\x00"
 
 
 def test_no_motion_starts_without_a_ramp_above_1000_rpm(bench, sim):
