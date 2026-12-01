@@ -25,9 +25,11 @@ from lib.params import PANCAKE_BODY_D, PANCAKE_BODY_H, PANCAKE_BODY_W, PANCAKE_M
 NAME = pathlib.Path(__file__).stem
 COTS = True
 MASS_G = PANCAKE_MASS_G   # [ESTIMATE] see lib/params.py
-PURCHASE_SPEC = "NEMA 17 pancake stepper (17HS08 class)"
+PURCHASE_SPEC = "NEMA 17 pancake stepper, 42 x 42 x 23 mm body, 0.8 A, 0.16 N.m, 1.8 deg (42?DB0012NY on its label)"
 PURCHASE_QTY = 1    # pieces per occurrence
-PURCHASE_NOTE = "exact model unconfirmed - MASS_G stays an estimate until it is"
+PURCHASE_NOTE = ("the arm's own, read off its label (one letter of the model worn away: 42?DB0012NY 24B Q1): 4.2 ohm, "
+                 "4.3 mH, leads black A+ / green A- / red B+ / blue B-; its MKS board's working current (0x83) is its "
+                 "0.8 A, not the board's 1600 mA default; MASS_G stays an estimate until it is weighed")
 VENDOR_STEP = pathlib.Path(__file__).resolve().parents[2] / "vendor" / f"{NAME}.step"
 # Rigid transform vendor-file frame -> the SolidWorks frame placements.json assumes (identity while
 # vendor/<name>.step is the SolidWorks re-export; set it after swapping in a step.parts model).
