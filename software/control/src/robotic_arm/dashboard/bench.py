@@ -92,6 +92,11 @@ FAST_STOP_RPM = 1000      # the manual: no immediate stop (F7, acc 0) above 1000
 FAST_STOP_ACC = 246       # that ramp: 1 RPM every (256 - 246) x 50 us = 0.5 ms - 3000 RPM stops in 1.5 s, 1000 in 0.5 s
 DEFAULT_JOINT_SPEED = 10.0   # joint mode's speed limit at the start, deg/s (the page raises it)
 MOTOR_DEG_PER_COUNT = 360.0 / ENCODER_COUNTS_PER_REV
+# F4 / F5 take a position as int24: a move, step or jog reaches no further than this from the encoder's zero (a speed
+# run, F6, has no such end - 0x31's count is int48). A jog this close to the end (its minimum lead) is at it.
+RANGE_NOTE = (f"the board's position range (+/-{INT24_MAX} counts: {round(INT24_MAX / ENCODER_COUNTS_PER_REV)} motor "
+              "turns either way of its zero)")
+RANGE_END_COUNTS = 64
 MOTION_CODES = (Cmd.MOVE_RELATIVE_AXIS, Cmd.MOVE_TO_AXIS, Cmd.SPEED)   # what a stop purges from the queue
 BACKGROUND_FAST_S = 0.05  # an inactive motor's encoder / speed / status polling (the active one: 20 ms or set)
 BACKGROUND_SLOW_S = 1.0
@@ -455,7 +460,7 @@ class Bench:
                 self._check_ramp(rpm, acc)
             counts = self.value_to_counts(value)
             if abs(counts) > INT24_MAX:
-                raise Refused(f"{value:g} is past the board's +/-{INT24_MAX} counts")
+                raise Refused(f"{value:g} is past {RANGE_NOTE}: Set zero nearer it first (the motor does not move)")
             lo, hi = self._bounds()
             if (lo is not None and counts < lo) or (hi is not None and counts > hi):
                 mn, mx = self.window()
@@ -637,7 +642,7 @@ class Bench:
                     raise Refused(f"not a position: {value}")
                 counts = self.value_to_counts(value)
                 if abs(counts) > INT24_MAX:
-                    raise Refused(f"{value:g} is past the board's +/-{INT24_MAX} counts")
+                    raise Refused(f"{value:g} is past {RANGE_NOTE}")
             key = "count_lo" if (side == "min") == (self._value_dir() > 0) else "count_hi"
             new = replace(self.limits, **{key: counts})
             if new.count_lo is not None and new.count_hi is not None and new.count_lo >= new.count_hi:
@@ -976,19 +981,37 @@ class Bench:
 
     def _jog_target(self, here: int, direction: int, rpm: int, acc: int) -> int | None:
         """A jog's F5 target in counts: JOG_LEAD_S of travel ahead (and at least twice the braking distance, so it
-        does not slow for it), never past a limit; None when already at the limit that way."""
+        does not slow for it), never past a limit or the end of RANGE_NOTE; None when already at either that way
+        (_jog_end says which)."""
         cdir = direction * self._value_dir()
         f = self.speed_factor   # `rpm` is the board's speed value; its ramp steps by one value too (9.1)
         v = rpm * f * COUNTS_PER_RPM_S
         brake = 0.0 if acc == 0 else v * v / (2 * COUNTS_PER_RPM_S * f / ((256 - acc) * 50e-6))
-        target = here + cdir * max(v * JOG_LEAD_S, 2 * brake, 64)
+        target = here + cdir * max(v * JOG_LEAD_S, 2 * brake, RANGE_END_COUNTS)
         lo, hi = self._bounds()
         if cdir > 0 and hi is not None:
             target = min(target, hi)
         if cdir < 0 and lo is not None:
             target = max(target, lo)
+        if self._at_range_end(here, cdir):
+            return None
         target = max(-INT24_MAX, min(INT24_MAX, round(target)))
         return None if (target - here) * cdir <= 0 else target
+
+    @staticmethod
+    def _at_range_end(here: int, cdir: int) -> bool:
+        """`here` is at the end of RANGE_NOTE (within RANGE_END_COUNTS, or past it) going `cdir` (+1 / -1 counts)."""
+        return (cdir * INT24_MAX - here) * cdir < RANGE_END_COUNTS
+
+    def _jog_end(self, here: int, direction: int) -> str:
+        """Why a jog `direction` from `here` has nowhere to go: your limit, or the end of RANGE_NOTE."""
+        cdir = direction * self._value_dir()
+        lo, hi = self._bounds()
+        bound = hi if cdir > 0 else lo
+        if bound is not None and (here - bound) * cdir >= 0 and abs(bound) <= INT24_MAX:
+            return f"at the {'max' if direction > 0 else 'min'} limit (switch the limits off to go on)"
+        return (f"at the end of {RANGE_NOTE}: Set zero here to go on (the motor does not move)"
+                + (", or Run for nonstop turning" if self.mode == "bench" else ""))
 
     def jog(self, direction: int, speed: float, acc: int) -> str:
         """Start a jog (+1 / -1 in the mode's unit), or keep the running one alive - the page repeats this every
@@ -1007,6 +1030,10 @@ class Bench:
                 raise Refused("no fresh encoder reading: is the board answering?")
             shaper = self._shaper if self._shaper is not None and self._shaper.jog_dir is not None else None
             if shaper is not None and shaper.jog_dir == direction * self._value_dir():
+                if self._at_range_end(here, shaper.jog_dir):   # its target stops there: the page stops the jog
+                    self._jog = None
+                    shaper.release()
+                    raise Refused(self._jog_end(here, direction))
                 self._jog, self._jog_keepalive = direction, now_t   # a shaped jog: kept alive, sped up or resumed
                 shaper.vmax = self._motion_rpm = rpm * self.speed_factor
                 shaper.resume()
@@ -1015,7 +1042,7 @@ class Bench:
                 follow = self.profile.follow_acc
                 target = self._jog_target(here, direction, rpm, follow)
                 if target is None:
-                    raise Refused(f"at the {'max' if direction > 0 else 'min'} limit (switch the limits off to go on)")
+                    raise Refused(self._jog_end(here, direction))
                 self._stop_shaper()
                 self._jog, self._jog_keepalive, self._jog_goal, self._jog_rpm = direction, now_t, target, rpm
                 shaped = True
@@ -1039,7 +1066,7 @@ class Bench:
             else:
                 target = self._jog_target(here, direction, rpm, acc)
                 if target is None:
-                    raise Refused(f"at the {'max' if direction > 0 else 'min'} limit (switch the limits off to go on)")
+                    raise Refused(self._jog_end(here, direction))
                 self._jog, self._jog_keepalive, self._jog_goal, self._jog_rpm = direction, now_t, target, rpm
                 retarget = None
         if retarget is not None:

@@ -20,7 +20,7 @@ from robotic_arm.dashboard.bench import Bench, Refused
 from robotic_arm.dashboard.bus import describe
 from robotic_arm.dashboard.rig import Rig
 from robotic_arm.fake import FakeBoard, FakeBoards
-from robotic_arm.motor_driver import Cmd, MotorDriver
+from robotic_arm.motor_driver import INT24_MAX, Cmd, MotorDriver
 
 ELBOW = 3
 
@@ -509,6 +509,46 @@ def test_an_s_curve_jog_eases_out_after_release(bench, sim):
     after = speeds_sent(sim, before)
     assert len(after) >= 5 and after == sorted(after, reverse=True)   # eased down in steps
     assert frames(sim, Cmd.MOVE_TO_AXIS)[-1][1:4] == b"\x00\x00\x00"  # then, at its floor speed, the immediate stop
+
+
+def at_counts(bench: Bench, sim: FakeBoards, counts: int) -> None:
+    """Put the simulated elbow at `counts` of its F5 coordinate and wait for the bench to read it."""
+    sim.boards[ELBOW].position = counts
+    wait_until(lambda: bench.readout.counts == counts and not bench._stale("counts", 0.1))
+
+
+def test_the_end_of_the_boards_position_range_says_so_not_a_limit(bench, sim):
+    bench_mode(bench, 600)
+    bench.set_limits_on(False)
+    at_counts(bench, sim, INT24_MAX + 8)                 # where the wrist roll stood, 512 motor turns out
+    with pytest.raises(Refused, match="position range.*Set zero here.*or Run"):
+        bench.jog(1, 60, 2)
+    with pytest.raises(Refused, match="position range.*Set zero nearer"):
+        bench.move_by(90, 60, 2)
+    bench.jog(-1, 60, 2)                                 # back the other way: fine
+    bench.jog_release()
+    wait_until(lambda: bench.readout.status == 1, 2.0)
+    at_counts(bench, sim, INT24_MAX - 10000)
+    bench.set_limits_on(True)
+    bench.set_limit("max", here=True)                    # your own limit short of the end: its message, as before
+    with pytest.raises(Refused, match="at the max limit"):
+        bench.jog(1, 60, 2)
+
+
+def test_an_s_curve_jog_into_the_end_of_the_position_range_is_stopped_with_its_reason(bench, sim):
+    bench_mode(bench, 600)
+    bench.set_limits_on(False)
+    bench.set_profile(kind="scurve", ease_s=0.2, follow_acc=250)
+    at_counts(bench, sim, INT24_MAX - 3000)
+    bench.jog(1, 60, 2)                                  # 60 RPM: 16384 counts/s, so the end in about 0.3 s
+    deadline = time.monotonic() + 5.0
+    with pytest.raises(Refused, match="position range"):
+        while time.monotonic() < deadline:
+            time.sleep(0.05)
+            bench.jog(1, 60, 2)                          # keep-alives, until one is refused
+    wait_until(lambda: bench.readout.status == 1, 3.0)
+    assert INT24_MAX - bench_module.RANGE_END_COUNTS <= known(bench.readout.counts) <= INT24_MAX + 400
+    assert bench._jog is None
 
 
 def test_an_s_curve_jog_stops_on_a_board_that_runs_on_after_a_ramped_stop(bench, sim):

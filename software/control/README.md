@@ -112,7 +112,10 @@ of sending F7, and a move, jog or run needs a ramp (acc above 0).
 side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a
 reference never sets them by itself. Every move and jog is checked against them before anything is sent. They follow
 the physical position through a change of mode, sign or reference. Set zero shifts them with the zero; homing or a
-power loss clears them. Switched off, nothing limits the position: only the speed cap and STOP remain.
+power loss clears them. Switched off, nothing limits the position: only the speed cap and STOP remain - and the
+board's own position range: a move, step or jog goes to a position, which the board takes only within 512 motor turns
+of its zero (±8,388,607 counts; at 3000 RPM, 10 s of turning). At its end the page says so: Set zero there to go on
+(the motor does not move), or, in bench mode, Run, which turns at a speed with no target.
 
 **Set zero when a board comes on**: after power-up a board's targets count from where it switched on, while its
 encoder reads the magnet's own angle, so every move would land that far off until Set zero or homing (base_yaw:
