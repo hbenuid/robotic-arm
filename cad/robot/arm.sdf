@@ -141,11 +141,11 @@
     <link name="wrist_pitch_link">
       <pose relative_to="wrist_pitch">0 0 0 0 0 0</pose>
       <inertial>
-        <pose>0.001197 0.012973 0.007721 0 0 0</pose>
-        <mass>0.45076</mass>
+        <pose>0.001189 0.012968 0.007714 0 0 0</pose>
+        <mass>0.450668</mass>
         <inertia>
-          <ixx>5.081675e-04</ixx><ixy>-2.674791e-05</ixy><ixz>-6.841652e-06</ixz>
-          <iyy>2.731091e-04</iyy><iyz>-4.289335e-05</iyz><izz>3.499751e-04</izz>
+          <ixx>5.079910e-04</ixx><ixy>-2.665318e-05</ixy><ixz>-6.719102e-06</ixz>
+          <iyy>2.728619e-04</iyy><iyz>-4.281017e-05</iyz><izz>3.497666e-04</izz>
         </inertia>
       </inertial>
       <visual name="wrist_pitch_link_visual">
@@ -168,11 +168,11 @@
     <link name="wrist_roll_link">
       <pose relative_to="wrist_roll">0 0 0 0 0 0</pose>
       <inertial>
-        <pose>0.00473 0.000081 0.027896 0 0 0</pose>
-        <mass>0.164391</mass>
+        <pose>0.005024 0.000085 0.025684 0 0 0</pose>
+        <mass>0.154796</mass>
         <inertia>
-          <ixx>1.586101e-04</ixx><ixy>1.686040e-08</ixy><ixz>-1.225658e-05</ixz>
-          <iyy>1.841654e-04</iyy><iyz>2.434910e-07</iyz><izz>4.767391e-05</izz>
+          <ixx>1.222328e-04</ixx><ixy>2.014894e-08</ixy><ixz>-9.321991e-06</ixz>
+          <iyy>1.485092e-04</iyy><iyz>2.364751e-07</iyz><izz>4.390759e-05</izz>
         </inertia>
       </inertial>
       <visual name="wrist_roll_link_visual">
@@ -322,7 +322,7 @@
       </axis>
     </joint>
     <joint name="jaw_a" type="prismatic">
-      <pose relative_to="wrist_roll_link">0 0 0.06835 0 -1.570796 0</pose>
+      <pose relative_to="wrist_roll_link">0 0 0.06235 0 -1.570796 0</pose>
       <parent>wrist_roll_link</parent>
       <child>jaw_a_link</child>
       <axis>
@@ -334,7 +334,7 @@
       </axis>
     </joint>
     <joint name="jaw_b" type="prismatic">
-      <pose relative_to="wrist_roll_link">0 0 0.06835 0 -1.570796 0</pose>
+      <pose relative_to="wrist_roll_link">0 0 0.06235 0 -1.570796 0</pose>
       <parent>wrist_roll_link</parent>
       <child>jaw_b_link</child>
       <axis>
@@ -350,7 +350,7 @@
       </axis>
     </joint>
     <joint name="tool0_joint" type="fixed">
-      <pose relative_to="wrist_roll_link">0 0 0.12365 0 0 0</pose>
+      <pose relative_to="wrist_roll_link">0 0 0.11765 0 0 0</pose>
       <parent>wrist_roll_link</parent>
       <child>tool0</child>
     </joint>

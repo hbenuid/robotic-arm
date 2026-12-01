@@ -31,7 +31,6 @@ from lib.sensors import (
 )
 from lib.wrist import DEFAULT
 from lib.wrist.layout import (
-    connector_bolt_points_module,
     home_board_points,
     home_face_z,
     home_fin_back,
@@ -55,7 +54,7 @@ R_HALL = home_hall_point()[0]                      # the hall element off the ro
 GLUE_DEG = math.degrees(1.0 / (FACE_R + H.magnet_t / 2.0))   # the magnet glued 1 mm off its mark round the rim
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    "wrist_roll_home_fin": (1, 2040.496, (21.5, -2.99, 13.882843), (8.5, 24.5, 26.767157)),
+    "wrist_roll_home_fin": (1, 1967.608, (21.5, -2.99, 13.882843), (8.5, 24.5, 25.517157)),
     "wrist_roll_home_magnet": (1, 56.549, (-3.0, -3.0, 0.0), (6.0, 6.0, 2.0)),
     "wrist_roll_home_board_screws": (2, 66.6, (0.6, -6.9, -2.4), (3.8, 13.8, 6.0)),
     "wrist_roll_home_board_nuts": (2, 34.287, (0.5, -7.309401, -2.28), (4.0, 14.618802, 1.6)),
@@ -86,7 +85,7 @@ def _turned(shape, q: float):
 
 def test_the_home_angle():
     """Home inside the travel near its lower end; the chip on +X at the face's middle; the magnet on the face's rim
-    -home_deg round from +X in the zero pose, 0.69 clear of the nearest of the connector's nut slots at the rim."""
+    -home_deg round from +X in the zero pose."""
     assert PARAMS.WRIST_ROLL_HOME_DEG == H.home_deg == -165.0
     lower = -PARAMS.WRIST_ROLL_LIMIT_DEG
     assert lower < PARAMS.WRIST_ROLL_HOME_DEG < lower + 2.0
@@ -97,13 +96,6 @@ def test_the_home_angle():
     r = FACE_R + H.magnet_t
     assert (mx, my, mz) == pytest.approx((r * math.cos(math.radians(165.0)), r * math.sin(math.radians(165.0)), home_face_z()))
     assert H.magnet_dia == D.face_t                                    # it spans the face, edge to edge
-    slot_half, mag_half = (D.nut.af + 2.0 * D.nut_fit) / 2.0, H.magnet_dia / 2.0
-    clear = []
-    for x, y in connector_bolt_points_module():
-        apart = abs((math.degrees(math.atan2(y, x)) - home_magnet_deg() + 180.0) % 360.0 - 180.0)
-        edges = math.degrees(math.asin(slot_half / FACE_R)) + math.degrees(math.asin(mag_half / FACE_R))
-        clear.append(math.radians(apart - edges) * FACE_R)
-    assert min(clear) == pytest.approx(0.69, abs=0.01)
 
 
 def test_the_switch_zone_runs_past_the_lower_end():

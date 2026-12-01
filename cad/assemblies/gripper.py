@@ -39,8 +39,8 @@ BODIES = {
 # Totals lock (tests/test_assembly.py, test_robot.py; robot/ inertials sum the same rows): whole module + per body.
 # Re-derive with totals() / totals("base") after any geometry change.
 EXPECTED = {
-    "leaves": 18, "solids": 37, "solid_volume": 89908.95,
-    "bodies": {"base": {"leaves": 10, "solids": 25, "solid_volume": 71812.103},
+    "leaves": 18, "solids": 37, "solid_volume": 83630.057,
+    "bodies": {"base": {"leaves": 10, "solids": 25, "solid_volume": 65533.21},
                "jaw_a": {"leaves": 4, "solids": 6, "solid_volume": 9048.424},
                "jaw_b": {"leaves": 4, "solids": 6, "solid_volume": 9048.424}},
 }

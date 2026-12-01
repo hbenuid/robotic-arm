@@ -45,12 +45,13 @@ from lib.fasteners import (
     M2_CLEAR,
     M2_NUT,
     M2_SHCS,
-    M3_CLEAR,
-    M3_NUT,
     M3_SHCS,
     M4_CLEAR,
     M4_CLEAR_UPRIGHT,
+    M4_NUT,
     M4_NUT_SIDE_PRESS_AF,
+    M4_NUT_UPRIGHT_PRESS_AF,
+    M4_SHCS,
     NutSize,
     ShcsSize,
 )
@@ -282,14 +283,16 @@ class WristRollHomeParams:
 
     home_deg: float = -165.0              # the magnet over the chip: its zone (+/-8.6 .. 10.7 deg at the chip's r 25) runs 7.6 past
     #                                       the -166 end or more (5.0 with the magnet glued 1 mm off); homing stops at
-    #                                       -156.4 .. -154.3; the magnet 0.69 clear of the connector's nearest nut slot at the
-    #                                       rim (tests/wrist/test_roll_home.py)
+    #                                       -156.4 .. -154.3 (tests/wrist/test_roll_home.py)
     air: float = 1.5                      # the magnet's pole face .. the chip's branded face, at home (the clipped sensors')
     magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] the arm's one home magnet, a Ø6 x 2 N52 disc, glued on the face's rim ...
     magnet_t: float = HOME_MAGNET_T       # ... its middle at the face's middle (it spans the face)
     # the fin, in the KY-003's frame (its x along +Y, its y along -Z, its z toward R')
     plate_x: tuple = (-6.0, KY003_BOARD_L)   # past the chip's end (3 behind it) .. the board's far end
-    plate_w: float = 18.0                 # this wide (the board 15)
+    plate_w: float = 18.0                 # this wide (the board 15) ...
+    cage_clear: float = 1.0               # ... its top no nearer the gripper cage's lowest face (the connector's gripper face, which
+    #                                       passes over it as the wrist rolls) than this: 1.25 off plate_w's top, still 0.25 over
+    #                                       the board's edge (lib/wrist/layout.py home_fin_top)
     shoe_x0: float = 21.5                 # the shoe's inner end (module x): on the front face, 0.4 outside bearing 2's seat
     gap: float = 0.2                      # the fin off the front facet and the front face (the glue's)
     relief_w: float = 2.0                 # the fin's slots across the pins' / the leads' row ...
@@ -425,34 +428,41 @@ class WristRollParams:
     bay_r: float = 22.7                 # [DESIGN] the shaft's bay behind bearing 1, bored on through the frame's rear:
     #                                     bearing 1 (r 21) passes through it with the shaft, in
     #                                     from behind (the back panel off)
-    bay_clear: float = 1.0              # [DESIGN] with tower_wall, the frame's rear at the tower's far side (z_rear): this + tower_wall
-    tower_wall: float = 2.0             # [DESIGN] behind the shaft's hub length behind its rear face (the station the wrist pitch's +38 deg
-    #                                     limit was set against: tests/test_sweeps.py)
+    bay_clear: float = 1.0              # [DESIGN] the room to slide the shaft in: its hub's length + this behind its rear face, at least,
+    #                                     to the bay's floor (tests/wrist/test_roll_drive.py)
+    bay_depth: float = 14.85            # [DESIGN] the bay's floor (z_bay) behind bearing 1's rear face - where the shaft's former 4.85
+    #                                     collar (the M3 clamp's nuts) + its hub's length + bay_clear put it: held there when the rotor
+    #                                     went to the M4s from behind (the shaft 4.6 shorter), so the frame did not change
+    tower_wall: float = 2.0             # [DESIGN] behind the bay's floor: the frame's rear at the tower's far side (z_rear) - the station
+    #                                     the wrist pitch's +38 deg limit was set against (tests/test_sweeps.py)
     back: WristBackPanelParams = WristBackPanelParams()   # the back panel over the bay
     home: WristRollHomeParams = WristRollHomeParams()     # the home sensor beside the pulley's face
     # the rotor
-    bore: float = 10.0                  # [DESIGN] the cable bore through both pieces (the gripper servo's 3-pin plug passes): the clamp's
-    #                                     M3 between it and the band's core
-    collar_od: float = 36.0             # [DESIGN] the shaft's flange behind bearing 1's Ø33 shoulder
-    clamp_circle_dia: float = 17.6      # [DESIGN] the rotor clamp's 4x M3 inside the band's core (1.0 of core outside them, 2.1 inside;
-    #                                     their heads' counterbores 0.8 off the bore - two beads of a 0.4 nozzle: the printability check)
-    clamp_angle_deg: float = 45.0       # [DESIGN] between the connector's bolts
-    clamp_screw_len: float = 35.0       # [DESIGN] M3 x 35 (ISO 4762) from its counterbore's floor: its tip sets the shaft's rear face
-    clamp_head_clear: float = 0.25      # [DESIGN] round the heads and over them
-    nut_fit: float = 0.2                # [DESIGN] each connector M3 nut's pocket: a slot (af wide) past its corner and over its height by this
-    clamp_nut_af: float = 5.6           # [ESTIMATE] each clamp M3 nut's pocket in the shaft's flange: a closed hex, a flat toward the bore
-    #                                     (lib/geom.py nut_pocket), 1.00 of wall to it (the printability check's floor 0.8) - a press
-    #                                     taken as the measured M4's (M4_NUT_UPRIGHT_PRESS_AF, 0.1 over its nut) until the M3 NUT gauge
-    #                                     is printed; the shaft printed rear face down (the pockets open on the bed)
-    # the face gripper_j3_connector's hub bolts to: 4x M3 (connector_bolt_*), their nuts in radial pockets from its rim
-    face_dia: float = 42.0              # [DESIGN]
-    face_t: float = 6.0                 # [DESIGN] in front of the band's front flange
-    face_nut_depth: float = 1.0         # [DESIGN] each nut's bearing face this far under the face
+    bore: float = 10.0                  # [DESIGN] the cable bore through the shaft, the pulley and the connector (the gripper servo's
+    #                                     3-pin plug passes)
+    collar_od: float = 36.0             # [DESIGN] the shaft's flange behind bearing 1's Ø33 shoulder, where it has room (shaft_collar():
+    #                                     none with the M4 x 35 - the shoulder runs on to the shaft's rear face)
+    # the rotor's 4x M4 (parts/wrist/wrist_roll_clamp_screws / _nuts): from behind - the heads in counterbores in the shaft's
+    # rear end, the back panel off - through the shaft, both 6806 inner rings and the pulley into nuts pressed into
+    # gripper_j3_connector's gripper face (ConnectorParams nut_*): the shaft, the pulley, both inner rings and the connector one
+    # block, the gripper bolted on with them. They replace the M3 rotor clamp and the connector's own 4x M3 (+ their 8 nuts).
+    clamp_circle_dia: float = 16.5      # [DESIGN] inside the band's core (Ø23) and round the cable bore: 1.15 of wall either side of
+    #                                     the Ø4.2 holes. An M4's head and nut are wider than that wall: their counterbores in the shaft
+    #                                     and pockets in the connector open 0.5 / 0.3 into the bore (the forearm roll's nut slots too)
+    clamp_angle_deg: float = 45.0       # [DESIGN] the first screw's angle in the module's x-y plane
+    clamp_screw_len: float = 35.0       # [DESIGN] M4 x 35 (the wrist 90T's screw): its tip 2 pitches past the nut, 0.15 under the
+    #                                     connector's gripper face (the cage's back plate on it); the head's seat - and so the shaft's
+    #                                     rear face - follow from it (stack_positions)
+    clamp_head_clear: float = 0.25      # [DESIGN] round the heads and over them: their counterbores, the heads flush with the rear face
+    face_dia: float = 42.0              # [DESIGN] the pulley's face, the connector's seat
+    face_t: float = 6.0                 # [DESIGN] in front of the band's front flange: the home magnet's seat - a Ø6 disc glued on its
+    #                                     rim, the KY-003's chip at its middle (WristRollHomeParams)
     connector_turn_deg: float = 176.818   # [REFERENCE] the connector's plate x axis in the module's x-y plane (the gripper keeps its
     #                                     capture orientation: tests/wrist/test_roll_drive.py checks it against the placements)
-    clamp_screw: ShcsSize = M3_SHCS     # [DATASHEET] ISO 4762 M3 (parts/wrist/wrist_roll_clamp_screws)
-    nut: NutSize = M3_NUT               # [DATASHEET] ISO 4032 M3: the clamp's in the shaft's flange, the connector's in the face
-    bolt_dia: float = M3_CLEAR          # [DESIGN] 3.4: the clamp's and the connector's M3 through the rotor
+    clamp_screw: ShcsSize = M4_SHCS     # [DATASHEET] ISO 4762 M4
+    nut: NutSize = M4_NUT               # [DATASHEET] ISO 4032 M4, in the connector
+    bolt_dia: float = M4_CLEAR_UPRIGHT  # [MEASURE] 4.2: the M4's hole through the shaft and the connector (0.20) - and the pulley
+    #                                     (0.16: M4_CLEAR_FINE, the same size)
 
     @property
     def centre_distance(self) -> float:
@@ -477,37 +487,28 @@ class ConnectorParams:
     on reference/solidworks/gripper_j3_connector.step 2026-10-14 [REFERENCE]: a plate y 0..plate_t (a Ø disc_dia disc cut
     to +/- half_width in x), the servo holder's and the cover's holes through it along Y; LEGACY a Ø boss_dia boss on its
     +Y face (y plate_t..boss_y1) whose 20-tooth bore slid onto the pancake's 20T (and 1 mm into the plate) - modelled as
-    the circle of its area (bore_r_eq: the teeth are not); DEFAULT (hub set) a hub instead, bolted to the wrist roll
-    pulley's face: a core, then a flange with the 4x M3 (heads on its plate side, reached past the plate's flats), the
-    gripper servo's cable through its bore."""
+    the circle of its area (bore_r_eq: the teeth are not); DEFAULT (seated) the plate alone, thicker, flat on the wrist
+    roll pulley's face: the cage's 4 M3 heads flush in counterbores in its +Y (pulley) side - the cage bolted on before
+    the connector goes on -, the rotor's 4x M4 (WristRollParams clamp_*) up through it into nuts pressed into pockets in
+    its gripper face (under the cage's back plate), the gripper servo's cable through its bore."""
 
     disc_dia: float = 46.0
     half_width: float = 11.5
-    plate_t: float = 4.5
+    plate_t: float = 4.5                # LEGACY 4.5; DEFAULT 5.75 (below)
     holes: tuple = ((-2.5, 18.5, 3.0166), (-2.5, -18.5, 3.2), (4.5, 18.5, 3.2), (4.5, -18.5, 3.2))   # (x, z, Ø)
     recess_depth: float = 1.0           # LEGACY: the bore's recess into the plate's +Y face
     boss_dia: float = 14.0              # LEGACY
     boss_y1: float = 12.5               # LEGACY
     bore_r_eq: float = 5.7418           # LEGACY: sqrt(103.574 / pi) - the 20-tooth bore's area (the recess floor's)
-    hub: bool = False                   # DEFAULT: the bolted hub
-    hub_core_dia: float = 28.0          # [DESIGN] inside the bolt heads (r 18 - 2.75)
-    hub_head_room: float = 3.25         # [DESIGN] the core's length: the heads (3) + clear, between the plate and the flange
-    hub_flange_t: float = 4.0           # [DESIGN]
-    hub_flange_dia: float = 42.0        # [DESIGN] = WristRollParams.face_dia
-    hub_bore: float = 10.0              # [DESIGN] = WristRollParams.bore: the cable
-    notch_r: float = 3.5                # [DESIGN] the flange's notch over each plate hole: the screw's head (r 2.75) + clear, for its key
-    bolt_circle_dia: float = 36.0       # [DESIGN] 4x M3 on it ...
-    bolt_deg: tuple = (30.0, 150.0, 210.0, 330.0)   # [DESIGN] ... from the plate's x axis: outside its +/- 11.5 flats (x +/-15.6), a
-    #                                     key reaches each head along Y past the plate
-    bolt_len: float = 10.0              # [DESIGN] M3 x 10: through the flange into its nut in the pulley's face, the tip at
-    #                                     its hole's end (z_ring_end), 2.6 past the nut
-    screw: ShcsSize = M3_SHCS           # [DATASHEET] ISO 4762 M3 (parts/wrist/wrist_roll_connector_screws)
-
-    @property
-    def hub_len(self) -> float:
-        """The plate's +Y face to the pulley's face (DEFAULT)."""
-        return self.hub_head_room + self.hub_flange_t
-
+    seated: bool = False                # DEFAULT: the plate flat on the pulley's face, held by the rotor's M4s
+    bore: float = 10.0                  # [DESIGN] = WristRollParams.bore: the cable
+    cage_head_bore: float = 5.7         # [DESIGN] the cage screws' heads' counterbores (the M3 head 5.5 + PETG's bolt clearance: the
+    #                                     pancake screws' 5.7) ...
+    cage_head_clear: float = 0.25       # [DESIGN] ... the head's height + this deep, the heads flush with the plate's pulley side
+    nut_floor: float = 1.0              # [DESIGN] the plate under each of the rotor's M4 nuts (its pulley side to the nut's seat)
+    nut_af: float = M4_NUT_UPRIGHT_PRESS_AF   # [MEASURE] 7.1, their pockets: closed hexes from the nut's seat out through the gripper
+    #                                     face, a flat toward the bore (lib/geom.py nut_pocket) - the upright M4 press (the plate prints
+    #                                     pulley side down: the pockets open up)
 
 @dataclass(frozen=True)
 class WristConfig:
@@ -527,5 +528,8 @@ LEGACY = WristConfig()     # the SolidWorks part, exactly
 # plate only its wall on the forearm's side, nothing past it -, the wrist_pitch output flange on that wall (j3_coupler#2
 # and its seat gone) - the old tower, its end face and gripper_clamp_bracket gone; the gripper's connector bolted to the
 # roll pulley's face.
+# The connector seated on the pulley's face, plate_t 5.75: the M4 nut (nut_floor + its 3.2 + 2 pitches of tip + 0.15) and
+# the cage screws' counterbores (3.25) with 2.5 of plate under their heads (the cage's M3 x 6: lib/gripper/params.py
+# FastenerParams.cage_len) - the gripper 6.0 nearer the pulley than on the former hub.
 DEFAULT = replace(LEGACY, seat=None, flange=FlangeParams(), roll=WristRollParams(),
-                  connector=replace(LEGACY.connector, hub=True), pitch_inset=PITCH_INSET)   # [DESIGN]
+                  connector=replace(LEGACY.connector, seated=True, plate_t=5.75), pitch_inset=PITCH_INSET)   # [DESIGN]

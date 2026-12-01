@@ -16,6 +16,7 @@ from lib.wrist.layout import (
     home_face_z,
     home_fin_back,
     home_fin_t,
+    home_fin_top,
     home_reliefs,
     home_sensor_frame,
     stack_positions,
@@ -44,7 +45,7 @@ def frame_keepout(cfg: WristConfig = DEFAULT):
 
 def build_home_fin(cfg: WristConfig = DEFAULT):
     """The fin, one solid in the module frame: the upright plate from the board's back to the far face (plate_x along the
-    KY-003, plate_w across it), from the facet up; the shoe from shoe_x0 to the far face under the plate's lower edge, down
+    KY-003, plate_w across it - its top cut to home_fin_top: under the gripper's cage), from the facet up; the shoe from shoe_x0 to the far face under the plate's lower edge, down
     onto the facet and the front face - both `gap` off; the board's 2 M2 holes
     through it, a nut's hex pocket in its back at each; its slots under the header's pins' tails and the chip's leads'."""
     d, h, S = cfg.roll, cfg.roll.home, stack_positions(cfg)
@@ -52,7 +53,7 @@ def build_home_fin(cfg: WristConfig = DEFAULT):
     (bx, by, _bz), _rot = home_sensor_frame(cfg)
     back, t = home_fin_back(cfg), home_fin_t(cfg)
     zc = home_face_z(cfg)
-    z0, z1 = zc - h.plate_w / 2.0, zc + h.plate_w / 2.0                 # the KY-003's y along -Z
+    z0, z1 = zc - h.plate_w / 2.0, home_fin_top(cfg)                    # the KY-003's y along -Z
     y0, y1 = by + h.plate_x[0], by + h.plate_x[1]                       # its x along +Y
     floor = S["z_front"] - d.front_facet - 1.0                          # under the facet: the keepout trims it
     body = box((bx, back), (y0, y1), (floor, z1)) + box((h.shoe_x0, back), (y0, y1), (floor, z0))

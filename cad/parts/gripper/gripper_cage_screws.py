@@ -1,10 +1,11 @@
 """gripper_cage_screws - purchased (COTS) part: the 4 M3 socket head cap screws (ISO 4762) that hold the gripper's cage on
 gripper_j3_connector's plate.
 
-Each from the connector's flange side - its head between the flange and the plate (ConnectorParams.hub_head_room), a
-key in through the flange's notch - through the plate into the nut in the cage back plate's slot (gripper_cage_nuts),
-pulled to the slot's connector side; the tip just short of the nut's far face (FastenerParams.cage_len: a longer one
-would reach the servo's back). The cage goes on last: the connector already on the wrist roll pulley's face.
+Each from the connector's pulley side - its head flush in a counterbore there (ConnectorParams cage_head_*) - through
+the connector into the nut in the cage back plate's slot (gripper_cage_nuts), pulled to the slot's connector side; the
+tip just short of the nut's far face (FastenerParams.cage_len: a longer one would reach the servo's back). The servo sits
+right over them, so they go in from the connector's side only: the cage goes onto the connector on the bench, before
+the connector goes onto the wrist roll pulley's face (which then covers the heads).
 
 In the arm: x1 in the gripper module (assemblies/gripper.py - its base body: wrist_roll_link). Length (under the head):
 lib/gripper/params.py FastenerParams.cage_len.
@@ -35,8 +36,8 @@ COTS = True
 MASS_G = GRIPPER_CAGE_SCREWS_MASS_G   # [ESTIMATE] the modelled steel (lib/params.py)
 PURCHASE_SPEC = f"M{SCREW.d:g} x {LENGTH:g} socket head cap screw (ISO 4762)"
 PURCHASE_QTY = len(POINTS)   # pieces per occurrence (the whole pattern)
-PURCHASE_NOTE = ("the cage onto gripper_j3_connector's plate: from the connector's flange side (through its notches), "
-                 "through the plate into the nuts in the cage's back plate")
+PURCHASE_NOTE = ("the cage onto gripper_j3_connector, on the bench: heads in the counterbores in the connector's pulley "
+                 "side, into the nuts in the cage's back plate")
 VENDOR_STEP = pathlib.Path(__file__).resolve().parents[2] / "vendor" / f"{NAME}.step"
 VENDOR_TO_REF = IDENTITY
 

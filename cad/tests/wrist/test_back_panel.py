@@ -165,7 +165,7 @@ def test_the_panel_is_flush_flat_and_clear_of_the_shaft(module, frame):
     flats = [f for f in panel.faces() if f.geom_type == GeomType.PLANE and abs(f.normal_at().Y - ny) < 1e-6 and abs(f.normal_at().Z - nz) < 1e-6]
     assert len(flats) == 1 and max(abs(_out(v)) for v in flats[0].vertices()) < 1e-6                 # one outer face, on the plane
     assert interference(panel, frame) == pytest.approx(0.0, abs=1e-6) and closest_points(panel, frame).distance < 1e-6
-    sweep = cylinder(D.collar_od / 2.0, S["z_shoulder_1"] - S["z_shaft_end"], z0=S["z_shaft_end"])
+    sweep = cylinder(D.collar_od / 2.0, S["z_bearing_1"] - S["z_shaft_end"], z0=S["z_shaft_end"])   # the shaft behind bearing 1, turning
     assert closest_points(panel, sweep).distance >= D.run_gap and closest_points(panel, shaft).distance >= D.run_gap
     # the rim: a ring rim_clear inside the bay's bore, rim_w wide, rim_h in from the panel's inner face
     mid = D.bay_r - B.rim_clear - B.rim_w / 2.0

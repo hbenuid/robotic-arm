@@ -66,12 +66,10 @@ MULTI_BODY = {
     # the forearm roll rotor's clamp, through the forearm wall: its M4 screws + nuts (its drive's rows)
     "roll_clamp_screws": 4,
     "roll_clamp_nuts": 4,
-    # the wrist roll's: the pancake's M3, the rotor clamp's and the connector's M3 screws + nuts (its drive's rows)
+    # the wrist roll's: the pancake's M3 and the rotor's M4 screws + nuts (its drive's rows)
     "wrist_roll_motor_screws": 4,
     "wrist_roll_clamp_screws": 4,
     "wrist_roll_clamp_nuts": 4,
-    "wrist_roll_connector_screws": 4,
-    "wrist_roll_connector_nuts": 4,
     # the gripper's: a rack's M3 screws + nuts (one set per jaw), the tab screws' and the cage's + nuts (its module's rows)
     "gripper_rack_screws": 2,
     "gripper_rack_nuts": 2,

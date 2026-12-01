@@ -12,7 +12,7 @@ def test_every_part_is_counted_once_per_occurrence():
     counts = bom.part_counts()
     leaves = (len(arm.OCCURRENCES) - len(arm.MODULES) + len(gripper.OCCURRENCES) + len(cycloidal_drive.OCCURRENCES)
               + len(forearm_roll_drive.OCCURRENCES) + len(wrist_roll_drive.OCCURRENCES))
-    assert sum(counts.values()) == leaves == 172
+    assert sum(counts.values()) == leaves == 170
     assert set(counts) == set(parts.names()) - set(parts.unplaced()), "a part under parts/ that no assembly places (or the reverse)"
     assert not set(counts) & set(parts.unplaced()), "a placed part still declares UNPLACED - drop it (and its EXTRAS row)"
     assert sum(bom.part_counts("gripper").values()) == len(gripper.OCCURRENCES)
@@ -27,7 +27,7 @@ def test_the_two_lists_partition_the_parts_by_the_cots_flag():
     assert not {r["part"] for r in printed} & {r["part"] for r in bought}
     assert {r["part"] for r in bought} == (set(R.COTS) | {n for n in R.NO_REFERENCE if parts.bought(n)}) - set(parts.unplaced())
     assert (len(printed), sum(r["qty"] for r in printed)) == (43, 45)
-    assert (len(bought), sum(bom.part_counts()[r["part"]] for r in bought)) == (94, 127)
+    assert (len(bought), sum(bom.part_counts()[r["part"]] for r in bought)) == (92, 125)
     assert {r["state"] for r in printed} <= {"wrapper", "parametric", "designed", "native", "measured", "no reference"}
     assert {r["part"] for r in printed if r["state"] == "no reference"} == {n for n in R.NO_REFERENCE if not parts.bought(n)}
     assert {r["part"] for r in printed if r["state"] == "designed"} == set(R.DESIGNED) - set(parts.unplaced())
@@ -85,14 +85,12 @@ def test_wrist_roll_drive_lists_follow_its_rows():
     pieces = {r["part"]: r["pieces"] for r in bom.buy_rows("wrist_roll_drive")}
     assert pieces == {"bearing_6806": 2, "nema17_pancake": 1, "mks_servo42d": 1, "gt2_pulley_20t": 1, "wrist_roll_belt": 1,   # no idler yet
                       "wrist_roll_motor_screws": 4,                                                 # the pancake's 4x M3 into the plate
-                      "wrist_roll_clamp_screws": 4, "wrist_roll_clamp_nuts": 4,                     # the rotor clamp
-                      "wrist_roll_connector_screws": 4, "wrist_roll_connector_nuts": 4,             # the gripper's connector on its face
+                      "wrist_roll_clamp_screws": 4, "wrist_roll_clamp_nuts": 4,                     # the rotor's M4s, the gripper on it
                       "wrist_back_magnets": 8,                                                      # the back panel's 4 pairs
                       "ky003_hall_sensor": 1, "wrist_roll_home_magnet": 1,                          # the home sensor beside the pulley
                       "wrist_roll_home_board_screws": 2, "wrist_roll_home_board_nuts": 2}
     assert parts.load("wrist_back_magnets").PURCHASE_SPEC == "3 x 2 mm N52 NdFeB disc magnet"
-    for part, spec in (("wrist_roll_motor_screws", "M3 x 8"), ("wrist_roll_clamp_screws", "M3 x 35"),
-                       ("wrist_roll_connector_screws", "M3 x 10")):
+    for part, spec in (("wrist_roll_motor_screws", "M3 x 8"), ("wrist_roll_clamp_screws", "M4 x 35")):
         assert parts.load(part).PURCHASE_SPEC == f"{spec} socket head cap screw (ISO 4762)", part
     states = {r["part"]: r["state"] for r in bom.print_rows("wrist_roll_drive")}
     assert states == {"wrist_roll_pulley": "no reference", "wrist_roll_shaft": "no reference",   # its frame is wrist_link
@@ -107,7 +105,7 @@ def test_gripper_lists_follow_its_rows():
     pieces = {r["part"]: r["pieces"] for r in bom.buy_rows("gripper")}
     assert pieces == {"mg996r_servo": 1, "gripper_rack_screws": 4, "gripper_rack_nuts": 4, "gripper_tab_screws": 4,
                       "gripper_tab_nuts": 4, "gripper_cage_screws": 4, "gripper_cage_nuts": 4, "gripper_horn_screw": 1}
-    for part, spec in (("gripper_rack_screws", "M3 x 15"), ("gripper_tab_screws", "M3 x 12"), ("gripper_cage_screws", "M3 x 8")):
+    for part, spec in (("gripper_rack_screws", "M3 x 15"), ("gripper_tab_screws", "M3 x 12"), ("gripper_cage_screws", "M3 x 6")):
         assert parts.load(part).PURCHASE_SPEC == f"{spec} socket head cap screw (ISO 4762)", part
     assert "nothing to buy" in parts.load("gripper_horn_screw").PURCHASE_NOTE
     states = {r["part"]: r["state"] for r in bom.print_rows("gripper")}

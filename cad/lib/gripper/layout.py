@@ -59,7 +59,9 @@ def stations(cfg: GripperConfig = DEFAULT) -> dict[str, float]:
         "jaw_nut": jaw - cfg.jaw.t,                           # -3.3: ... their nuts on the jaw bosses' pocket floors
         "ear_top": tab_face + s.tab_t + c.ear_t,              # 27.4: the tab screws' heads on the cage's ears ...
         "tab_nut": b.nut_z[1],                                # 20.25: ... their nuts pulled up to the posts' traps' top
-        "plate_far": seat + WRIST.connector.plate_t,          # 62.9: the cage screws' heads on the connector plate's flange side ...
+        # the cage screws' heads on their counterbores' floor in the connector's pulley side (60.9: plate_t less the head and
+        # its clear) ...
+        "plate_far": seat + WRIST.connector.plate_t - cfg.fasteners.screw.head_h - WRIST.connector.cage_head_clear,
         "cage_nut": back_in + (c.back_t + c.nut_h) / 2.0,     # 57.2: ... their nuts pulled to their slots' connector side
         "horn_head": pinion + cfg.pinion.head_z,              # 6.65: the horn screw's head on its recess's floor
     }

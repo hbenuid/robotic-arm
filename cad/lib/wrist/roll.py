@@ -3,8 +3,8 @@ stations): the frame wrist_link is (the stator - laid out as the forearm roll's 
 the tower round R', its wall on the forearm's side the plate, the pancake in from the bottom, the far face closed, the
 shaft's bay bored through the rear under a removable back panel; lib/wrist/link.py adds the wrist_pitch flange on the
 plate's coupler face), the back panel, the pulley
-(rotor, the output - its 40T band the GT2 ring of lib/pulley/teeth.py, its face the connector bolts to) and the shaft
-(rotor, a collar behind bearing 1)."""
+(rotor, the output - its 40T band the GT2 ring of lib/pulley/teeth.py, its face the connector sits on) and the shaft
+(rotor, behind bearing 1: the rotor's M4 heads in its rear end)."""
 from __future__ import annotations
 
 import math
@@ -12,17 +12,15 @@ import math
 import build123d as bd
 
 from lib.datum import to_location
-from lib.geom import box, cylinder, faceted_end, nut_pocket, nut_slot, single_solid, slot_y
+from lib.fasteners import M4_CLEAR_FINE
+from lib.geom import box, cylinder, faceted_end, single_solid, slot_y
 from lib.pulley.teeth import gt2_ring
 from lib.style import EDGE_CHAMFER, SIDES
 from lib.units import NUDGE
 from lib.wrist.layout import (
     board_plug_rooms,
     board_window,
-    clamp_nut_pocket,
     clamp_points,
-    connector_bolt_points_module,
-    face_nut_pocket,
     module_frame_in_host,
     motor_pocket,
     pad_bolt_points,
@@ -268,8 +266,8 @@ def build_back_panel(cfg: WristConfig = DEFAULT):
 def build_pulley(cfg: WristConfig = DEFAULT):
     """The pulley (wrist_roll_pulley) in the module frame - the roll's output: its hub (a journal) through bearing 2 to
     the lip's middle, where the shaft's meets it, the Ø33 shoulder on bearing 2's inner ring, the 40T band (two flanges)
-    on its core, the face gripper_j3_connector bolts to (its 4 nuts in pockets from the face's rim); the cable bore, the
-    rotor clamp's 4 holes with their heads' counterbores in the face."""
+    on its core, the face gripper_j3_connector sits on (the home magnet glued on its rim); the cable bore and the rotor's
+    4x M4 through it all."""
     d, S = cfg.roll, stack_positions(cfg)
     j_r = d.pulley_journal_dia / 2.0
     z_end = S["z_face"]
@@ -280,33 +278,36 @@ def build_pulley(cfg: WristConfig = DEFAULT):
     body = body + cylinder(d.ring_core_dia / 2.0, S["z_ring_end"] - S["z_ring_flange_1"], z0=S["z_ring_flange_1"])
     body = body + cylinder(d.face_dia / 2.0, z_end - S["z_ring_end"], z0=S["z_ring_end"])
     body = body - cylinder(d.bore / 2.0, z_end - S["z_meet"] + 2 * NUDGE, z0=S["z_meet"] - NUDGE)
-    head_r = d.clamp_screw.head_dia / 2.0 + d.clamp_head_clear
     for x, y in clamp_points(cfg):
-        body = body - cylinder(d.bolt_dia / 2.0, z_end - S["z_meet"] + 2 * NUDGE, (x, y), z0=S["z_meet"] - NUDGE)
-        body = body - cylinder(head_r, z_end - S["z_clamp_head"] + NUDGE, (x, y), z0=S["z_clamp_head"])
-    # the connector's 4x M3: clearance from the face down through it, each nut's pocket a slot from the face's rim inward
-    # past the nut's inner corner (a flat either side), the nut under the face
-    r_in, r_out, z0, z1 = face_nut_pocket(cfg)
-    for x, y in connector_bolt_points_module(cfg):
-        body = body - cylinder(d.bolt_dia / 2.0, z_end - S["z_ring_end"] + 2 * NUDGE, (x, y), z0=S["z_ring_end"] - NUDGE)
-        body = body - nut_slot(r_in, r_out, d.nut.af + 2 * d.nut_fit, z0, z1, math.atan2(y, x))
+        # the M4's snug hole at 0.16 (the pulley prints fine for its teeth): the same 4.2 as the shaft's and the connector's
+        body = body - cylinder(M4_CLEAR_FINE / 2.0, z_end - S["z_meet"] + 2 * NUDGE, (x, y), z0=S["z_meet"] - NUDGE)
     ring = gt2_ring(d.ring_teeth, d.ring_width, d.ring_flange_dia, d.ring_flange_t, z0=S["z_ring"], inner_dia=d.ring_core_dia - 0.2)
     return single_solid(body + ring)
 
 
+def shaft_collar(cfg: WristConfig = DEFAULT) -> bool:
+    """Whether the shaft has a collar (collar_od) behind bearing 1's shoulder: only where its rear face lies at least
+    half a mm behind the shoulder's (with the M4 x 35 it does not - the shoulder runs on to the rear face)."""
+    S = stack_positions(cfg)
+    return S["z_shaft_end"] < S["z_shoulder_1"] - 0.5
+
+
 def build_shaft(cfg: WristConfig = DEFAULT):
-    """The shaft (wrist_roll_shaft) in the module frame - a collar behind bearing 1: its hub (a journal) up through
-    bearing 1 to the lip's middle where the pulley's meets it, the Ø33 shoulder on bearing 1's inner ring, the flange
-    behind it with the rotor clamp's 4 nuts (closed hex pockets open to its rear face); the cable bore."""
+    """The shaft (wrist_roll_shaft) in the module frame - behind bearing 1: its hub (a journal) up through bearing 1 to
+    the lip's middle where the pulley's meets it, the Ø33 shoulder on bearing 1's inner ring (a collar behind it where
+    there is room: shaft_collar), the rotor's 4 M4 heads flush in counterbores in its rear face; the cable bore."""
     d, S = cfg.roll, stack_positions(cfg)
     j_r = (d.bearing_bore + d.journal_add) / 2.0
     z0 = S["z_shaft_end"]
     body = cylinder(j_r, S["z_meet"] - S["z_bearing_1"], z0=S["z_bearing_1"])
-    body = body + cylinder(d.shoulder_dia / 2.0, d.run_gap, z0=S["z_shoulder_1"])
-    body = body + cylinder(d.collar_od / 2.0, S["z_shoulder_1"] - z0, z0=z0)
+    if shaft_collar(cfg):
+        body = body + cylinder(d.shoulder_dia / 2.0, d.run_gap, z0=S["z_shoulder_1"])
+        body = body + cylinder(d.collar_od / 2.0, S["z_shoulder_1"] - z0, z0=z0)
+    else:
+        body = body + cylinder(d.shoulder_dia / 2.0, S["z_bearing_1"] - z0, z0=z0)
     body = body - cylinder(d.bore / 2.0, S["z_meet"] - z0 + 2 * NUDGE, z0=z0 - NUDGE)
-    af, p0, p1 = clamp_nut_pocket(cfg)
+    head_r = d.clamp_screw.head_dia / 2.0 + d.clamp_head_clear
     for x, y in clamp_points(cfg):
         body = body - cylinder(d.bolt_dia / 2.0, S["z_meet"] - z0 + 2 * NUDGE, (x, y), z0=z0 - NUDGE)
-        body = body - nut_pocket(x, y, af, p0 - NUDGE, p1)
+        body = body - cylinder(head_r, S["z_clamp_head"] - z0 + NUDGE, (x, y), z0=z0 - NUDGE)
     return single_solid(body)

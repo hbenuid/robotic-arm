@@ -117,8 +117,8 @@ def test_default_is_the_roll_frame():
     in place of j3_coupler's seat, the connector's hub and the part's inset toward the forearm (PITCH_INSET); the
     drive's frame (module) sits on the pitch axis' station, centre_distance across on its side (-Y), axis_h over the
     coupler face."""
-    assert LEGACY.roll is None and DEFAULT.roll is not None and DEFAULT.connector.hub and not LEGACY.connector.hub
-    assert DEFAULT == replace(LEGACY, seat=None, flange=FlangeParams(), roll=DEFAULT.roll, connector=replace(LEGACY.connector, hub=True),
+    assert LEGACY.roll is None and DEFAULT.roll is not None and DEFAULT.connector.seated and not LEGACY.connector.seated
+    assert DEFAULT == replace(LEGACY, seat=None, flange=FlangeParams(), roll=DEFAULT.roll, connector=replace(LEGACY.connector, seated=True, plate_t=5.75),
                               pitch_inset=PITCH_INSET)
     assert (LEGACY.pitch_inset, PITCH_INSET) == (0.0, 14.0)
     d = DEFAULT.roll

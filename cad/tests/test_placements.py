@@ -219,10 +219,12 @@ def test_shifts_move_the_capture_records_beyond_each_link():
                                                     FOREARM.DEFAULT.web.wrist_x - FOREARM.LEGACY.web.wrist_x)
     # the wrist roll drive: the SolidWorks gripper's connector from its capture station (its plate's hub-side face,
     # P._CONNECTOR_CAPTURE_X - measured on its record, which went with that gripper: skipped) to the roll pulley's face
-    # plus its hub, across to R' and off the plate - along / across / normal to wrist_link
+    # plus the hub it once stood on (held: P._CONNECTOR_SHIFT_STATION), across to R' and off the plate - along / across /
+    # normal to wrist_link
     d = WRIST.DEFAULT.roll
     assert (wrist.link, wrist.along_x, wrist.across_y, wrist.normal_z) == (
-        "wrist_roll_drive", WRIST.DEFAULT.plate.pitch_x + stack_positions(WRIST.DEFAULT)["z_connector"] - P._CONNECTOR_CAPTURE_X,
+        "wrist_roll_drive",
+        WRIST.DEFAULT.plate.pitch_x + stack_positions(WRIST.DEFAULT)["z_face"] + P._CONNECTOR_SHIFT_STATION - P._CONNECTOR_CAPTURE_X,
         d.side * d.centre_distance, WRIST.DEFAULT.plate.thickness - d.axis_h - WRIST.LEGACY.end_face.axis_z)
     # the upper arm's elbow end also slides across it (its +Y, N) with the arm rising off the drive's shell
     assert (upper_arm.across_y, forearm.across_y) == (arm_slide(UPPER_ARM.DEFAULT) - arm_slide(UPPER_ARM.LEGACY), 0.0)

@@ -1,12 +1,13 @@
 """gripper_j3_connector - the gripper module's link to the wrist roll's output (parametric build123d,
 lib/wrist/connector.py build_connector(cfg), ConnectorParams), in the SolidWorks part frame: a plate in the x-z plane,
-y 0..4.5 - a Ø46 disc cut to its +/- 11.5 flats -, the servo holder's and the gripper cover's 4 holes through it, its
-+Y face toward the wrist.
+y 0..plate_t - a Ø46 disc cut to its +/- 11.5 flats -, the servo holder's and the gripper cover's 4 holes through it,
+its +Y face toward the wrist.
 
-DEFAULT (what the part builds): the plate and a hub bolted to wrist_roll_pulley's face - a Ø28 core, then a Ø42 flange
-with 4x M3 on Ø36 (their heads between the flange and the plate, a key reaching each past the plate's flats) into nuts
-in the pulley's face, a notch in the flange's rim over each pair of the plate's holes (their screws' key) - and the Ø10
-cable bore (the servo's leads) through both: one body. LEGACY (REFERENCE_BUILD, tests/test_reference_match.py) is the
+DEFAULT (what the part builds): the plate alone, 5.75 thick, flat on wrist_roll_pulley's face - the cage's 4 M3 heads
+flush in Ø5.7 counterbores in its pulley side (the cage bolted on first, on the bench: the servo sits over those
+screws), the wrist roll rotor's 4x M4 on Ø16.5 up through it from the shaft's rear end into nuts pressed into closed
+hex pockets in its gripper face (under the cage's back plate), the Ø10 cable bore (the servo's leads): one body,
+printed pulley side down. LEGACY (REFERENCE_BUILD, tests/test_reference_match.py) is the
 SolidWorks part: the plate and a Ø14 boss whose 20-tooth bore slid onto the pancake's 20T, two bodies - the bore as the
 circle of its area. Every number: lib/wrist/params.py ConnectorParams (measured on the reference 2026-10-14).
 
