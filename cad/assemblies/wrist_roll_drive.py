@@ -41,7 +41,7 @@ def _at(x: float = 0.0, y: float = 0.0, z: float = 0.0):
 # (part, role | None, placement in the module frame) - a position, or ((x, y, z), (rx, ry, rz)) when the part's own
 # frame is not the module's. The shaft and the pulley are built at their stations (their rows are at 0); the bearings
 # stand on their seats; the pancake's mounting face is the plate's rear face, the pancake on the pitch axis, spun so its
-# plug points +X (into the groove inside the frame's side wall); the back panel and its magnets are built at their
+# plug points +Y (out at the frame's open bottom end), its board turned with it; the back panel and its magnets are built at their
 # stations on the frame's rear (their rows are at 0).
 OCCURRENCES = [
     # every purchased row carries the joint in its role: the labels stay unique in the arm (the forearm roll drive's
@@ -56,7 +56,8 @@ OCCURRENCES = [
     ("wrist_roll_clamp_screws",     None, _at(z=S["z_clamp_head"])),   # the heads in the shaft's rear end, the shanks up R'
     ("wrist_roll_clamp_nuts",       None, _at(z=S["z_clamp_nut"])),    # in the connector (the gripper module's), on R' with them
     # the pancake, its board, its 20T and the belt - on the pitch axis (-Y); the board on the pancake's rear face, turned
-    # with it (its motor plug toward the pancake's, toward the side wall), in the frame's rear window
+    # with it (its motor plug beside the pancake's, at the open bottom end; its side plugs toward the walls), in the
+    # frame's rear window
     ("nema17_pancake",        "wrist_roll", pancake_location(DEFAULT)),
     # its 4x M3, turned over (the heads up R'): the heads in the counterbores in the plate's front face, flush with it
     ("wrist_roll_motor_screws", None, ((S["x_motor"], S["y_motor"], S["z_pad_seat"]), (180.0, 0.0, 0.0))),
@@ -84,8 +85,8 @@ BODIES = {"rotor": ROTOR, "stator": frozenset(part for part, _, _ in OCCURRENCES
 # Totals lock (tests/test_assembly.py, test_robot.py; robot/ inertials sum the same rows): whole module + per body.
 # Re-derive with totals() / totals("stator") after any geometry change.
 EXPECTED: dict[str, Any] = {
-    "leaves": 18, "solids": 62, "solid_volume": 92067.636,
-    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 67801.094},
+    "leaves": 18, "solids": 62, "solid_volume": 92374.941,
+    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 68108.398},
                "rotor": {"leaves": 5, "solids": 11, "solid_volume": 24266.542}},
 }
 

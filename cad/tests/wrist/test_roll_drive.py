@@ -17,16 +17,20 @@ from lib.belts import STANDARD_2GT_LENGTHS, belt_length, pulley_od
 from lib.datum import to_location
 from lib.wrist import DEFAULT
 from lib.wrist.layout import (
+    board_headers,
+    board_plug_notches,
+    board_plug_rooms,
     board_window,
     clamp_nut_pocket,
     clamp_points,
+    far_face_x,
     module_frame_in_host,
     motor_pocket,
     pad_bolt_points,
-    pancake_plug_groove,
     rear_line,
     rear_z,
     roll_belt_loop,
+    side_plug_room,
     side_wall_x,
     stack_positions,
     toward_motor,
@@ -119,17 +123,38 @@ def test_stack():
     assert S["z_bay"] <= S["z_shaft_end"] - (S["z_meet"] - S["z_bearing_1"]) - D.bay_clear
     assert S["z_rear"] == pytest.approx(S["z_bay"] - D.tower_wall)
     assert -D.bay_r - S["x_coupler"] >= 4.0 and D.bay_r > D.bearing_od / 2.0 + 1.0
-    # the closed far face: its wall's inside outside the pancake's body and the board's housing, 7+ thick, past the plug's
-    # groove a skin of 3+ (the groove plug_clear round the boss and past the tension travel)
+    # the closed far face: the plate's coupler face mirrored about R' (the frame symmetric about the centre plane R' and
+    # the motor's axis share), its wall the plate's thickness - its inside the free face's mirror, outside the pancake's
+    # body and the board's housing; the tower's octagon past both faces, cut by them alike
     p = D.pancake
-    assert side_wall_x(DEFAULT) == D.frame_r - D.side_t
+    assert far_face_x(DEFAULT) == -S["x_coupler"] == D.axis_h and S["x_motor"] == 0.0
+    assert D.side_t == DEFAULT.plate.thickness and side_wall_x(DEFAULT) == far_face_x(DEFAULT) - D.side_t == -S["x_free"]
     assert side_wall_x(DEFAULT) >= p.body_w / 2.0 + D.pocket_clear and side_wall_x(DEFAULT) >= D.board_w / 2.0 + D.board_clear
-    assert D.side_t >= 7.0
-    gx0, gx1, gy0, gy1, gz0, gz1 = pancake_plug_groove(DEFAULT)
-    assert gx0 == side_wall_x(DEFAULT) and D.frame_r - gx1 >= 3.0 and gx1 == pytest.approx(p.body_w / 2.0 + p.plug_d + D.plug_clear)
+    assert D.frame_r > far_face_x(DEFAULT)
+    # the pancake and its board turned together (motor_spin_deg): the pancake's plug and the board's motor plug out at
+    # the open bottom end, side by side - nothing in the walls for them; the board's two side plugs toward the two walls,
+    # each in a notch in its wall's rear edge (board_plug_notches) - plug_clear round its header's outline and along Y
+    # past the tension travel, out through the rear, plug_skin of the wall left outside: its cable bent straight back at
+    # the plug, so its straight room (side_plug_room) is short of MKS_PLUG_ROOM
     s = toward_motor(DEFAULT)
-    assert s * (S["y_motor"] - gy0) == pytest.approx(p.plug_w / 2.0 + D.pad_slot_len / 2.0 + D.plug_clear)
-    assert gy1 == s * math.inf and gz0 == -math.inf and gz1 == pytest.approx(S["z_motor_rear"] + p.plug_h + D.plug_clear)
+    heads = board_headers(DEFAULT)
+    assert heads["motor"][1] == (0, round(s)) and {heads[n][1] for n in ("side_neg_x", "side_pos_x")} == {(1, 0), (-1, 0)}
+    rooms, bent, notches = board_plug_rooms(DEFAULT), side_plug_room(DEFAULT), board_plug_notches(DEFAULT)
+    assert set(bent) == set(notches) == {"side_neg_x", "side_pos_x"}
+    assert all(r == pytest.approx(5.5) and r < PARAMS.MKS_PLUG_ROOM[n] for n, r in bent.items())
+    assert s * (rooms["motor"][2 if s > 0 else 3] - S["y_motor"]) > D.board_w / 4.0          # at the open bottom end
+    for name, (x0, x1, y0, y1, z0, z1) in notches.items():
+        (_hx0, _hx1, hy0, hy1, _hz0, hz1), (ux, _uy) = heads[name]
+        rx0, rx1, *_ = rooms[name]
+        if ux > 0:
+            assert (x0, x1) == (side_wall_x(DEFAULT), rx1) and far_face_x(DEFAULT) - x1 == pytest.approx(D.plug_skin)
+        else:
+            assert (x0, x1) == (rx0, S["x_free"]) and x0 - S["x_coupler"] == pytest.approx(D.plug_skin)
+        assert (y0, y1) == pytest.approx((hy0 - D.plug_clear - D.pad_slot_len / 2.0, hy1 + D.plug_clear + D.pad_slot_len / 2.0))
+        assert z0 == -math.inf and z1 == pytest.approx(hz1 + D.plug_clear)
+    # mirrored: the two notches the same depth, the same skin, either side of the centre plane
+    (a0, a1, *_), (b0, b1, *_) = notches.values()
+    assert sorted((a0, a1)) == pytest.approx(sorted((-b1, -b0)))
     # the rear: one slanted plane from the tower's far rear corner to rear_low past the panel's edge, flat beyond
     (ya, za), (yb, zb) = rear_line(DEFAULT)
     w0, w1, _, _ = board_window(DEFAULT)
@@ -311,7 +336,7 @@ def test_the_clamp_nut_pockets():
 @pytest.mark.slow
 def test_the_pancake_and_its_board_slide_in_from_the_bottom(module, frame):
     """The pancake and its board go in from the frame's bottom - its end beyond the motor, away from R' - toward R',
-    motor_drop back (its pilot behind the plate, its shaft up the slit, its plug along the side wall's groove, the board
+    motor_drop back (its pilot behind the plate, its shaft up the slit, its plug trailing out at the bottom, the board
     through the window), and forward into the pilot slot: clear of the frame from outside it to the seat, in 2 mm steps,
     and forward."""
     kit = [_leaf(module, label) for label in ("nema17_pancake:wrist_roll", "mks_servo42d:wrist_roll")]
@@ -339,8 +364,8 @@ def test_the_pancake_and_its_board_slide_in_from_the_bottom(module, frame):
 @pytest.mark.slow
 def test_the_board_sits_on_the_pancake(module, frame):
     """The MKS board on the pancake's rear face, centred on its axis, turned with it (its motor plug, the board frame's -Y,
-    toward the side wall, as the pancake's); its back board_stack behind that face, the frame's rear in front of it;
-    off the plate's free face."""
+    toward the open bottom end, beside the pancake's); its back board_stack behind that face, the frame's rear in front
+    of it; off the plate's free face."""
     board = _leaf(module, "mks_servo42d:wrist_roll")
     bb = board.bounding_box()
     assert math.isclose(bb.min.Z, S["z_board_back"], abs_tol=1e-6) and S["z_board_back"] < S["z_rear"]
@@ -350,7 +375,7 @@ def test_the_board_sits_on_the_pancake(module, frame):
     (x0, y0, _, x1, y1, _), _ = PARAMS.MKS_SERVO42D_HEADERS["motor"]
     cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
     want = (S["x_motor"] + cx * math.cos(a) - cy * math.sin(a), S["y_motor"] + cx * math.sin(a) + cy * math.cos(a))
-    assert want[0] > S["x_motor"] + D.board_w / 4.0                    # toward the side wall
+    assert toward_motor(DEFAULT) * (want[1] - S["y_motor"]) > D.board_w / 4.0   # toward the open bottom end
     assert any(math.dist(want, ((b.min.X + b.max.X) / 2.0, (b.min.Y + b.max.Y) / 2.0)) < 1e-6
                for b in (s.bounding_box() for s in board.solids()))
 

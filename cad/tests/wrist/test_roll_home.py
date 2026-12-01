@@ -31,6 +31,7 @@ from lib.sensors import (
 )
 from lib.wrist import DEFAULT
 from lib.wrist.layout import (
+    far_face_x,
     home_board_points,
     home_face_z,
     home_fin_back,
@@ -54,7 +55,7 @@ R_HALL = home_hall_point()[0]                      # the hall element off the ro
 GLUE_DEG = math.degrees(1.0 / (FACE_R + H.magnet_t / 2.0))   # the magnet glued 1 mm off its mark round the rim
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    "wrist_roll_home_fin": (1, 1967.608, (21.5, -2.99, 13.882843), (8.5, 24.5, 25.517157)),
+    "wrist_roll_home_fin": (1, 2395.798, (21.5, -2.99, 12.6), (8.5, 24.5, 26.8)),
     "wrist_roll_home_magnet": (1, 56.549, (-3.0, -3.0, 0.0), (6.0, 6.0, 2.0)),
     "wrist_roll_home_board_screws": (2, 66.6, (0.6, -6.9, -2.4), (3.8, 13.8, 6.0)),
     "wrist_roll_home_board_nuts": (2, 34.287, (0.5, -7.309401, -2.28), (4.0, 14.618802, 1.6)),
@@ -114,7 +115,8 @@ def test_the_switch_zone_runs_past_the_lower_end():
 
 def test_the_layout():
     """The KY-003 upright, its branded face toward the roll axis `air` off the magnet's pole face at home, its header
-    toward the motor (+Y); the board's back on the fin, the fin's back flush with the far face; the board's holes inside
+    toward the motor (+Y); the board's back on the fin, the fin's back on the tower octagon's far flat (frame_r), past the
+    far face - the frame's far face the coupler face's mirror, the chip where the pulley face's rim puts it; the board's holes inside
     the fin's plate; the screws through the board and the fin to its back, the nuts' full height on them in the pockets."""
     (ox, oy, oz), rot = home_sensor_frame()
     loc = to_location(((ox, oy, oz), rot))
@@ -125,7 +127,7 @@ def test_the_layout():
     assert tuple(hall) == pytest.approx(home_hall_point())
     face = ox - KY003_BOARD_T - A3144_BODY_T                            # the branded face (module x)
     assert face - (FACE_R + H.magnet_t) == pytest.approx(H.air)
-    assert home_fin_back() == D.frame_r
+    assert home_fin_back() == D.frame_r and home_fin_back() - far_face_x() == pytest.approx(3.0)
     assert home_fin_t() == pytest.approx(2.38)
     assert all(H.plate_x[0] < x < H.plate_x[1] and abs(y) < H.plate_w / 2.0 for x, y in home_board_points())
     assert H.board_screw_len - KY003_BOARD_T - home_fin_t() == pytest.approx(0.02)   # the tip at the fin's back
@@ -154,7 +156,7 @@ def test_the_parts_have_no_reference():
 @pytest.mark.slow
 def test_the_fin_holes_and_pockets():
     """Each M2 hole open through the fin, its nut's hex pocket open from the back and solid past the hole beside it; the
-    header pins' slot through, the leads' blind; the fin's back flush with the far face, nothing past it."""
+    header pins' slot through, the leads' blind; the fin's back on frame_r, nothing past it."""
     fin = built.part("wrist_roll_home_fin")
     loc = to_location(home_sensor_frame())
     t = home_fin_t()
@@ -178,7 +180,7 @@ def test_the_fin_holes_and_pockets():
 @pytest.mark.slow
 def test_the_sensor_fits(module, frame):
     """In the module: nothing of the sensor overlaps anything (the frame either); the fin `gap` off the frame (the
-    glue's), the KY-003 on the fin, the screws' heads on the board, the nuts in the fin; nothing past the far face."""
+    glue's), the KY-003 on the fin, the screws' heads on the board, the nuts in the fin; nothing past the fin's back."""
     kit = {label: _leaf(module, label) for label in KIT}
     others = [c for c in module.children if c.label not in KIT]
     for label, part in kit.items():

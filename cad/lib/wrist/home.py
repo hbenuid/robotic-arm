@@ -1,7 +1,8 @@
 """build123d builder of the wrist_roll home sensor's fin (lib/wrist/params.py WristRollHomeParams;
 parts/wrist/wrist_roll_home_fin), in wrist_roll_drive's module frame: the upright plate the KY-003 stands on beside the
-pulley's face, its back flush with the far face, and the shoe under it on the front facet and the front face
-(lib/wrist/layout.py home_*). Imported explicitly by the part, so importing lib.wrist never pulls in OCCT."""
+pulley's face, its back on the tower octagon's far flat (3 past the far face: the chip's place is the pulley face's),
+and the shoe under it on the front facet and the front face (lib/wrist/layout.py home_*). Imported explicitly by the
+part, so importing lib.wrist never pulls in OCCT."""
 from __future__ import annotations
 
 import math
@@ -12,6 +13,7 @@ from lib.datum import to_location
 from lib.geom import box, cylinder, hex_prism, single_solid
 from lib.units import NUDGE
 from lib.wrist.layout import (
+    far_face_x,
     home_board_points,
     home_face_z,
     home_fin_back,
@@ -38,15 +40,16 @@ def frame_keepout(cfg: WristConfig = DEFAULT):
     facet (its 45 deg plane from the far face to the front face) - what the fin's shoe is cut by, so it sits on them
     with the glue's gap."""
     d, h, S = cfg.roll, cfg.roll.home, stack_positions(cfg)
-    facet = d.frame_r + S["z_front"] - d.front_facet                    # the facet's plane: x + z = facet
+    facet = far_face_x(cfg) + S["z_front"] - d.front_facet              # the facet's plane: x + z = facet
     body = box((-_FAR, _FAR), (-_FAR, _FAR), (-_FAR, S["z_front"] + h.gap))
     return body & _half_space((0.0, 0.0, facet + h.gap * math.sqrt(2.0)), (-1.0, 0.0, -1.0))
 
 
 def build_home_fin(cfg: WristConfig = DEFAULT):
-    """The fin, one solid in the module frame: the upright plate from the board's back to the far face (plate_x along the
-    KY-003, plate_w across it - its top cut to home_fin_top: under the gripper's cage), from the facet up; the shoe from shoe_x0 to the far face under the plate's lower edge, down
-    onto the facet and the front face - both `gap` off; the board's 2 M2 holes
+    """The fin, one solid in the module frame: the upright plate from the board's back to its back (home_fin_back, past
+    the far face; plate_x along the KY-003, plate_w across it - its top cut to home_fin_top: under the gripper's cage),
+    from the facet up; the shoe from shoe_x0 to its back under the plate's lower edge, down onto the facet (its plane
+    carried on past the far face) and the front face - both `gap` off; the board's 2 M2 holes
     through it, a nut's hex pocket in its back at each; its slots under the header's pins' tails and the chip's leads'."""
     d, h, S = cfg.roll, cfg.roll.home, stack_positions(cfg)
     sensor = to_location(home_sensor_frame(cfg))

@@ -10,11 +10,13 @@ foot that carries the flange's front flat down into the front facet's foot (an o
 pitch axis stays here but the M4 holes); the wrist 90T, turned pulley_bolt_deg, bolts through the flange into 4x M4
 nuts in the plate, in hex channels open into the pancake's pocket; on the plate's underside - the side away from the forearm - the rest of
 the frame, laid out as the forearm roll's frame: seen along the pitch axis an octagon about it
-hulled to the tower round the roll axis, WRIST_ROLL_OFFSET across, from the plate to the closed far face, its
-rear one slanted plane, the front face's long edges faceted - one body round the pancake, centred on the pitch axis in
-its pocket (open down through the bottom - the frame's end beyond the motor, where it slides in - its front wall the
-plate it bolts to, slotted for the belt's tension, the screws' heads flush in counterbores in its front face, a groove
-inside the side wall for its plug), its MKS board in a window open at the rear and the bottom; the tower: the 6806 pair
+hulled to the tower round the roll axis, WRIST_ROLL_OFFSET across, from the plate to the closed far face - the plate's
+coupler face mirrored about the roll axis, its wall the plate's thickness: the frame symmetric about the roll axis and
+the motor's -, its rear one slanted plane, the front face's long edges faceted - one body round the pancake, centred on
+the pitch axis in its pocket (open down through the bottom - the frame's end beyond the motor, where it slides in, its
+plug out there - its front wall the plate it bolts to, slotted for the belt's tension, the screws' heads flush in
+counterbores in its front face), its MKS board in a window open at the rear and the bottom, a notch in each wall's
+rear edge for the board's side plug facing it; the tower: the 6806 pair
 on a lip, bearing 2's seat open through the front face, the shaft's bay bored on through the
 rear under a removable back panel (wrist_back_panel, held by wrist_back_magnets). Nothing stands proud of the front
 face: the part prints flat on it. LEGACY (REFERENCE_BUILD) is the

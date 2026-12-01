@@ -251,7 +251,8 @@ class WristBackPanelParams:
     magnet_t: float = 2.0
     pocket_dia: float = 3.2             # each magnet's pocket (glued in, pressed to its bottom) ...
     pocket_depth: float = 2.1           # ... in the step's floor and in the panel's inner face: 0.4 of the panel outside it
-    magnet_points: tuple = ((-21.53, -17.53), (21.53, -17.53), (-19.5, 19.0), (22.0, 19.0))   # (x, y) round the bay's bore (3+ of
+    magnet_points: tuple = ((-21.53, -17.53), (21.53, -17.53), (-19.5, 19.0), (19.5, 19.0))   # (x, y) round the bay's bore,
+    #                                     mirrored about R' as the frame is (3+ of
     #                                     wall to it and to the coupler face, 0.8+ to the panel's edges: two beads of a 0.4 nozzle), the -X
     #                                     pair on the motor's side clear of the plate
     notch_w: float = 6.0                # the gripper servo's cable's notch, from its edge toward the motor ...
@@ -316,12 +317,15 @@ class WristRollParams:
     the frame (the stator), laid out as the forearm roll's frame (lib/forearm/roll.py build_block): one body - seen along
     the pitch axis an octagon about it (end_r) hulled to the tower round R', its wall on the forearm's side the plate
     (the wrist_pitch output flange on it: FlangeParams; no plate past the frame), from the plate's coupler face to the
-    closed far (+X) face (side_t), its rear one slanted plane (rear_low,
+    closed far (+X) face - the coupler face mirrored about R', its wall (side_t) the plate's thickness: the frame
+    symmetric about the centre plane R' and the motor's axis share (lib/wrist/layout.py far_face_x) -, its rear one
+    slanted plane (rear_low,
     rear_bend), the front face's long edges faceted (front_facet). The pancake's pocket opens down through the BOTTOM -
     the frame's end beyond the motor, away from R' - and the pancake slides in from there, its shaft up a slit along the
-    tension slots; its front wall the plate the pancake bolts to (slotted along Y: the belt's tension), a groove inside
-    the side wall for its plug; no wall behind it: a window there - open at the rear and the bottom - takes the pancake's
-    MKS board, on its rear face. Nothing stands proud of the front face - the frame prints flat on it: the pancake's
+    tension slots; its front wall the plate the pancake bolts to (slotted along Y: the belt's tension); no wall behind
+    it: a window there - open at the rear and the bottom - takes the pancake's MKS board, on its rear face, turned with
+    it: its two side plugs toward the two walls, each in a notch in its wall's rear edge (plug_skin). Nothing stands
+    proud of the front face - the frame prints flat on it: the pancake's
     screw heads in counterbores in the plate, bearing 2's seat open through the face. The tower round R': the 6806 pair
     back to back on a lip, the shaft's bay behind bearing 1 bored on through the frame's rear (the shaft goes in from behind), closed by a
     removable BACK PANEL flush in a step on the rear (back: WristBackPanelParams - its notch lets the gripper servo's
@@ -364,17 +368,24 @@ class WristRollParams:
     lip: float = 2.0                    # [DESIGN] between the pair's outer rings
     lip_id: float = 37.6                # [DESIGN] clear of the hubs (Ø30.2 / Ø30.25) and the shoulders' Ø33
     run_gap: float = 1.0                # [DESIGN] the rotor off the frame (the pulley's Ø33 shoulder spans it over bearing 2)
-    # the motor: centred on the pitch axis (its body's middle at module z 0), its plug spun to +X (toward the side wall)
+    # the motor: centred on the pitch axis (its body's middle at module z 0), its plug spun to +Y (the open bottom end)
     pancake: PancakeParams = PancakeParams()
-    motor_spin_deg: float = 90.0        # [DESIGN] about its axis: the plug (the vendor frame's -Y) -> module +X, into a groove inside
-    #                                     the side wall (plug_clear) - turned to the bottom, the board's side plugs would face the plate
+    motor_spin_deg: float = 180.0       # [DESIGN] about its axis, the pancake and its board together: the plug (the vendor frame's -Y)
+    #                                     -> module +Y, out at the open bottom end (nothing in the walls for it, so the far
+    #                                     wall is the plate's thickness); the board's motor plug beside it, its side plugs
+    #                                     toward the plate and the far face (plug_skin) - the user's pick over the pancake
+    #                                     turned alone (its board's motor plug then in a notch in the far wall) and over 90
+    #                                     (the plug toward the far face, in a groove inside a 7.5 wall)
     pocket_clear: float = 0.75          # [DESIGN] round the body in the pocket, along Y past the tension travel
     pocket_rear: float = 1.0            # [DESIGN] behind its rear face (past motor_drop)
     motor_drop: float = 1.25            # [DESIGN] how far back the pancake slides in from the bottom: its pilot behind the plate + 0.25
-    plug_clear: float = 0.5             # [DESIGN] the plug's groove round its boss (plug_d proud of the body), past the tension travel
-    #                                     along Y, from the plug down out through the bottom and the rear (its lead to the board)
+    plug_clear: float = 0.5             # [DESIGN] each board side plug's notch round its header's outline, along Y past the tension travel
+    plug_skin: float = 1.0              # [DESIGN] the wall left outside each notch: the plug's straight room ends there, its cable bent
+    #                                     straight back at the plug, out through the rear - the forearm roll's rule
+    #                                     (lib/forearm/params.py RollDriveParams.plug_skin), less room than MKS_PLUG_ROOM
+    #                                     (layout.py side_plug_room; docs/open_issues.md)
     # its MKS SERVO42D on its rear face (the board's encoder reads the shaft's rear end), turned with it (motor_spin_deg:
-    # its motor plug toward the pancake's, toward the side wall; the side plugs along Y), in a window through the frame's
+    # its motor plug beside the pancake's at the bottom, its side plugs toward the walls), in a window through the frame's
     # rear - the board's housing square + the tension travel + board_clear, open at the rear and the bottom like the pocket:
     # they go in together
     board_w: float = MKS_SERVO42D_W     # [REFERENCE] 43: the board's housing square, from the pancake's rear face back
@@ -402,10 +413,11 @@ class WristRollParams:
     pulley_seat: float = 0.5            # [DESIGN] the 20T's hub face over the pilot
     t20_hub: float = 10.95              # [REFERENCE] vendor 20T: its tooth band's centre from its hub face (7.45 + 3.5)
     # the frame round the motor and the tower (lib/wrist/roll.py side_profile, tower_section): seen along the pitch axis the
-    # plate's octagon about it hulled to the tower round R', from the plate's coupler face to the closed far (+X) face;
-    # seen along R' the tower the octagon about it, the motor's side bounded by the plate and the far face
-    frame_r: float = 30.0               # [DESIGN] the tower's octagon about R' (lib/style.py SIDES, these flats): the far face (x frame_r),
-    #                                     the tower's far side
+    # plate's octagon about it hulled to the tower round R', from the plate's coupler face to the closed far (+X) face (its
+    # mirror about R': layout.py far_face_x); seen along R' the tower the octagon about it, the motor's side bounded by the
+    # plate and the far face
+    frame_r: float = 30.0               # [DESIGN] the tower's octagon about R' (lib/style.py SIDES, these flats), cut by the coupler face
+    #                                     and the far face alike (axis_h, 3 nearer R'); the home fin's back on its far flat
     end_r: float = 30.0                 # [DESIGN] the octagon about the pitch axis (its flats this far off it): the frame's end past
     #                                     the pancake, 6 past its pocket (the body + the tension travel + pocket_clear: 24) and
     #                                     0.4 past the wrist 90T (r 29.6) on the plate's other side (the pocket and the board's
@@ -413,13 +425,14 @@ class WristRollParams:
     #                                     outer screw counterbores - the user's pick over a straight cut at 30 and 26 (the
     #                                     octagon at 26 cuts those counterbores open); was the SolidWorks plate's round end
     #                                     (PlateParams.pitch_r, 39)
-    side_t: float = 7.5                 # [DESIGN] the far face's wall over the pocket and the board's window: its inside 22.5 off R', outside
-    #                                     the pancake's body + pocket_clear (21.5) and the board's housing + board_clear (21.95)
+    side_t: float = 5.0                 # [DESIGN] the far face's wall over the pocket and the board's window: the plate's thickness
+    #                                     (PlateParams.thickness), so its inside is the free face's mirror, 22 off R' - outside the
+    #                                     pancake's body + pocket_clear (21.5) and the board's housing + board_clear (21.95)
     front_facet: float = 4.9            # [DESIGN] the front face's two long edges faceted this far at 45 deg, straight end to end (no
     #                                     bearing boss through them, as the forearm roll frame's: RollDriveParams): bearing 2's
-    #                                     seat, open through the face, keeps 4.0 of wall to the far face's facet and 1.0 to the
-    #                                     coupler face's (axis_h 27, 3 nearer R' than frame_r) - the user's pick over a Ø52 boss
-    #                                     carried up flush with the face (4.9 both sides); a 4.0 wall there too would need a
+    #                                     seat, open through the face, keeps 1.0 of wall to each facet (the far face the coupler
+    #                                     face's mirror, both 3 nearer R' than frame_r) - the user's pick over a Ø52 boss
+    #                                     carried up flush with the face (4.9 both sides); a 4.0 wall there would need a
     #                                     1.9 facet, which the outline's EDGE_CHAMFER does not build on
     rear_low: float = -18.5             # [DESIGN] the frame's rear behind the motor (module z): the plate's octagon cut there - as deep as
     #                                     the wrist pitch's +38 deg limit allows (2.4 off the forearm's wrist board there, tests/test_sweeps.py)

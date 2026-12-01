@@ -18,13 +18,14 @@ from lib.pulley.teeth import gt2_ring
 from lib.style import EDGE_CHAMFER, SIDES
 from lib.units import NUDGE
 from lib.wrist.layout import (
+    board_plug_notches,
     board_plug_rooms,
     board_window,
     clamp_points,
+    far_face_x,
     module_frame_in_host,
     motor_pocket,
     pad_bolt_points,
-    pancake_plug_groove,
     rear_line,
     rear_plane,
     rear_z,
@@ -83,32 +84,32 @@ def side_profile(cfg: WristConfig = DEFAULT):
 
 
 def tower_section(cfg: WristConfig = DEFAULT):
-    """The frame seen along R', a face in module (x, y): the tower the octagon about R' (flats frame_r, so its far side and
-    the far face's flat are the octagon's) over the half-plane on the motor's side, where the plate and the far face
-    bound the frame."""
+    """The frame seen along R', a face in module (x, y): the tower the octagon about R' (flats frame_r: the coupler face
+    and the far face cut its two side flats off alike) over the half-plane on the motor's side, where the plate and the
+    far face bound the frame."""
     s = toward_motor(cfg)
     return faceted_end(cfg.roll.frame_r) + bd.Pos(0.0, s * FAR / 2.0) * bd.Rectangle(4 * FAR, FAR)
 
 
 def front_facets(cfg: WristConfig = DEFAULT):
     """What the front face's two long edges' facets take away (front_facet at 45 deg, along the frame end to end): at the
-    far face and at the plate's coupler face - the wrist_pitch flange's post fills that one back under it
-    (lib/wrist/link.py _flange)."""
-    d, S = cfg.roll, stack_positions(cfg)
-    f = d.front_facet
-    return (_half_space((d.frame_r, 0.0, S["z_front"] - f), (1.0, 0.0, 1.0))
+    far face and at the plate's coupler face, mirrored - the wrist_pitch flange's post fills the coupler face's back
+    under it (lib/wrist/link.py _flange)."""
+    S = stack_positions(cfg)
+    f = cfg.roll.front_facet
+    return (_half_space((far_face_x(cfg), 0.0, S["z_front"] - f), (1.0, 0.0, 1.0))
             + _half_space((S["x_coupler"], 0.0, S["z_front"] - f), (-1.0, 0.0, 1.0)))
 
 
 def envelope(cfg: WristConfig = DEFAULT):
-    """The frame's outer body before any cut: the side profile from the coupler face to the far face, cut to the tower's
-    section, the front facets off, the outline of both side faces (x_coupler, frame_r) chamfered (lib/style.py
-    EDGE_CHAMFER) - the outline every face of the frame and the back panel follows."""
-    d, S = cfg.roll, stack_positions(cfg)
-    body = single_solid((_x_prism(side_profile(cfg), S["x_coupler"], d.frame_r) & _z_prism(tower_section(cfg))) - front_facets(cfg))
+    """The frame's outer body before any cut: the side profile from the coupler face to the far face (its mirror about
+    R'), cut to the tower's section, the front facets off, the outline of both side faces (x_coupler, far_face_x)
+    chamfered (lib/style.py EDGE_CHAMFER) - the outline every face of the frame and the back panel follows."""
+    S, x_far = stack_positions(cfg), far_face_x(cfg)
+    body = single_solid((_x_prism(side_profile(cfg), S["x_coupler"], x_far) & _z_prism(tower_section(cfg))) - front_facets(cfg))
     edges = []
     for f in body.faces():
-        if f.geom_type == bd.GeomType.PLANE and abs(abs(f.normal_at().X) - 1.0) < 1e-6 and any(abs(f.center().X - x) < 1e-3 for x in (S["x_coupler"], d.frame_r)):
+        if f.geom_type == bd.GeomType.PLANE and abs(abs(f.normal_at().X) - 1.0) < 1e-6 and any(abs(f.center().X - x) < 1e-3 for x in (S["x_coupler"], x_far)):
             edges += list(f.outer_wire().edges())
     return body.chamfer(EDGE_CHAMFER, None, edges)
 
@@ -194,6 +195,18 @@ def back_grill(cfg: WristConfig = DEFAULT):
     return _z_prism(sum(slots[1:], slots[0]) & field)
 
 
+def plug_notches(cfg: WristConfig = DEFAULT) -> list:
+    """The notches in the walls' rear edges for the MKS board's side plugs (board_plug_notches), as solids in the module
+    frame, each run on NUDGE into the window - what the frame and the flange's foot over the plate (lib/wrist/link.py
+    _foot) both leave open."""
+    S = stack_positions(cfg)
+    cuts = []
+    for nx0, nx1, ny0, ny1, _nz0, nz1 in board_plug_notches(cfg).values():
+        inner = (nx0 - NUDGE, nx1) if nx0 > S["x_motor"] else (nx0, nx1 + NUDGE)
+        cuts.append(box(inner, (ny0, ny1), (-FAR, nz1)))
+    return cuts
+
+
 def build_frame(cfg: WristConfig = DEFAULT):
     """The frame in the module frame: the envelope (seen along the pitch axis the plate's octagon hulled to the tower round
     R', from the plate's coupler face to the closed far face, the front facets off, both side faces' outline chamfered),
@@ -201,10 +214,10 @@ def build_frame(cfg: WristConfig = DEFAULT):
     tower; the pancake's pocket from the plate's free face to the side wall, on down out through the bottom - it slides
     in from there, motor_drop back -, its front wall the plate (the 4 bolt slots and the pilot slot along Y - the belt's
     tension -, each bolt slot's counterbore for the screw's head in the front face, the shaft's
-    slit on down out through the bottom), a groove inside the side wall for its plug (and the
-    board's motor plug's room); behind it the board's window, out through the rear and the bottom (its side plugs' rooms:
-    in it, and under the panel's notch); the tower: bearing 1's seat, the lip, bearing 2's seat open through the front
-    face; the shaft's bay behind bearing 1 bored on through
+    slit on down out through the bottom; the pancake's plug out at the bottom); behind it the board's window, out
+    through the rear and the bottom (its motor plug's room at the bottom), a notch in each wall's rear edge for the
+    board's side plug that faces it (board_plug_notches); the tower: bearing 1's seat, the lip, bearing 2's seat open
+    through the front face; the shaft's bay behind bearing 1 bored on through
     the rear; the magnets' pockets in the step's floor; the cable's groove
     across it into the window."""
     d, b, S, s = cfg.roll, cfg.roll.back, stack_positions(cfg), toward_motor(cfg)
@@ -214,12 +227,12 @@ def build_frame(cfg: WristConfig = DEFAULT):
     w0, w1, _wz0, wz1 = board_window(cfg)
     w_near = w0 if s > 0 else w1
     body = body - _panel_region(cfg, w_near)
-    # the pocket and the board's window, on down out through the bottom; the plug's groove inside the side wall
+    # the pocket and the board's window, on down out through the bottom; the side plugs' notches in the walls' rear edges
     y0, y1, z0, z1 = motor_pocket(cfg)
     body = body - box((S["x_free"], x_wall), _bottom(y0 if s > 0 else y1, cfg), (z0, z1))
     body = body - box((S["x_free"], x_wall), _bottom(w_near, cfg), (-FAR, wz1))
-    gx0, gx1, gy0, _gy1, _gz0, gz1 = pancake_plug_groove(cfg)
-    body = body - box((gx0 - NUDGE, gx1), _bottom(gy0, cfg), (-FAR, gz1))
+    for notch in plug_notches(cfg):
+        body = body - notch
     for x, y in pad_bolt_points(cfg):
         # each slot's counterbore in the front face (a slot as the hole is: the head travels with the motor), the head on
         # its floor and flush with the face

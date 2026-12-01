@@ -15,7 +15,14 @@ from lib.coupler import LEGACY as COUPLER
 from lib.geom import hex_prism
 from lib.motors import NEMA17_BOLT_SP
 from lib.wrist import DEFAULT, LEGACY, FlangeParams, end_face_holes, pulley_bolt_points, seat_bolt_points, slope_x
-from lib.wrist.layout import module_frame_in_host, side_wall_x, stack_positions, toward_motor
+from lib.wrist.layout import (
+    board_plug_notches,
+    far_face_x,
+    module_frame_in_host,
+    side_wall_x,
+    stack_positions,
+    toward_motor,
+)
 from lib.wrist.params import PITCH_INSET
 from lib.wrist.roll import FAR, build_frame, module_to_host, side_profile
 from tests import built
@@ -135,7 +142,8 @@ def _part(mx: float, my: float, mz: float) -> tuple[float, float, float]:
 def test_the_part_is_the_roll_frame(wrist, legacy):
     """The built DEFAULT: the roll frame, its wall on the forearm's side the plate (no plate past the frame) with the
     wrist_pitch output flange - the pancake's pocket (open down through the bottom, the far face's wall closed over it,
-    its plug's groove inside the wall) and the motor plate in front of it, the front face's facets, the tower's seats and
+    the far face the coupler face's mirror, a notch in each wall's rear edge for the board's side plug facing it) and the
+    motor plate in front of it, the front face's facets, the tower's seats and
     lip, the bay bored through the rear; the key and the foot the flange (its own part) stands on, the
     90T's nuts in channels in the plate open to the pancake's pocket."""
     d, ST = DEFAULT.roll, stack_positions(DEFAULT)
@@ -166,19 +174,28 @@ def test_the_part_is_the_roll_frame(wrist, legacy):
     assert not is_inside(wrist, *_part(0.0, d.lip_id / 2.0 - 0.2, ST["z_meet"])) and is_inside(wrist, *_part(0.0, d.lip_id / 2.0 + 0.2, ST["z_meet"]))
     assert not is_inside(wrist, *_part(0.0, r_seat - 0.1, ST["z_front"] - 0.1)) and is_inside(wrist, *_part(0.0, r_seat + 0.1, ST["z_front"] - 0.1))
     assert is_inside(wrist, *_part(0.0, 24.0, ST["z_front"] - 0.2)) and not is_inside(wrist, *_part(0.0, 24.0, ST["z_front"] + 0.2))
-    # the pocket on down out through the bottom (the pancake slides in from there), the far face's wall closed over it,
-    # the plug's groove inside the wall (a skin outside it), the shaft's slit out through the bottom too
-    s, xw = toward_motor(DEFAULT), side_wall_x(DEFAULT)
+    # the pocket on down out through the bottom (the pancake slides in from there), the far face's wall closed over it -
+    # the coupler face's mirror, nothing past it -, the shaft's slit out through the bottom too
+    s, xw, xf = toward_motor(DEFAULT), side_wall_x(DEFAULT), far_face_x(DEFAULT)
     assert not is_inside(wrist, *_part(0.0, ym + s * 30.0, 0.0)) and not is_inside(wrist, *_part(0.0, ym + s * 30.0, (ST["z_motor_face"] + ST["z_front"]) / 2.0))
-    assert is_inside(wrist, *_part(xw + 1.0, ym, 0.0)) and is_inside(wrist, *_part(d.frame_r - 1.0, ym, 0.0))
-    assert not is_inside(wrist, *_part(xw + 2.0, ym, -7.0)) and is_inside(wrist, *_part(d.frame_r - 1.0, ym, -7.0))
+    for z in (0.0, -7.0):
+        assert not is_inside(wrist, *_part(xw - 0.1, ym, z)) and is_inside(wrist, *_part(xw + 0.1, ym, z)), z
+        assert is_inside(wrist, *_part(xf - 0.1, ym, z)) and not is_inside(wrist, *_part(xf + 0.1, ym, z)), z
+    # a notch in each wall's rear edge for the board's side plug facing it: open from the window to plug_skin inside the
+    # wall's outer face, the skin closed
+    zn = d.rear_low + 1.0
+    for x0, x1, y0, y1, _z0, _z1 in board_plug_notches(DEFAULT).values():
+        yc = (y0 + y1) / 2.0
+        assert not is_inside(wrist, *_part((x0 + x1) / 2.0, yc, zn)), (x0, x1)
+        skin = x1 + d.plug_skin / 2.0 if x1 > 0.0 else x0 - d.plug_skin / 2.0
+        assert is_inside(wrist, *_part(skin, yc, zn)), (x0, x1)
     # the front face's two long edges faceted front_facet at 45 deg: material just inside the far face's facet, none past it
-    mid = (d.frame_r - d.front_facet / 2.0, ST["z_front"] - d.front_facet / 2.0)
+    mid = (xf - d.front_facet / 2.0, ST["z_front"] - d.front_facet / 2.0)
     assert is_inside(wrist, *_part(mid[0] - 0.35, ym, mid[1] - 0.35)) and not is_inside(wrist, *_part(mid[0] + 0.35, ym, mid[1] + 0.35))
     # the bay behind bearing 1, bored on through the rear (under the back panel), the far face's wall closed beside it;
     # nothing standing in it (no stop post)
     zb = ST["z_bearing_1"] - 2.0
-    assert is_inside(wrist, *_part(d.frame_r - 1.0, 0.0, (ST["z_bay"] + ST["z_bearing_1"]) / 2.0))
+    assert is_inside(wrist, *_part(xf - 1.0, 0.0, (ST["z_bay"] + ST["z_bearing_1"]) / 2.0))
     assert not is_inside(wrist, *_part(0.0, 0.0, ST["z_bay"])) and not is_inside(wrist, *_part(0.0, 0.0, ST["z_rear"] - 1.0))
     assert not is_inside(wrist, *_part(-21.0, 0.0, zb)) and not is_inside(wrist, *_part(21.0, 0.0, zb))
     assert is_inside(wrist, *_part(-(d.bay_r + 0.3), 0.0, ST["z_bay"] + 1.0))
