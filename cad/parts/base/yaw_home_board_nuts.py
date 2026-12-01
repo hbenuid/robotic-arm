@@ -1,13 +1,13 @@
 """yaw_home_board_nuts - purchased (COTS) part: the KY-003's 2 M2 hex nuts (ISO 4032) under the base_yaw home bracket.
 
 In the arm: one pattern (yaw_home_board_nuts#1, a mount on base#1 in the bracket's frame - lib/mounts.py
-YAW_HOME_MOUNTS): their bearing faces on the bracket's underside (yaw_home_bracket) on the board's 2 M2s
-(yaw_home_board_screws).
+YAW_HOME_MOUNTS): board_nut_sink up in hex pockets in the bracket's underside (yaw_home_bracket), their bearing faces
+on the pockets' floors, on the board's 2 M2s (yaw_home_board_screws).
 
 No catalog model (none adopted), no SolidWorks export and NO reference file: a pattern part with no reference
 (lib/reference.py NO_REFERENCE) - its envelope IS the geometry (lib/fasteners.py hex_nut(): no thread, the bore at the
 nominal diameter) and tests/base/test_yaw_home.py locks its numbers. Frame: the bracket's (lib/base/layout.py
-home_bracket_frame()), the nuts under z = 0, a corner on +Y.
+home_bracket_frame()), the nuts' tops at z = board_nut_sink, a corner on +Y.
 """
 import math
 import pathlib
@@ -37,7 +37,7 @@ VENDOR_TO_REF = IDENTITY
 def _envelope():
     """The plain nuts: the geometry until a vendor model exists."""
     nut = HOME.board_nut
-    return pattern([hex_nut(nut, math.radians(CORNER_DEG), (x, -z), -nut.h) for x, z in POINTS])
+    return pattern([hex_nut(nut, math.radians(CORNER_DEG), (x, -z), HOME.board_nut_sink - nut.h) for x, z in POINTS])
 
 
 @step(out="yaw_home_board_nuts.step")

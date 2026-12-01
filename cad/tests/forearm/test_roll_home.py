@@ -1,6 +1,7 @@
 """The forearm_roll home sensor (lib/forearm/params.py RollHomeParams): a KY-003 hall module on a printed carrier behind
-the roll shaft, in the roll frame's bay under the back panel, and a Ø6 x 3 N52 magnet pressed flush into the shaft's
-rear face, which stands over the chip at FOREARM_ROLL_HOME_DEG (lib/params.py). The carrier sits on the back panel's
+the roll shaft, in the roll frame's bay under the back panel, and a Ø6 x 2 N52 magnet pressed to the floor of its pocket
+in the shaft's rear face (cut for a Ø6 x 3: the magnet 1.0 in from the face), which stands over the chip at
+FOREARM_ROLL_HOME_DEG (lib/params.py). The carrier sits on the back panel's
 opening's floor, its tube in the frame's wire hole (which runs on into the motor's pocket behind the board's cover),
 the panel's rim in its notch.
 
@@ -47,13 +48,14 @@ from tests.helpers import Reach, interference, is_inside, nearest_under
 
 D, S = DEFAULT.drive, stack_positions(DEFAULT)
 H, B = D.home, D.back
-GAP = H.air + A3144_HALL_DEPTH                     # the magnet's pole face .. the hall element, at home
+RECESS = H.pocket_depth - H.magnet_t               # the magnet's pole face in from the shaft's rear face
+GAP = H.air + RECESS + A3144_HALL_DEPTH            # the magnet's pole face .. the hall element, at home
 PLAY_DEG = math.degrees(0.3 / H.chip_r)            # the carrier 0.3 off its place (its play round the tube, the rim's notch)
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    "roll_home_carrier": (1, 1971.487, (-13.555236, -50.725974, -28.349209), (11.0, 54.424662, 24.979209)),
-    "roll_home_magnet": (1, 84.823, (-3.0, -3.0, 0.0), (6.0, 6.0, 3.0)),
-    "roll_home_board_screws": (2, 79.167, (0.6, -6.9, -5.0), (3.8, 13.8, 8.0)),
+    "roll_home_carrier": (1, 1978.386, (-13.555236, -50.725974, -28.349209), (11.0, 55.065034, 24.979209)),
+    "roll_home_magnet": (1, 56.549, (-3.0, -3.0, 0.0), (6.0, 6.0, 2.0)),
+    "roll_home_board_screws": (2, 79.167, (0.6, -6.9, -4.5), (3.8, 13.8, 8.0)),
     "roll_home_board_nuts": (2, 34.287, (0.5, -7.309401, 1.6), (4.0, 14.618802, 1.6)),
 }
 KIT = ("roll_home_carrier", "ky003_hall_sensor:forearm_roll", "roll_home_board_screws", "roll_home_board_nuts")
@@ -77,29 +79,31 @@ def _turned(shape, q: float):
 def test_the_home_angle():
     """Home inside the travel near its lower end; the chip chip_r off the axis home_deg round from the magnet; the magnet
     in the shaft's flange at +X (clear of the clamp's nuts: the slow test)."""
-    assert PARAMS.FOREARM_ROLL_HOME_DEG == H.home_deg == -160.0
+    assert PARAMS.FOREARM_ROLL_HOME_DEG == H.home_deg == -162.5
     lower = -PARAMS.FOREARM_ROLL_LIMIT_DEG
     assert lower < PARAMS.FOREARM_ROLL_HOME_DEG < lower + 7.0
     hx, hy, _hz = home_hall_point()
-    assert math.hypot(hx, hy) == pytest.approx(H.chip_r) and math.degrees(math.atan2(hy, hx)) == pytest.approx(-160.0)
+    assert math.hypot(hx, hy) == pytest.approx(H.chip_r) and math.degrees(math.atan2(hy, hx)) == pytest.approx(-162.5)
     (mx, my, mz), rot = home_magnet_frame()
-    assert (mx, my, mz) == pytest.approx((H.chip_r, 0.0, S["z_shaft_end"])) and rot == (0.0, 0.0, 0.0)
+    assert (mx, my, mz) == pytest.approx((H.chip_r, 0.0, S["z_shaft_end"] + RECESS)) and rot == (0.0, 0.0, 0.0)
+    assert RECESS == pytest.approx(1.0) and H.magnet_t == 2.0                    # the arm's one home magnet, Ø6 x 2
     assert H.magnet_deg == 0.0                                                    # +X in the zero pose
     assert D.collar_od / 2.0 - (H.chip_r + H.magnet_dia / 2.0 + H.pocket_fit) == pytest.approx(1.45)   # the flange's wall
 
 
 def test_the_switch_zone_runs_past_the_lower_end():
     """For both ends of the A3144's operate point: a strong field at the chip (the header holds the chip 2.0 off the
-    shaft, so 4.8x the highest operate point, not the 5x of the clipped sensors at 1.5) and the switch's zone past the
-    lower end by more than the carrier can sit off its place; the edge homing stops at inside the travel."""
-    assert GAP == pytest.approx(2.5)
-    assert disc_magnet_bz(H.magnet_dia, H.magnet_t, 0.0, GAP) >= 4.8 * max(A3144_OPERATE_MT)
+    shaft's face and the magnet sits RECESS in from it, so 2.4x the highest operate point, not the 5x of the clipped
+    sensors at 1.5) and the switch's zone past the lower end by more than the carrier can sit off its place; the edge
+    homing stops at inside the travel."""
+    assert GAP == pytest.approx(3.5)
+    assert disc_magnet_bz(H.magnet_dia, H.magnet_t, 0.0, GAP) >= 2.4 * max(A3144_OPERATE_MT)   # 85 mT
     half = [math.degrees(switch_half_width(H.magnet_dia, H.magnet_t, GAP, mt) / H.chip_r) for mt in A3144_OPERATE_MT]
-    assert half == pytest.approx([20.06, 15.24], abs=0.01)            # the most sensitive chip's zone, the least's
+    assert half == pytest.approx([20.42, 12.84], abs=0.01)            # the most sensitive chip's zone, the least's
     home, lower = PARAMS.FOREARM_ROLL_HOME_DEG, -PARAMS.FOREARM_ROLL_LIMIT_DEG
     assert PLAY_DEG == pytest.approx(1.11, abs=0.01)
-    assert home - min(half) <= lower - 8.0 - PLAY_DEG                 # 9.2 past the lower end or more, play and all
-    assert home + max(half) == pytest.approx(-139.94, abs=0.01)       # the edge homing stops at (the most sensitive chip)
+    assert home - min(half) <= lower - 8.0 - PLAY_DEG                 # 9.3 past the lower end or more, play and all
+    assert home + max(half) == pytest.approx(-142.08, abs=0.01)       # the edge homing stops at (the most sensitive chip)
 
 
 def test_the_layout():
@@ -114,8 +118,10 @@ def test_the_layout():
     assert S["z_shaft_end"] - face == pytest.approx(H.air)
     assert S["z_shaft_end"] - (oz + KY003_BOARD_T + KY003_HEADER_H) == pytest.approx(0.98)     # the tallest part
     assert all(H.plate_x[0] < x < H.plate_x[1] and abs(y) < H.plate_w / 2.0 for x, y in home_board_points())
-    x0, x1 = home_strip_x()
-    assert (x0, x1) == pytest.approx((ox + H.plate_x[0], ox + H.plate_x[1]))
+    x0, x1 = home_strip_x()                                          # the plate's span with the chip at strip_deg ...
+    sx = H.chip_r * math.cos(math.radians(H.magnet_deg + H.strip_deg)) - hx
+    assert (x0, x1) == pytest.approx((sx + H.plate_x[0], sx + H.plate_x[1])) and x0 == pytest.approx(-13.555236, abs=1e-6)
+    assert ox - sx == pytest.approx(-0.217377, abs=1e-6)               # ... the plate (home_deg) that far along -X of it
     p, u, n = home_wire_axis()
     assert p == pytest.approx(back_point(x0 + H.tube_od / 2.0, H.tube_s, H.tube_depth))
     assert (p[1] + u[1] * n, p[2] + u[2] * n) == pytest.approx(H.wire_end)
@@ -125,7 +131,8 @@ def test_the_layout():
     mks_back = S["z_motor_board"] - MKS_SERVO42D_STACK
     assert H.wire_end[1] < mks_back                                                     # ... behind the board's cover
     assert tube_end() == pytest.approx((-10.555236, -49.293279, -25.713419), abs=1e-5)
-    assert H.board_screw_len - H.plate_t - KY003_BOARD_T - H.board_nut.h == pytest.approx(-0.2)   # 1.4 of the nut's 1.6
+    tip = H.board_screw_len - (H.plate_t - H.head_seat) - KY003_BOARD_T - H.board_nut.h
+    assert tip == pytest.approx(0.3) and tip < KY003_HEADER_H - H.board_nut.h          # past the nut, under the header's top
 
 
 def test_the_parts_have_no_reference():
@@ -163,7 +170,10 @@ def test_the_carrier_holes_and_tube():
         assert not is_inside(carrier, *at(x, y, mid))
         assert not is_inside(carrier, *at(x + r * 1.3, y, mid))      # the peak, toward +X
         assert is_inside(carrier, *at(x - r * 1.3, y, mid))           # solid on the bed's side
-        assert not is_inside(carrier, *at(x, y, -H.plate_t - 1.0))    # the head's pocket
+        assert not is_inside(carrier, *at(x, y, -H.plate_t - 1.0))    # the head's pocket ...
+        off = H.board_hole_dia / 2.0 + 0.4                              # ... its counterbore, off the hole (its solid side)
+        assert not is_inside(carrier, *at(x - off, y, -H.plate_t + H.head_seat - 0.2))
+        assert is_inside(carrier, *at(x - off, y, -H.plate_t + H.head_seat + 0.2))
     p, u, _n = home_wire_axis()
     for t in (0.0, 4.0, 8.0, H.tube_len - 0.5):
         assert not is_inside(carrier, p[0] + u[0] * t, p[1] + u[1] * t, p[2] + u[2] * t)
@@ -177,7 +187,7 @@ def test_the_carrier_holes_and_tube():
 def test_the_sensor_fits(module):
     """In the module: nothing of the sensor overlaps anything; the carrier on the opening's floor, the KY-003 on its
     plate, the screws' heads under it, the nuts on the board; the closed panel's rim key_gap off the carrier (its notch)
-    and the KY-003 3.6 or more off the panel; the wire hole open from the opening's floor along the tube to the motor's
+    and the KY-003 3.4 or more off the panel (3.41: its header's pin tails, the board 0.64 nearer at home_deg -162.5); the wire hole open from the opening's floor along the tube to the motor's
     pocket, the tube in it."""
     kit = {label: _leaf(module, label) for label in KIT}
     others = [c for c in module.children if c.label not in KIT and c.label != "roll_home_magnet"]
@@ -192,7 +202,7 @@ def test_the_sensor_fits(module):
     assert closest_points(kit["roll_home_board_screws"], carrier).distance < 0.01
     panel = _leaf(module, "forearm_roll_back_panel")
     assert closest_points(carrier, panel).distance == pytest.approx(H.key_gap, abs=1e-3)
-    assert closest_points(ky, panel).distance >= 3.6
+    assert closest_points(ky, panel).distance >= 3.4
     assert closest_points(ky, frame).distance >= 7.8             # 7.93: the bay's wall
     p, u, n = home_wire_axis()
     for t in [n * i / 10.0 for i in range(11)] + [n + H.wire_past * 0.5]:
@@ -205,17 +215,17 @@ def test_the_sensor_fits(module):
 
 @pytest.mark.slow
 def test_the_magnet_in_the_shaft_over_the_chip_at_home(module):
-    """The magnet in its pocket in the shaft's rear face - touching it, flush; at FOREARM_ROLL_HOME_DEG its axis runs
-    through the hall element, its pole face `air` + the element's depth off it; over the travel the rotor keeps 0.98 or
+    """The magnet in its pocket in the shaft's rear face - touching it, on its floor, RECESS in from the face; at
+    FOREARM_ROLL_HOME_DEG its axis runs through the hall element, its pole face GAP off it; over the travel the rotor keeps 0.98 or
     more off the sensor; at zero the magnet is far from the chip; it sits 3 or more off the clamp's nuts."""
     magnet, shaft = _leaf(module, "roll_home_magnet"), _leaf(module, "forearm_roll_shaft")
     assert interference(magnet, shaft) < 1e-3 and closest_points(magnet, shaft).distance < 0.01
-    assert magnet.bounding_box().min.Z == pytest.approx(S["z_shaft_end"], abs=1e-6)
+    assert magnet.bounding_box().min.Z == pytest.approx(S["z_shaft_end"] + RECESS, abs=1e-6)
     hall = Vector(*home_hall_point())
     (mx, my, mz), _rot = home_magnet_frame()
     at_home = _turned(magnet, PARAMS.FOREARM_ROLL_HOME_DEG).bounding_box().center()
     assert (at_home.X, at_home.Y) == pytest.approx((hall.X, hall.Y), abs=1e-3)
-    assert S["z_shaft_end"] - hall.Z == pytest.approx(GAP)
+    assert mz - hall.Z == pytest.approx(GAP)
     assert (hall - Vector(mx, my, mz)).length > 25.0
     assert closest_points(magnet, _leaf(module, "roll_clamp_nuts")).distance > 3.0     # between two of the clamp's nuts
     # the least distance over the travel, exact under 5 mm (helpers.nearest_under), else 5

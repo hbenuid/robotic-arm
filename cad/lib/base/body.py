@@ -28,6 +28,7 @@ from lib.base.layout import (
     chamfer_inset,
     flare_points,
     foot_holes,
+    home_board_box,
     home_board_points,
     home_outline,
     home_reliefs,
@@ -452,14 +453,22 @@ def build_yaw_idler_spacer(cfg: BaseConfig = DEFAULT):
 def build_yaw_home_bracket(cfg: BaseConfig = DEFAULT):
     """The base_yaw home sensor's printed bracket (YawHomeParams; parts/base/yaw_home_bracket) in its part frame
     (lib/base/layout.py home_bracket_frame(): this module's working frame, z = 0 on its underside): the plate on its
-    outline, bracket_t thick, the board on its top; the two relief slots down from its top (through it where they reach
-    past its underside); the M3 and the M2 holes through it. Prints on its underside."""
+    outline, bracket_t thick, and the pad board_lift high on it under the board's footprint, the board on the pad; the two
+    relief slots down from the board's underside (through it where they reach past its underside); the M3 and the M2
+    holes through it, the M2 nuts' hex pockets in its underside. Prints on its underside."""
     h, t = cfg.home, cfg.home.bracket_t
+    top = t + h.board_lift   # the board's underside
     body = bd.extrude(bd.Polygon(*[_pt(x, z) for x, z in home_outline(cfg)], align=None), amount=t, dir=(0.0, 0.0, 1.0))
+    if h.board_lift > 0.0:
+        x0, x1, z0, z1 = home_board_box(cfg)
+        body = body + _block((x0, x1), (z0, z1), (t - NUDGE, top))
     for x0, x1, z0, z1, depth in home_reliefs(cfg):
-        body = body - _block((x0, x1), (z0, z1), (max(t - depth, -NUDGE), t + NUDGE))
+        body = body - _block((x0, x1), (z0, z1), (max(top - depth, -NUDGE), top + NUDGE))
     for x, z in home_screw_points(cfg):
         body = body - through(h.screw_hole_dia / 2.0, t, _pt(x, z))
     for x, z in home_board_points(cfg):
-        body = body - through(h.board_hole_dia / 2.0, t, _pt(x, z))
+        body = body - through(h.board_hole_dia / 2.0, top, _pt(x, z))
+        if h.board_nut_sink > 0.0:
+            body = body - bd.Pos(*_pt(x, z), -NUDGE) * hex_prism(h.board_nut_pocket_af, math.radians(90.0),
+                                                                h.board_nut_sink + NUDGE)
     return single_solid(body)

@@ -55,7 +55,7 @@ from lib.fasteners import (
     ShcsSize,
 )
 from lib.motors import MKS_SERVO42D_STACK, MKS_SERVO42D_W, MOTOR_40
-from lib.sensors import HOME_MAGNET_DIA, KY003_BOARD_L
+from lib.sensors import HOME_MAGNET_DIA, HOME_MAGNET_T, KY003_BOARD_L
 from lib.style import GRILL_PITCH, GRILL_SLOT
 
 
@@ -285,8 +285,8 @@ class WristRollHomeParams:
     #                                       -156.4 .. -154.3; the magnet 0.69 clear of the connector's nearest nut slot at the
     #                                       rim (tests/wrist/test_roll_home.py)
     air: float = 1.5                      # the magnet's pole face .. the chip's branded face, at home (the clipped sensors')
-    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] a Ø6 x 2 N52 disc: the elbow's and the wrist pitch's ...
-    magnet_t: float = 2.0                 # ... glued on the face's rim, its middle at the face's middle (it spans the face)
+    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] the arm's one home magnet, a Ø6 x 2 N52 disc, glued on the face's rim ...
+    magnet_t: float = HOME_MAGNET_T       # ... its middle at the face's middle (it spans the face)
     # the fin, in the KY-003's frame (its x along +Y, its y along -Z, its z toward R')
     plate_x: tuple = (-6.0, KY003_BOARD_L)   # past the chip's end (3 behind it) .. the board's far end
     plate_w: float = 18.0                 # this wide (the board 15)

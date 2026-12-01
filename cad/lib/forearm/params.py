@@ -55,7 +55,7 @@ from lib.fasteners import (
 )
 from lib.motors import MKS_SERVO42D_STACK, MKS_SERVO42D_W, MOTOR_40, NEMA17_BOLT_SP
 from lib.pulley.params import DEFAULT as PULLEY_90T
-from lib.sensors import HOME_MAGNET_DIA
+from lib.sensors import HOME_MAGNET_DIA, HOME_MAGNET_T
 from lib.style import COVER_CLEAR, COVER_WALL, EDGE_CHAMFER, GRILL_PITCH, GRILL_SLOT, SIDES
 
 
@@ -347,8 +347,9 @@ class BackPanelParams:
 class RollHomeParams:
     """[DESIGN] The forearm_roll home sensor (docs/open_issues.md, the home sensors) - the user's pick (B3) of six previews:
     a KY-003 hall module (parts/joints/ky003_hall_sensor, lib/sensors.py) behind the roll shaft in the frame's bay, under
-    the back panel - nothing shows outside -, facing a Ø magnet_dia x magnet_t N52 disc pressed flush into the shaft's
-    rear face (parts/joints/roll_home_magnet, its south pole out), which stands over the chip at forearm_roll `home_deg`
+    the back panel - nothing shows outside -, facing a Ø magnet_dia x magnet_t N52 disc pressed to the floor of a pocket
+    in the shaft's rear face (parts/joints/roll_home_magnet, its south pole out), which stands over the chip at
+    forearm_roll `home_deg`
     (lib/params.py FOREARM_ROLL_HOME_DEG). The magnet at magnet_deg (+X in the zero pose), between the rotor clamp's
     nuts; the chip at chip_r, home_deg round from it, its board unturned (its header toward
     the side face, +X), the board's tallest part (the header) run_gap off the shaft. The KY-003 on a printed carrier
@@ -362,17 +363,22 @@ class RollHomeParams:
     it) into nuts on its component side. Prints on its -X side (the tube along the bed, the M2 holes teardrops). Frames:
     the module frame (lib/forearm/roll.py home_*); the floor's (x, s, depth) as the back panel's (roll.py back_point)."""
 
-    home_deg: float = -160.0              # the magnet over the chip: its zone (+/-15.2 .. 20.1 deg at chip_r) runs 9.2 past the
-    #                                       -166 end or more; homing stops at -144.8 .. -139.9 (tests/forearm/test_roll_home.py)
+    home_deg: float = -162.5              # the magnet over the chip: its zone (+/-12.8 .. 20.4 deg at chip_r) runs 9.3 past the
+    #                                       -166 end or more; homing stops at -149.7 .. -142.1 (tests/forearm/test_roll_home.py)
+    strip_deg: float = -160.0             # where the chip stood when the frame's wire hole was cut: the carrier's strip, leg and
+    #                                       tube - and so the wire hole - laid out from there (home_strip_x), its plate and the
+    #                                       board on it following home_deg
     magnet_deg: float = 0.0               # the magnet round the roll axis in the zero pose: at +X, midway
     #                                       between two of the rotor clamp's nuts (clamp_angle_deg 45)
     chip_r: float = 15.5                  # the magnet's middle and the hall element off the roll axis: inside the shaft's Ø40
     #                                       flange with 1.45 of wall, 3.5 off the clamp nuts' pockets
     air: float = 2.0                      # the shaft's rear face .. the chip's branded face: the KY-003's header stands 1.02 over
     #                                       the chip, so it keeps 0.98 off the turning shaft
-    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] a Ø6 x 3 N52 disc (base_yaw's): 170 mT at the chip
-    magnet_t: float = 3.0
-    pocket_fit: float = 0.05              # the magnet's pocket in the shaft's rear face, on the radius (pressed in, flush)
+    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] the arm's one home magnet, a Ø6 x 2 N52 disc: 85 mT at the chip, from the
+    magnet_t: float = HOME_MAGNET_T       # bottom of its pocket
+    pocket_fit: float = 0.05              # the magnet's pocket in the shaft's rear face, on the radius (pressed in) ...
+    pocket_depth: float = 3.0             # ... this deep - cut for the Ø6 x 3 disc it held first: the Ø6 x 2 pressed to its floor,
+    #                                       its pole face pocket_depth - magnet_t in from the rear face, so the shaft stays as printed
     # the carrier: the board's plate (in the KY-003's frame), the leg, the strip on the opening's floor
     plate_x: tuple = (-2.0, 9.0)          # the board's plate along the KY-003's x: past its sensor end (under the chip's leads) ...
     plate_w: float = 18.0                 # ... this wide (the board 15) ...
@@ -394,10 +400,12 @@ class RollHomeParams:
     wire_fit: float = 0.15                # the wire hole round the tube, on the radius
     wire_past: float = 2.0                # the hole runs on past wire_end
     board_screw: ShcsSize = M2_SHCS
-    board_screw_len: float = 6.0          # through the plate and the board, 1.4 into the nut
+    board_screw_len: float = 6.0          # through the plate (from head_seat up in it) and the board, 0.3 past the nut
     board_nut: NutSize = M2_NUT
     board_hole_dia: float = M2_CLEAR      # the teardrop's round: its peak toward +X (up as the carrier prints, on its -X side)
-    head_clear: float = 0.3               # the M2s' heads' pockets under the plate (the leg runs back under the -Y one)
+    head_clear: float = 0.3               # the M2s' heads' pockets under the plate (the leg runs back under the -Y one) ...
+    head_seat: float = 0.5                # ... and the heads this far up into the plate, counterbored: the +Y one clear of the
+    #                                       back panel's inner face with the board 0.64 nearer it (home_deg past strip_deg)
 
 
 ROLL_FRAME_R = 30.0   # [DESIGN] the roll frame's half width round the roll axis: its underside (6.0 over the upper arm's flat top),
@@ -647,8 +655,8 @@ class WristHomeParams:
     chip_x: float = -22.0                 # the hall element this far along x from the wrist pivot (toward the end flat) ...
     chip_y: float = -9.0                  # ... and across it: r 23.77 - under the 90T's outer face, clear of its 4 counterbored M4s
     air: float = 1.5                      # the magnet's pole face .. the chip's branded face, at home
-    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] a Ø6 x 2 N52 disc: the elbow's
-    magnet_t: float = 2.0
+    magnet_dia: float = HOME_MAGNET_DIA   # [DESIGN] the arm's one home magnet, a Ø6 x 2 N52 disc
+    magnet_t: float = HOME_MAGNET_T
     pulley_x_deg: float = -117.865052     # [REFERENCE] the wrist 90T's own +X in j2_link's frame, atan2(y, x) about the wrist axis:
     #                                       its pulley_bolt_deg (lib/wrist/params.py) and the capture's; its +Y is j2_link's -Z,
     #                                       its +Z at this + 90 (placements.json gt2_pulley_90t_wrist#1, j2_link#1;

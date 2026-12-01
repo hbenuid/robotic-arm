@@ -341,7 +341,7 @@ ROLL_BACK_MAGNETS_MASS_G = NDFEB_DENSITY * 2 * len(_BACK.magnet_points) * _cyl_v
 _WBACK = _WRIST.roll.back
 WRIST_BACK_MAGNETS_MASS_G = NDFEB_DENSITY * 2 * len(_WBACK.magnet_points) * _cyl_vol(_WBACK.magnet_dia / 2.0, _WBACK.magnet_t)   # 0.85, 8x 3 x 2
 # the base_yaw home magnet (parts/base/yaw_home_magnet; lib/sensors.py HOME_MAGNET_*): one plain disc, likewise
-YAW_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(HOME_MAGNET_DIA / 2.0, HOME_MAGNET_T)   # 0.64, Ø6 x 3
+YAW_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(HOME_MAGNET_DIA / 2.0, HOME_MAGNET_T)   # 0.42, Ø6 x 2
 # the base_yaw home sensor's bracket's fasteners (parts/base/yaw_home_{screws,nuts,board_screws,board_nuts};
 # lib/base/params.py YawHomeParams), steel as above
 _HOME = _BASE.home
@@ -352,29 +352,29 @@ YAW_HOME_BOARD_NUTS_MASS_G = STEEL_DENSITY * 2 * nut_volume(_HOME.board_nut)    
 # the shoulder_pitch home sensor's (lib/yaw_coupler/params.py HomeTrayParams): its magnet glued on a pillar of the drive's
 # shell (parts/base/shoulder_home_magnet, the same disc) and the board's M2s and nuts on the tray, likewise
 _SHOME = _YAW_COUPLER.home
-SHOULDER_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(HOME_MAGNET_DIA / 2.0, HOME_MAGNET_T)                               # 0.64, Ø6 x 3
+SHOULDER_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(HOME_MAGNET_DIA / 2.0, HOME_MAGNET_T)                               # 0.42, Ø6 x 2
 SHOULDER_HOME_BOARD_SCREWS_MASS_G = STEEL_DENSITY * 2 * shcs_volume(_SHOME.board_screw, _SHOME.board_screw_len)            # 0.5, 2x M2x6
 SHOULDER_HOME_BOARD_NUTS_MASS_G = STEEL_DENSITY * 2 * nut_volume(_SHOME.board_nut)                                         # 0.3, 2x M2
 # the elbow_pitch home sensor's (lib/upper_arm/params.py ElbowHomeParams): its magnet glued on the elbow 90T's outer face
-# (parts/joints/elbow_home_magnet, a thinner disc) and the board's M2s and nuts on the clip, likewise
+# (parts/joints/elbow_home_magnet, the same disc) and the board's M2s and nuts on the clip, likewise
 _EHOME = _UPPER_ARM.home
 ELBOW_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(_EHOME.magnet_dia / 2.0, _EHOME.magnet_t)                               # 0.42, Ø6 x 2
 ELBOW_HOME_BOARD_SCREWS_MASS_G = STEEL_DENSITY * 2 * shcs_volume(_EHOME.board_screw, _EHOME.board_screw_len)               # 0.5, 2x M2x6
 ELBOW_HOME_BOARD_NUTS_MASS_G = STEEL_DENSITY * 2 * nut_volume(_EHOME.board_nut)                                            # 0.3, 2x M2
 # the wrist_pitch home sensor's (lib/forearm/params.py WristHomeParams): its magnet glued on the wrist 90T's outer face
-# (parts/joints/wrist_home_magnet, the elbow's disc) and the board's M2s and nuts on the clip, likewise
+# (parts/joints/wrist_home_magnet, the same disc) and the board's M2s and nuts on the clip, likewise
 _WHOME = _FOREARM.home
 WRIST_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(_WHOME.magnet_dia / 2.0, _WHOME.magnet_t)                               # 0.42, Ø6 x 2
 WRIST_HOME_BOARD_SCREWS_MASS_G = STEEL_DENSITY * 2 * shcs_volume(_WHOME.board_screw, _WHOME.board_screw_len)               # 0.5, 2x M2x6
 WRIST_HOME_BOARD_NUTS_MASS_G = STEEL_DENSITY * 2 * nut_volume(_WHOME.board_nut)                                            # 0.3, 2x M2
 # the forearm_roll home sensor's (lib/forearm/params.py RollHomeParams): its magnet pressed into the roll shaft's rear face
-# (parts/joints/roll_home_magnet, base_yaw's disc) and the board's M2s and nuts on the carrier, likewise
+# (parts/joints/roll_home_magnet, the same disc) and the board's M2s and nuts on the carrier, likewise
 _RHOME = _FOREARM.drive.home
-ROLL_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(_RHOME.magnet_dia / 2.0, _RHOME.magnet_t)                                # 0.64, Ø6 x 3
+ROLL_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(_RHOME.magnet_dia / 2.0, _RHOME.magnet_t)                                # 0.42, Ø6 x 2
 ROLL_HOME_BOARD_SCREWS_MASS_G = STEEL_DENSITY * 2 * shcs_volume(_RHOME.board_screw, _RHOME.board_screw_len)                # 0.5, 2x M2x6
 ROLL_HOME_BOARD_NUTS_MASS_G = STEEL_DENSITY * 2 * nut_volume(_RHOME.board_nut)                                             # 0.3, 2x M2
 # the wrist_roll home sensor's (lib/wrist/params.py WristRollHomeParams): its magnet glued on the roll pulley face's rim
-# (parts/wrist/wrist_roll_home_magnet, the elbow's disc) and the board's M2s and nuts on its fin, likewise
+# (parts/wrist/wrist_roll_home_magnet, the same disc) and the board's M2s and nuts on its fin, likewise
 _WRHOME = _WRIST.roll.home
 WRIST_ROLL_HOME_MAGNET_MASS_G = NDFEB_DENSITY * _cyl_vol(_WRHOME.magnet_dia / 2.0, _WRHOME.magnet_t)                        # 0.42, Ø6 x 2
 WRIST_ROLL_HOME_BOARD_SCREWS_MASS_G = STEEL_DENSITY * 2 * shcs_volume(_WRHOME.board_screw, _WRHOME.board_screw_len)        # 0.5, 2x M2x4
@@ -414,7 +414,7 @@ BASE_YAW_LIMIT_DEG = 175.0        # [ESTIMATE] symmetric +/- range; j1_coupler (
 # the circle (tests/base/test_yaw_home.py). The software homes on that edge (robot/AGENTS.md).
 from lib.yaw_coupler.layout import yaw_magnet_deg as _yaw_magnet_deg  # noqa: E402
 
-BASE_YAW_HOME_DEG = round(_yaw_magnet_deg(_YAW_COUPLER) - _BASE.home.chip_deg, 6)   # -169.5
+BASE_YAW_HOME_DEG = round(_yaw_magnet_deg(_YAW_COUPLER) - _BASE.home.chip_deg, 6)   # -170.45
 # the 21:1 cycloidal drive (CYCLOIDAL_RATIO) between j1_coupler and j1_link: (lower, upper); the upper - the arm pitched
 # down in front - stops 2.5 deg before the upper arm, rising off the drive's middle, reaches j1_coupler's disc (69.5 deg;
 # inside its 1 mm running gap from 68.6 - tests/test_sweeps.py), the lower is an [ESTIMATE] (the upper arm reaches the
@@ -465,7 +465,7 @@ FOREARM_ROLL_LIMIT_DEG = 166.0    # [DESIGN]
 # forearm_roll's home: where the magnet pressed into the roll shaft's rear face (lib/forearm/params.py RollHomeParams)
 # stands over the KY-003's chip on its carrier in the frame's bay - the middle of the switch's zone, which runs on past
 # the lower end (the edge toward + is where homing, turning toward -, stops: tests/forearm/test_roll_home.py)
-FOREARM_ROLL_HOME_DEG = _FOREARM.drive.home.home_deg   # -160
+FOREARM_ROLL_HOME_DEG = _FOREARM.drive.home.home_deg   # -162.5
 # the wrist roll: in software only - no printed hard stop, the shaft turns free all the way round (tests/test_sweeps.py);
 # short of a half turn either way, which keeps the gripper servo's cable through the rotor from winding
 WRIST_ROLL_LIMIT_DEG = 166.0      # [DESIGN] the pancake through 2 : 1 (not CAN-driven yet)

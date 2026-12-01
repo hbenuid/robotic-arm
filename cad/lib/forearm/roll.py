@@ -160,17 +160,22 @@ def home_board_points(cfg: ForearmConfig = DEFAULT) -> list[tuple[float, float]]
 
 
 def home_strip_x(cfg: ForearmConfig = DEFAULT) -> tuple[float, float]:
-    """The carrier's x span in the module frame (its plate's, the KY-003 unturned): the leg and the strip as wide."""
-    (x0, _y, _z), _r = home_sensor_frame(cfg)
-    return (x0 + cfg.drive.home.plate_x[0], x0 + cfg.drive.home.plate_x[1])
+    """The carrier's strip's x span in the module frame: its plate's (plate_x, the KY-003 unturned) with the chip at
+    strip_deg - the leg, the strip, the tube and the frame's wire hole all laid out from it, so a change of home_deg moves
+    the plate (and the board) on the carrier and nothing in the frame."""
+    h = cfg.drive.home
+    x0 = h.chip_r * math.cos(math.radians(h.magnet_deg + h.strip_deg)) - ky003_hall_point()[0]
+    return (x0 + h.plate_x[0], x0 + h.plate_x[1])
 
 
 def home_magnet_frame(cfg: ForearmConfig = DEFAULT) -> tuple:
     """The magnet's part frame (its axis on Z, its south pole's face on z = 0, the disc in +Z) in the module frame, the
-    zero pose: its pole face flush with the shaft's rear face, chip_r off the axis at magnet_deg."""
+    zero pose: pressed to its pocket's floor, its pole face pocket_depth - magnet_t in from the shaft's rear face, chip_r
+    off the axis at magnet_deg."""
     h = cfg.drive.home
     a = math.radians(h.magnet_deg)
-    return ((h.chip_r * math.cos(a), h.chip_r * math.sin(a), stack_positions(cfg)["z_shaft_end"]), (0.0, 0.0, 0.0))
+    z = stack_positions(cfg)["z_shaft_end"] + h.pocket_depth - h.magnet_t
+    return ((h.chip_r * math.cos(a), h.chip_r * math.sin(a), z), (0.0, 0.0, 0.0))
 
 
 def home_wire_axis(cfg: ForearmConfig = DEFAULT) -> tuple[tuple[float, float, float], tuple[float, float, float], float]:
@@ -185,10 +190,11 @@ def home_wire_axis(cfg: ForearmConfig = DEFAULT) -> tuple[tuple[float, float, fl
 
 
 def home_magnet_pocket(cfg: ForearmConfig = DEFAULT):
-    """The magnet's pocket in the shaft's rear face (pocket_fit round it, as deep as it is thick)."""
+    """The magnet's pocket in the shaft's rear face (pocket_fit round it, pocket_depth deep)."""
     h = cfg.drive.home
-    (x, y, z), _r = home_magnet_frame(cfg)
-    return cylinder(h.magnet_dia / 2.0 + h.pocket_fit, h.magnet_t + NUDGE, (x, y), z0=z - NUDGE)
+    (x, y, _z), _r = home_magnet_frame(cfg)
+    face = stack_positions(cfg)["z_shaft_end"]
+    return cylinder(h.magnet_dia / 2.0 + h.pocket_fit, h.pocket_depth + NUDGE, (x, y), z0=face - NUDGE)
 
 
 def teardrop_along(start, direction, radius: float, length: float, peak):

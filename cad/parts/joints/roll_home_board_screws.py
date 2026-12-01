@@ -8,8 +8,8 @@ KY003_HOLE_DIA), the shanks up through the plate's teardrop holes and the board 
 
 No catalog model (none adopted), no SolidWorks export and NO reference file: a pattern part with no reference
 (lib/reference.py NO_REFERENCE) - its envelope IS the geometry (lib/fasteners.py shcs()) and
-tests/forearm/test_roll_home.py locks its numbers. Frame: the KY-003's, the heads' bearing face on the plate's
-underside (z = -plate_t), the shanks in +Z.
+tests/forearm/test_roll_home.py locks its numbers. Frame: the KY-003's, the heads' bearing face in their
+counterbores in the plate's underside (z = -plate_t + head_seat), the shanks in +Z.
 """
 import pathlib
 
@@ -38,7 +38,8 @@ VENDOR_TO_REF = IDENTITY
 
 def _envelope():
     """The plain screws, heads under the plate: the geometry until a vendor model exists."""
-    return pattern([bd.Pos(x, y, -HOME.plate_t) * shcs(HOME.board_screw, HOME.board_screw_len) for x, y in POINTS])
+    return pattern([bd.Pos(x, y, HOME.head_seat - HOME.plate_t) * shcs(HOME.board_screw, HOME.board_screw_len)
+                    for x, y in POINTS])
 
 
 @step(out="roll_home_board_screws.step")

@@ -1,5 +1,5 @@
 """The shoulder_pitch home sensor (lib/yaw_coupler/params.py HomeTrayParams): a KY-003 hall module on a printed tray
-dropped into j1_coupler's pocket over the hub, under the cycloidal drive's turning shell, and a Ø6 x 3 N52 magnet glued
+dropped into j1_coupler's pocket over the hub, under the cycloidal drive's turning shell, and a Ø6 x 2 N52 magnet glued
 onto the outer face of one of the shell's pillars, which stands over the chip at SHOULDER_PITCH_HOME_DEG (lib/params.py).
 
 The home angle is where the switch's zone sits: it must run on past the lower end of the travel for every operate point
@@ -61,8 +61,8 @@ GLUE_DEG = math.degrees((8.8 - HOME_MAGNET_DIA) / 2.0 / MAG_R)   # [ESTIMATE] ho
 TIP_TOP = K.pocket_y0 + 2.8                        # the 120T's M4s stand 2.8 out of the pocket's floor (HubParams' comment)
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    "shoulder_home_tray": (1, 7072.626, (-14.8, -30.6, 0.0), (29.6, 61.2, 12.266878)),
-    "shoulder_home_magnet": (1, 84.823, (-3.0, -3.0, 0.0), (6.0, 6.0, 3.0)),
+    "shoulder_home_tray": (1, 7280.562, (-14.8, -30.6, 0.0), (29.6, 61.2, 13.230115)),
+    "shoulder_home_magnet": (1, 56.549, (-3.0, -3.0, 0.0), (6.0, 6.0, 2.0)),
     "shoulder_home_board_screws": (2, 79.167, (0.6, -6.9, -5.0), (3.8, 13.8, 8.0)),
     "shoulder_home_board_nuts": (2, 34.287, (0.5, -7.309401, 1.6), (4.0, 14.618802, 1.6)),
 }
@@ -93,9 +93,9 @@ def test_the_switch_zone_runs_past_the_lower_end():
     """For both ends of the A3144's operate point: a strong field at the chip, and the switch's zone past the lower end
     by more than the glued magnet can sit off its mark; the edge homing stops at well inside the travel."""
     assert GAP == pytest.approx(2.0)
-    assert disc_magnet_bz(HOME_MAGNET_DIA, HOME_MAGNET_T, 0.0, GAP) >= 6.0 * max(A3144_OPERATE_MT)
+    assert disc_magnet_bz(HOME_MAGNET_DIA, HOME_MAGNET_T, 0.0, GAP) >= 5.0 * max(A3144_OPERATE_MT)   # 175 mT, the elbow's
     half = [math.degrees(switch_half_width(HOME_MAGNET_DIA, HOME_MAGNET_T, GAP, mt) / MAG_R) for mt in A3144_OPERATE_MT]
-    assert half == pytest.approx([4.37, 3.53], abs=0.01)             # the most sensitive chip's zone, the least's
+    assert half == pytest.approx([4.08, 3.28], abs=0.01)             # the most sensitive chip's zone, the least's
     home, (lower, _) = PARAMS.SHOULDER_PITCH_HOME_DEG, PARAMS.SHOULDER_PITCH_LIMITS_DEG
     assert GLUE_DEG == pytest.approx(1.2, abs=0.05)
     assert home - min(half) <= lower - GLUE_DEG                      # past the lower end, for every chip, glue and all
@@ -216,7 +216,7 @@ def test_the_magnet_on_its_pillar_over_the_chip_at_home():
     """The magnet glued on the pillar's face - touching the drive's shell (j1_link), clear of the housing bolts; at
     SHOULDER_PITCH_HOME_DEG its axis runs through the hall element, its pole face `air` + the element's depth off it;
     over the travel it keeps 6 or more off the coupler and 1.4 or more off the sensor, and the shell's plain pillars keep
-    4 or more off the sensor; at zero it is far away."""
+    3.4 or more off the sensor (3.5: the tray holds it 1 mm nearer the shell for the Ø6 x 2); at zero it is far away."""
     shell = built.placed("j1_link#1")
     magnet = built.placed("shoulder_home_magnet#1")
     assert interference(magnet, shell) < 1e-3 and closest_points(magnet, shell).distance < 0.01
@@ -236,4 +236,4 @@ def test_the_magnet_on_its_pillar_over_the_chip_at_home():
         t = _turn(q)
         assert nearest_under(m, coupler, 7.0, t) >= 6.0
         assert nearest_under(m, sensor, 7.0, t) >= 1.4
-        assert nearest_under(s, sensor, 7.0, t) >= 4.0
+        assert nearest_under(s, sensor, 7.0, t) >= 3.4

@@ -223,7 +223,7 @@ class ForkParams:
 class HomeTrayParams:
     """[DESIGN] The shoulder_pitch home sensor (docs/open_issues.md, the home sensors): a KY-003 hall module
     (parts/joints/ky003_hall_sensor, lib/sensors.py) on a printed tray dropped into the pocket over the hub
-    (YokeParams.pocket_*: under the drive's turning shell, in its middle), and a Ø6 x 3 N52 magnet glued onto the outer
+    (YokeParams.pocket_*: under the drive's turning shell, in its middle), and a Ø6 x 2 N52 magnet glued onto the outer
     face of one of the shell's pillars (lib/cycloidal/params.py HousingParams: its bolt `pillar` from bolt_start_deg; its
     face od / 2 off the drive's axis), at the drive's z `magnet_z` - its south pole out. In the pocket's band along the
     axis the pillars pass 17.5 mm or more over the pocket's floor, so the glued magnet sweeps through the bottom of the
