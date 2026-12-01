@@ -5,8 +5,8 @@ Glued on the wrist roll pulley face's rim (wrist_roll_pulley, printed), at the f
 -, its SOUTH pole out, toward the KY-003 on its fin (ky003_hall_sensor on wrist_roll_home_fin): the A3144 switches on a
 south pole at its branded face. The rim's curve leaves 0.2 at the disc's edges for the glue. It turns with the pulley
 (wrist_roll_link) and stands over the chip at wrist_roll WRIST_ROLL_HOME_DEG (lib/params.py): in the zero pose
-lib/wrist/layout.py home_magnet_deg() round from the module's +X, between two of the connector's nut slots - 0.69 off
-the nearer one's mouth at the rim: keep the glue out of it. Mark the pole before gluing (the module's LED lights with
+lib/wrist/layout.py home_magnet_deg() round from the module's +X, 8.6 clear of gripper_j3_connector (flat on the face):
+keep the glue off the face. Mark the pole before gluing (the module's LED lights with
 the south pole toward the chip); nothing on the rim locates it, and 1 mm off its mark round the axis moves home 2.6 deg
 (docs/open_issues.md).
 

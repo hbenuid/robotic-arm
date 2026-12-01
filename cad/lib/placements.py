@@ -102,6 +102,10 @@ _BEYOND_WRIST_ROLL = ("nema17_pancake#1", "gt2_pulley_20t#1")   # the gripper (g
 # station the wrist roll drive's LinkShift moved that gripper from - and still moves the retired records beyond the wrist
 # roll from (gt2_pulley_20t#1: robot/frames.py's wrist roll origin)
 _CONNECTOR_CAPTURE_X = 79.65   # [REFERENCE] the connector's origin (its plate's servo-side face) at 84.15, less the 4.5 plate
+# ... and where the shift puts that station along R': the connector's hub-side face as it stood on its hub, 7.25 off the
+# roll pulley's face - held there since the connector went flat on the face (the gripper is placed by its own mount,
+# lib/mounts.py), so the retired records the shift still moves (robot/frames.py's wrist roll origin) did not move
+_CONNECTOR_SHIFT_STATION = 7.25   # [DESIGN] over the roll pulley's face (lib/wrist/layout.py stack_positions z_face)
 _BEYOND_WRIST_PITCH = ("gt2_pulley_90t#2", "j3_coupler#2", "wrist_link#1") + _BEYOND_WRIST_ROLL
 _BEYOND_ELBOW = ("j2_link#1", "j3_coupler#1", "gt2_pulley_90t#1") + _BEYOND_WRIST_PITCH
 
@@ -119,9 +123,10 @@ SHIFTS: tuple[LinkShift, ...] = (
               normal_z=_FOREARM.web.z0 - _FOREARM_LEGACY.web.z0),
     # the wrist roll drive: the gripper rolls about R', WristRollParams.centre_distance across from the pitch axis (along
     # wrist_link's Y, on its `side`: -Y) on the plate's underside (axis_h over its coupler face: along its -Z from the
-    # SolidWorks roll axis at EndFaceParams.axis_z), its connector bolted to the roll pulley's face (along its +X)
+    # SolidWorks roll axis at EndFaceParams.axis_z), its connector at the roll pulley's face (along its +X)
     LinkShift("wrist_roll_drive", "wrist_link#1", (-0.865418936, 0.497923174, 0.055880029),   # [REFERENCE]
-              _WRIST.plate.pitch_x + _wrist_stack(_WRIST)["z_connector"] - _CONNECTOR_CAPTURE_X, _BEYOND_WRIST_ROLL,
+              _WRIST.plate.pitch_x + _wrist_stack(_WRIST)["z_face"] + _CONNECTOR_SHIFT_STATION - _CONNECTOR_CAPTURE_X,
+              _BEYOND_WRIST_ROLL,
               (0.49688842, 0.867221144, -0.032084044), _WRIST.roll.side * _WRIST.roll.centre_distance,   # [REFERENCE] its +Y
               (-0.064435732, 0.0, -0.997921859),   # [REFERENCE] its +Z
               (_WRIST.plate.thickness - _WRIST.roll.axis_h) - _WRIST_LEGACY.end_face.axis_z),

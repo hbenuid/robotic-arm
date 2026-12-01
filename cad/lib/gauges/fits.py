@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from lib.base.params import DEFAULT as BASE
 from lib.cycloidal.layout import ring_pin_hole_dia
 from lib.cycloidal.params import DEFAULT_CONFIG as DRIVE
-from lib.fasteners import M2_CLEAR, M3_CLEAR, M4_CLEAR, M4_CLEAR_UPRIGHT, M4_NUT, M5_CLEAR, M5_NUT
+from lib.fasteners import M2_CLEAR, M3_CLEAR, M3_NUT, M4_CLEAR, M4_CLEAR_UPRIGHT, M4_NUT, M5_CLEAR, M5_NUT
 from lib.forearm.params import DEFAULT as FOREARM
 from lib.gauges.coupons import REACH, STEP, sweep
 from lib.gripper.params import DEFAULT as GRIPPER
@@ -159,7 +159,7 @@ GAUGES = (
     Gauge("m3", "screws", "M3 clearance holes", "M3 HOLE", "hole_strip", (
         Use(2.0 * _GB.hole_r, "gripper_base, gripper_jaw, gripper_pinion (PapaBravo's)"),
         Use(2.0 * GRIPPER.rack.hole_r, "gripper_rack (PapaBravo's)"),
-        Use(M3_CLEAR, "the motor screws, the wrist rotor clamp, the connector, gripper_cage, the home bracket")),
+        Use(M3_CLEAR, "the motor screws, gripper_cage, the home bracket")),
         (("depth", 4.0), ("width", 3.5), ("floor", 0.0), ("through", True)), note="Through 4."),
     Gauge("m3s", "screws", "M3 clearance holes, sideways", "M3 HOLE SIDE", "side_strip", (
         Use(2.0 * _GB.hole_r, "gripper parts (PapaBravo's)"), Use(2.0 * GRIPPER.rack.hole_r, "gripper_rack"),
@@ -169,7 +169,8 @@ GAUGES = (
         Use(M4_CLEAR_UPRIGHT, "upright at 0.20: the housing, coupler-plate, motor-leg foot, gearbox and flange screws "
                               "(snug, 0.20: measured)"),
         Use(PULLEY.hole_dia, "gt2_pulley_90t, gt2_pulley_120t (snug, 0.16: measured)"),
-        Use(_ROLL.clamp_bolt_dia, "forearm_roll_pulley (0.16), forearm_roll_shaft and j2_wall_bracket (0.20): the rotor clamp")),
+        Use(_ROLL.clamp_bolt_dia, "forearm_roll_pulley (0.16), forearm_roll_shaft and j2_wall_bracket (0.20): the rotor clamp"),
+        Use(_WROLL.bolt_dia, "wrist_roll_pulley (0.16), wrist_roll_shaft and gripper_j3_connector (0.20): the rotor's M4s")),
         (("depth", 5.0), ("width", 4.5), ("floor", 0.0), ("through", True)), note="Through 5."),
     Gauge("m4s", "screws", "M4 clearance holes, sideways", "M4 HOLE SIDE", "side_strip", (
         Use(M4_CLEAR, "the base's and base_motor_mount's posts, the motor plate's sleeve, j1_coupler's fork bolts, "
@@ -191,13 +192,13 @@ GAUGES = (
         Use(BASE.joint.head_bore, "base_motor_mount's posts (the joint's screws, printed on their side)"),
         Use(PULLEY.counterbore[0], "gt2_pulley_90t, gt2_pulley_120t (snug, 0.16: measured)"),
         Use(UPPER_ARM.arm.seat_pocket_dia, "j1_link's web (gearbox screws)"),
-        Use(_ROLL.clamp_screw.head_dia + 2.0 * _ROLL.clamp_head_clear, "j2_wall_bracket (the rotor clamp's heads)")),
+        Use(_ROLL.clamp_screw.head_dia + 2.0 * _ROLL.clamp_head_clear, "j2_wall_bracket (the rotor clamp's heads)"),
+        Use(_WROLL.clamp_screw.head_dia + 2.0 * _WROLL.clamp_head_clear, "wrist_roll_shaft (the rotor's M4 heads)")),
         (("depth", 4.5), ("width", 7.5), ("floor", 2.0), ("under", M4_CLEAR)), note="4.5 deep over an M4 hole."),
     # --- nuts
     Gauge("m3slot", "nuts", "M3 nut slots, slid in from the side", "M3 NUT SLOT", "slot_strip", (
-        Use(_GB.nut_y[1] - _GB.nut_y[0], "gripper_base's traps"),
-        Use(_WROLL.nut.af + 2.0 * _WROLL.nut_fit, "wrist_roll_pulley's connector slots")),
-        (("af", _WROLL.nut.af), ("height", _WROLL.nut.h + 0.2), ("screw", M3_CLEAR)),
+        Use(_GB.nut_y[1] - _GB.nut_y[0], "gripper_base's traps"),),
+        (("af", M3_NUT.af), ("height", M3_NUT.h + 0.2), ("screw", M3_CLEAR)),
         note="The size is the slot's width; a screw hole through each."),
     Gauge("m2hex", "nuts", "M2 nut hex pockets", "M2 NUT", "hole_strip", (
         Use(_WROLL.home.nut_pocket_af, "wrist_roll_home_fin's back: the KY-003 board's nuts (drop in)"),
@@ -207,8 +208,7 @@ GAUGES = (
     Gauge("m3hex", "nuts", "M3 nut hex pockets", "M3 NUT", "hole_strip", (
         Use(_GC.nut_af, "gripper_cage's back plate"),
         Use(BASE.home.nut.af + BASE.home.nut_clear, "base_motor_mount's plate: the home bracket's nuts (drop in)"),
-        Use(GRIPPER.jaw.nut_af, "gripper_jaw (pressed)"),
-        Use(_WROLL.clamp_nut_af, "wrist_roll_shaft: the clamp's nuts (press, upright: an estimate)")),
+        Use(GRIPPER.jaw.nut_af, "gripper_jaw (pressed)")),
         (("depth", _GC.nut_h), ("width", 6.8), ("shape", "hex"), ("floor", 1.6), ("under", M3_CLEAR)),
         note="A corner along the strip, an M3 hole under each."),
     Gauge("m4hex", "nuts", "M4 nut hex pockets", "M4 NUT", "hole_strip", (
@@ -219,6 +219,7 @@ GAUGES = (
                                     "measured)"),
         Use(BASE.joint.nut_pocket_af, "the base's posts (press)"),
         Use(_ROLL.clamp_nut_af, "forearm_roll_shaft: the clamp's nuts (press, upright, 0.20: measured)"),
+        Use(WRIST.connector.nut_af, "gripper_j3_connector: the wrist roll rotor's nuts (press, upright, 0.20)"),
         Use(_D.housing.bolt_nut_pocket_af, "j1_link's housing nuts, the output hub (captive)")),
         (("depth", M4_NUT.h + 0.2), ("width", 8.4), ("shape", "hex"), ("floor", 1.6), ("under", M4_CLEAR)),
         note="Upright; the press size sideways too (next)."),

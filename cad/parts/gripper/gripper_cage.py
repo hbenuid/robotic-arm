@@ -1,5 +1,5 @@
 """gripper_cage - the gripper's bracket, designed here (no reference): a back plate on the MG996R's back that bolts onto
-gripper_j3_connector's plate (4x M3 x 8 from the connector's flange side, into nuts slid into slots from the plate's
+gripper_j3_connector (4x M3 x 6 from the connector's pulley side, into nuts slid into slots from the back plate's
 edges), two side walls along the servo's case, and an ear on each pair of the servo's tabs over the base's posts - the
 tab screws (M3) clamp ear, tab and post together into the posts' nut traps, put in through the back plate's access
 holes; the servo's cable runs in a slot in the back plate to the axis, its plug through the hole there and on through
@@ -8,8 +8,9 @@ CageParams), in the gripper base's frame (lib/gripper/params.py BaseParams: the 
 +z).
 
 Assembly: the servo into the cage (its back on the back plate), the base on its tabs, the tab screws through the
-access holes; then the cage onto the connector's plate (already on the wrist roll pulley), its screws from the flange
-side. docs/open_issues.md: a design not yet printed.
+access holes; then, on the bench, the cage onto the connector, its screws from the connector's pulley side (the servo
+sits over them) - and the connector with the gripper onto the wrist roll pulley. docs/open_issues.md: a design not yet
+printed.
 """
 import pathlib
 

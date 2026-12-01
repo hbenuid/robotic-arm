@@ -303,20 +303,16 @@ from lib.forearm.layout import clamp_points as _roll_clamp_points  # noqa: E402
 _ROLL_CLAMP = len(_roll_clamp_points(_FOREARM))
 ROLL_CLAMP_SCREWS_MASS_G = STEEL_DENSITY * _ROLL_CLAMP * shcs_volume(_FOREARM.drive.clamp_screw, _FOREARM.drive.clamp_screw_len)   # 24.1, 4x M4x50
 ROLL_CLAMP_NUTS_MASS_G = STEEL_DENSITY * _ROLL_CLAMP * nut_volume(_FOREARM.drive.clamp_nut)                                    # 3.0, 4x M4
-# the wrist roll's: the pancake's M3 (parts/wrist/wrist_roll_motor_screws), the rotor clamp's and the connector's M3 + nuts
-# (parts/wrist/wrist_roll_{clamp,connector}_{screws,nuts}; lib/wrist/params.py WristRollParams, ConnectorParams), likewise
+# the wrist roll's: the pancake's M3 (parts/wrist/wrist_roll_motor_screws) and the rotor's M4 + nuts
+# (parts/wrist/wrist_roll_clamp_{screws,nuts}; lib/wrist/params.py WristRollParams), likewise
 from lib.wrist.layout import clamp_points as _wrist_clamp_points  # noqa: E402
-from lib.wrist.layout import connector_bolt_points_module as _wrist_connector_points  # noqa: E402
 from lib.wrist.layout import pad_bolt_points as _wrist_pad_points  # noqa: E402
 
-_WRIST_CLAMP, _WRIST_CONNECTOR = len(_wrist_clamp_points(_WRIST)), len(_wrist_connector_points(_WRIST))
+_WRIST_CLAMP = len(_wrist_clamp_points(_WRIST))
 WRIST_ROLL_MOTOR_SCREWS_MASS_G = (STEEL_DENSITY * len(_wrist_pad_points(_WRIST))
                                   * shcs_volume(_WRIST.roll.pad_screw, _WRIST.roll.pad_screw_len))                        # 3.8, 4x M3x8
-WRIST_ROLL_CLAMP_SCREWS_MASS_G = STEEL_DENSITY * _WRIST_CLAMP * shcs_volume(_WRIST.roll.clamp_screw, _WRIST.roll.clamp_screw_len)   # 9.8, 4x M3x35
-WRIST_ROLL_CLAMP_NUTS_MASS_G = STEEL_DENSITY * _WRIST_CLAMP * nut_volume(_WRIST.roll.nut)                                      # 1.4, 4x M3
-WRIST_ROLL_CONNECTOR_SCREWS_MASS_G = (STEEL_DENSITY * _WRIST_CONNECTOR
-                                      * shcs_volume(_WRIST.connector.screw, _WRIST.connector.bolt_len))                   # 4.2, 4x M3x10
-WRIST_ROLL_CONNECTOR_NUTS_MASS_G = STEEL_DENSITY * _WRIST_CONNECTOR * nut_volume(_WRIST.roll.nut)                              # 1.4, 4x M3
+WRIST_ROLL_CLAMP_SCREWS_MASS_G = STEEL_DENSITY * _WRIST_CLAMP * shcs_volume(_WRIST.roll.clamp_screw, _WRIST.roll.clamp_screw_len)   # 18.2, 4x M4x35
+WRIST_ROLL_CLAMP_NUTS_MASS_G = STEEL_DENSITY * _WRIST_CLAMP * nut_volume(_WRIST.roll.nut)                                      # 3.0, 4x M4
 # the gripper's (parts/gripper/gripper_{rack,tab,cage}_{screws,nuts}, gripper_horn_screw; lib/gripper/params.py
 # FastenerParams), likewise - a rack's set is one occurrence each (one per jaw: its 2 screws, its 2 nuts)
 from lib.gripper.layout import cage_screw_points as _gripper_cage_points  # noqa: E402
@@ -329,7 +325,7 @@ GRIPPER_RACK_SCREWS_MASS_G = STEEL_DENSITY * _G_RACK * shcs_volume(_GF.screw, _G
 GRIPPER_RACK_NUTS_MASS_G = STEEL_DENSITY * _G_RACK * nut_volume(_GF.nut)                      # 0.7, 2x M3 (each jaw)
 GRIPPER_TAB_SCREWS_MASS_G = STEEL_DENSITY * _G_TAB * shcs_volume(_GF.screw, _GF.tab_len)      # 4.7, 4x M3x12
 GRIPPER_TAB_NUTS_MASS_G = STEEL_DENSITY * _G_TAB * nut_volume(_GF.nut)                        # 1.4, 4x M3
-GRIPPER_CAGE_SCREWS_MASS_G = STEEL_DENSITY * _G_CAGE * shcs_volume(_GF.screw, _GF.cage_len)   # 3.8, 4x M3x8
+GRIPPER_CAGE_SCREWS_MASS_G = STEEL_DENSITY * _G_CAGE * shcs_volume(_GF.screw, _GF.cage_len)   # 3.4, 4x M3x6
 GRIPPER_CAGE_NUTS_MASS_G = STEEL_DENSITY * _G_CAGE * nut_volume(_GF.nut)                      # 1.4, 4x M3
 GRIPPER_HORN_SCREW_MASS_G = STEEL_DENSITY * pan_volume(_GF.horn, _GF.horn_len)                # 0.8, M3x6 pan head
 # the roll frame's back panel's magnets (parts/joints/roll_back_magnets; lib/forearm/params.py BackPanelParams): plain

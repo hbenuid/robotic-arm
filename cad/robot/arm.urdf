@@ -170,9 +170,9 @@
   </link>
   <link name="wrist_pitch_link">
     <inertial>
-      <origin xyz="0.001197 0.012973 0.007721" rpy="0 0 0" />
-      <mass value="0.45076" />
-      <inertia ixx="5.081675e-04" ixy="-2.674791e-05" ixz="-6.841652e-06" iyy="2.731091e-04" iyz="-4.289335e-05" izz="3.499751e-04" />
+      <origin xyz="0.001189 0.012968 0.007714" rpy="0 0 0" />
+      <mass value="0.450668" />
+      <inertia ixx="5.079910e-04" ixy="-2.665318e-05" ixz="-6.719102e-06" iyy="2.728619e-04" iyz="-4.281017e-05" izz="3.497666e-04" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -189,9 +189,9 @@
   </link>
   <link name="wrist_roll_link">
     <inertial>
-      <origin xyz="0.00473 0.000081 0.027896" rpy="0 0 0" />
-      <mass value="0.164391" />
-      <inertia ixx="1.586101e-04" ixy="1.686040e-08" ixz="-1.225658e-05" iyy="1.841654e-04" iyz="2.434910e-07" izz="4.767391e-05" />
+      <origin xyz="0.005024 0.000085 0.025684" rpy="0 0 0" />
+      <mass value="0.154796" />
+      <inertia ixx="1.222328e-04" ixy="2.014894e-08" ixz="-9.321991e-06" iyy="1.485092e-04" iyz="2.364751e-07" izz="4.390759e-05" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -290,14 +290,14 @@
   <joint name="jaw_a" type="prismatic">
     <parent link="wrist_roll_link" />
     <child link="jaw_a_link" />
-    <origin xyz="0 0 0.06835" rpy="0 -1.570796 0" />
+    <origin xyz="0 0 0.06235" rpy="0 -1.570796 0" />
     <axis xyz="0 0 1" />
     <limit lower="-0.0105" upper="0.0105" effort="20" velocity="0.05" />
   </joint>
   <joint name="jaw_b" type="prismatic">
     <parent link="wrist_roll_link" />
     <child link="jaw_b_link" />
-    <origin xyz="0 0 0.06835" rpy="0 -1.570796 0" />
+    <origin xyz="0 0 0.06235" rpy="0 -1.570796 0" />
     <axis xyz="0 0 1" />
     <limit lower="-0.0105" upper="0.0105" effort="20" velocity="0.05" />
     <mimic joint="jaw_a" multiplier="-1" offset="0" />
@@ -305,6 +305,6 @@
   <joint name="tool0_joint" type="fixed">
     <parent link="wrist_roll_link" />
     <child link="tool0" />
-    <origin xyz="0 0 0.12365" rpy="0 0 0" />
+    <origin xyz="0 0 0.11765" rpy="0 0 0" />
   </joint>
 </robot>

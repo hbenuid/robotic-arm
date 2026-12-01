@@ -20,8 +20,6 @@ from lib.wrist.layout import (
     board_window,
     clamp_nut_pocket,
     clamp_points,
-    connector_bolt_points_module,
-    face_nut_pocket,
     module_frame_in_host,
     motor_pocket,
     pad_bolt_points,
@@ -91,7 +89,7 @@ def test_what_the_drive_replaced():
     assert "brack_for_hand_cmap" in {s["label"] for s in P.DATA["skipped"]}
     assert F.LINKS["wrist_pitch_link"][-1] == "wrist_roll_drive#1:stator" and F.LINKS["wrist_roll_link"][0] == "wrist_roll_drive#1:rotor"
     assert M.BODIES["rotor"] == {"wrist_roll_shaft", "wrist_roll_pulley", "wrist_roll_clamp_screws", "wrist_roll_clamp_nuts",
-                                 "wrist_roll_connector_screws", "wrist_roll_connector_nuts", "wrist_roll_home_magnet"}
+                                 "wrist_roll_home_magnet"}
     assert M.BODIES["stator"] == {"bearing_6806", "nema17_pancake", "wrist_roll_motor_screws", "mks_servo42d", "gt2_pulley_20t",
                                   "wrist_roll_belt", "wrist_back_panel", "wrist_back_magnets", "wrist_roll_home_fin",
                                   "ky003_hall_sensor", "wrist_roll_home_board_screws", "wrist_roll_home_board_nuts"}
@@ -116,7 +114,9 @@ def test_stack():
     assert S["z_front"] - S["z_pad_seat"] == D.pad_cbore_depth and S["z_pad_seat"] - S["z_motor_face"] == 4.0
     # the bay, bored on through the rear: the plate's coupler face 4+ mm under it, bearing 1 through it with the shaft;
     # the frame's rear at the tower's far side the station the wrist pitch's +38 deg limit was set against
-    assert S["z_bay"] == pytest.approx(S["z_shaft_end"] - (S["z_meet"] - S["z_bearing_1"]) - D.bay_clear)
+    # the bay's floor held where the former shaft put it (the frame unchanged), the shaft's way in from behind clear
+    assert S["z_bay"] == pytest.approx(S["z_bearing_1"] - D.bay_depth) == pytest.approx(-12.6)
+    assert S["z_bay"] <= S["z_shaft_end"] - (S["z_meet"] - S["z_bearing_1"]) - D.bay_clear
     assert S["z_rear"] == pytest.approx(S["z_bay"] - D.tower_wall)
     assert -D.bay_r - S["x_coupler"] >= 4.0 and D.bay_r > D.bearing_od / 2.0 + 1.0
     # the closed far face: its wall's inside outside the pancake's body and the board's housing, 7+ thick, past the plug's
@@ -163,33 +163,21 @@ def test_the_belt_is_a_stock_length_at_the_slots_middle():
 
 
 def test_the_rotor_walls():
-    """Inside the band's core the clamp's M3 between the cable bore and the core (1+ mm each side); in the face the
-    connector's nut pockets clear of the clamp's counterbores; the clamp's nut pockets closed in the shaft's flange."""
+    """Inside the band's core the rotor's M4s between the cable bore and the core (1.15 each side). An M4's head and nut
+    are wider than that wall: the heads' counterbores in the shaft and the nuts' pockets in the connector open into the
+    cable bore - a clean cut through, no knife edge (0.5 / 0.3 past the bore's wall, as the forearm roll's nut slots) -
+    and their outer sides keep a wall to the shaft's journal and to the connector's flats."""
     r_core, r_bore, r_bolt = D.ring_core_dia / 2.0, D.bore / 2.0, D.bolt_dia / 2.0
     head = D.clamp_screw.head_dia / 2.0 + D.clamp_head_clear
+    af, z0, z1 = clamp_nut_pocket(DEFAULT)
     for x, y in clamp_points(DEFAULT):
         r = math.hypot(x, y)
-        assert r + r_bolt <= r_core - 1.0 + 1e-9 and r - r_bolt >= r_bore + 1.0
-        assert r - head - r_bore >= 0.8 - 1e-9          # the heads' counterbores two beads off the cable bore
-    r_in, r_out, z0, z1 = face_nut_pocket(DEFAULT)
-    assert r_out > D.face_dia / 2.0 and S["z_ring_end"] < z0 < z1 < S["z_face"]   # open to the rim, a floor and a roof
-    half = D.nut.af / 2.0 + D.nut_fit
-    for bx, by in connector_bolt_points_module(DEFAULT):
-        a = math.atan2(by, bx)
-        for cx, cy in clamp_points(DEFAULT):
-            # the clamp head's counterbore off the nut pocket's slot - a rectangle from r_in outward, half wide - in the
-            # slot's frame (u along it, v across)
-            u, v = cx * math.cos(a) + cy * math.sin(a), -cx * math.sin(a) + cy * math.cos(a)
-            d = math.hypot(max(r_in - u, 0.0), max(abs(v) - half, 0.0))
-            assert d - head >= 1.0, (bx, by, cx, cy)
-    # the clamp's nut pockets closed hexes (the press estimate, a flat toward the bore): the inner flat two beads off the
-    # cable bore (the printability check's floor 0.8), the outer corners inside the flange's rim
-    af, z0, z1 = clamp_nut_pocket(DEFAULT)
-    clamp_r = D.clamp_circle_dia / 2.0
-    assert af == D.clamp_nut_af and af > D.nut.af
-    assert clamp_r - af / 2.0 - r_bore >= 1.0 - 1e-9
-    assert D.collar_od / 2.0 - math.hypot(clamp_r + af / 2.0, af / (2.0 * math.sqrt(3.0))) >= 1.0
-    assert (z0, z1) == (S["z_shaft_end"], S["z_clamp_nut_seat"])
+        assert r + r_bolt == pytest.approx(r_core - 1.15) and r - r_bolt == pytest.approx(r_bore + 1.15)
+        assert r_bore - (r - head) == pytest.approx(0.5)                     # the heads' counterbores: through the bore's wall
+        assert r_bore - (r - af / 2.0) == pytest.approx(0.3)                 # the nuts' pockets' flat: likewise
+        assert (D.bearing_bore + D.journal_add) / 2.0 - (r + head) >= 3.0    # the journal round the counterbores
+    assert af == DEFAULT.connector.nut_af > D.nut.af
+    assert (z0, z1) == (S["z_clamp_nut"], S["z_gripper"])
 
 
 def test_the_connector_turns_with_the_gripper():
@@ -207,7 +195,7 @@ def test_the_connector_turns_with_the_gripper():
     assert math.degrees(math.atan2(x.Y, x.X)) == pytest.approx(D.connector_turn_deg, abs=1e-3) and abs(x.Z) < 1e-6
     assert (y - Vector(0, 0, -1)).length < 1e-6                     # its hub-side +Y back along R', toward the pulley
     assert (m.position.X, m.position.Y) == pytest.approx((0.0, 0.0), abs=1e-3)
-    assert m.position.Z == pytest.approx(S["z_connector"] + DEFAULT.connector.plate_t, abs=1e-3)   # its plate on the hub
+    assert m.position.Z == pytest.approx(S["z_gripper"], abs=1e-3)   # the connector's gripper face, flat on the pulley
 
 
 @pytest.fixture(scope="module")
@@ -240,8 +228,8 @@ def test_totals_and_bodies(module):
 def test_module_colors(module):
     """Standalone: every part in its colour, as in the arm (tests/helpers.py part_colours)."""
     assert module.label == "wrist_roll_drive"
-    assert part_colours(module) == {True: 16, False: 4}   # 2 bearings, the pancake, its board, its 20T, the belt, the magnets,
-    #                                                       the 5 screw and nut sets, the KY-003, its screws, its nuts, the
+    assert part_colours(module) == {True: 14, False: 4}   # 2 bearings, the pancake, its board, its 20T, the belt, the magnets,
+    #                                                       the 3 screw and nut sets, the KY-003, its screws, its nuts, the
     #                                                       home magnet / the shaft, the pulley, the back panel, the home
     #                                                       sensor's fin
 
@@ -294,11 +282,17 @@ def test_the_rotor_turns_clear_of_the_frame(module, frame):
 
 
 @pytest.mark.slow
-def test_the_clamp_nut_pockets(module):
-    """Each clamp nut's pocket in the shaft's flange a closed hex on its screw's axis, a flat toward the bore: open inside
-    its flats (along the radius) and its corners (across it), the flange outside them - and between the inner flat and
-    the bore -, open at the shaft's rear face."""
-    shaft = _leaf(module, "wrist_roll_shaft")
+def test_the_clamp_nut_pockets():
+    """Each M4 nut's pocket in the connector (where the gripper module puts it, in the module frame) a closed hex on its
+    screw's axis, a flat toward the bore: open inside its flats (along the radius) and its corners (across it), the
+    connector outside them - but at the inner flat, which opens into the cable bore -, open at the gripper face, the
+    connector whole under it (nut_floor) but for the screw's hole."""
+    from assemblies import gripper
+    from assemblies._occurrences import row_location
+    from lib.wrist.layout import gripper_frame_in_module
+
+    (row,) = [placement for part, _, placement in gripper.OCCURRENCES if part == "gripper_j3_connector"]
+    conn = built.part("gripper_j3_connector").moved(to_location(gripper_frame_in_module(DEFAULT)) * row_location(row))
     af, z0, z1 = clamp_nut_pocket(DEFAULT)
     zn, flat, corner = (z0 + z1) / 2.0, af / 2.0, af / math.sqrt(3.0)
     for x, y in clamp_points(DEFAULT):
@@ -306,11 +300,12 @@ def test_the_clamp_nut_pockets(module):
         u, t = (x / rc, y / rc), (-y / rc, x / rc)                                 # radial (to a flat), tangential (to a corner)
         for k, reach in ((u, flat), (t, corner)):
             for s in (1.0, -1.0):
-                assert not is_inside(shaft, x + s * (reach - 0.2) * k[0], y + s * (reach - 0.2) * k[1], zn)
-                assert is_inside(shaft, x + s * (reach + 0.3) * k[0], y + s * (reach + 0.3) * k[1], zn)
-        r_wall = (D.bore / 2.0 + rc - flat) / 2.0
-        assert is_inside(shaft, r_wall * u[0], r_wall * u[1], zn)
-        assert not is_inside(shaft, x + (flat - 0.2) * u[0], y + (flat - 0.2) * u[1], z0 + 0.2)   # open at the rear face
+                assert not is_inside(conn, x + s * (reach - 0.2) * k[0], y + s * (reach - 0.2) * k[1], zn)
+                if (k, s) != (u, -1.0):
+                    assert is_inside(conn, x + s * (reach + 0.3) * k[0], y + s * (reach + 0.3) * k[1], zn)
+        assert rc - flat < D.bore / 2.0                                             # the inner flat past the bore's wall
+        assert not is_inside(conn, x + (flat - 0.2) * u[0], y + (flat - 0.2) * u[1], z1 - 0.2)   # open at the gripper face
+        assert is_inside(conn, x + (flat - 0.2) * u[0], y + (flat - 0.2) * u[1], (S["z_connector"] + z0) / 2.0)
 
 
 @pytest.mark.slow

@@ -1,14 +1,16 @@
 """build123d builder of gripper_j3_connector (ConnectorParams) in its SolidWorks part frame: the plate in the x-z plane,
 y 0 .. plate_t, its +Y face toward the wrist roll's output. LEGACY: the plate and the boss, two bodies as SolidWorks
-modelled them, the boss's 20-tooth bore (and its recess into the plate) as the circle of its area. DEFAULT: one body -
-the plate and the hub bolted to the wrist roll pulley's face (lib/wrist/roll.py), the cable bore through both."""
+modelled them, the boss's 20-tooth bore (and its recess into the plate) as the circle of its area. DEFAULT (seated): one
+body - the plate, thicker, flat on the wrist roll pulley's face (lib/wrist/roll.py): the cage screws' counterbores in its
++Y (pulley) side, the rotor's 4x M4 through it into nut pockets open on its gripper face (y 0), the cable bore."""
 from __future__ import annotations
 
 import build123d as bd
 
-from lib.geom import align_min, single_solid
+from lib.fasteners import M3_SHCS
+from lib.geom import align_min, cylinder, nut_pocket, single_solid
 from lib.units import NUDGE
-from lib.wrist.layout import connector_bolt_points
+from lib.wrist.layout import clamp_points_in_plate
 from lib.wrist.params import DEFAULT, WristConfig
 
 
@@ -28,26 +30,27 @@ def _plate(cfg: WristConfig):
     return plate
 
 
+def _seated_cuts(cfg: WristConfig):
+    """The seated plate's cuts, built in a frame L with Z along -Y (L = (x, z, -y): R' toward the gripper, the plate from
+    z = -plate_t (its pulley side) to 0 (its gripper face)) so lib.geom's Z-axis cutters serve, then turned into the part
+    frame: the cable bore; each cage screw's head counterbore from the pulley side; each M4's hole and its nut's closed
+    hex pocket from nut_floor over the pulley side out through the gripper face, a flat toward the bore."""
+    c, d = cfg.connector, cfg.roll
+    t = c.plate_t
+    head_depth = M3_SHCS.head_h + c.cage_head_clear               # the cage screw's head (3) + clear
+    cuts = [cylinder(c.bore / 2.0, t + 2 * NUDGE, z0=-t - NUDGE)]
+    for x, z, _dia in c.holes:
+        cuts.append(cylinder(c.cage_head_bore / 2.0, head_depth + NUDGE, (x, z), z0=-t - NUDGE))
+    for x, z in clamp_points_in_plate(cfg):
+        cuts.append(cylinder(d.bolt_dia / 2.0, t + 2 * NUDGE, (x, z), z0=-t - NUDGE))
+        cuts.append(nut_pocket(x, z, c.nut_af, -t + c.nut_floor, NUDGE))
+    return bd.Rot(90.0, 0.0, 0.0) * bd.Compound(cuts)                # L (x, y, z) -> part (x, -z, y)
+
+
 def build_connector(cfg: WristConfig = DEFAULT):
     c = cfg.connector
-    if not c.hub:
+    if not c.seated:
         plate = _plate(cfg) - _y_cylinder(c.bore_r_eq, c.plate_t - c.recess_depth, c.plate_t + NUDGE)
         boss = _y_cylinder(c.boss_dia / 2.0, c.plate_t, c.boss_y1) - _y_cylinder(c.bore_r_eq, c.plate_t - NUDGE, c.boss_y1 + NUDGE)
         return bd.Compound([single_solid(plate), single_solid(boss)])
-    y_flange = c.plate_t + c.hub_head_room
-    y_end = c.plate_t + c.hub_len
-    body = _plate(cfg) + _y_cylinder(c.hub_core_dia / 2.0, c.plate_t - NUDGE, y_flange + NUDGE)
-    body = body + _y_cylinder(c.hub_flange_dia / 2.0, y_flange, y_end)
-    body = body - _y_cylinder(c.hub_bore / 2.0, -NUDGE, y_end + NUDGE)
-    # the 4x M3 through the flange (their heads between it and the plate); a notch in the flange's rim over each pair of
-    # the plate's holes (a slot round both: one hole's notch alone would leave a sliver between them), so a key reaches
-    # the servo holder's and the cover's screws past it
-    for x, z in connector_bolt_points(cfg):
-        body = body - _y_cylinder(cfg.roll.bolt_dia / 2.0, y_flange - NUDGE, y_end + NUDGE, (x, z))
-    for z in sorted({hz for _, hz, _ in c.holes}):
-        xs = [hx for hx, hz, _ in c.holes if hz == z]
-        for x in xs:
-            body = body - _y_cylinder(c.notch_r, y_flange - NUDGE, y_end + NUDGE, (x, z))
-        body = body - bd.Pos((min(xs) + max(xs)) / 2.0, (y_flange + y_end) / 2.0, z) * bd.Box(
-            max(xs) - min(xs), y_end - y_flange + 2 * NUDGE, 2.0 * c.notch_r)
-    return single_solid(body)
+    return single_solid(_plate(cfg) - _seated_cuts(cfg))

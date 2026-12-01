@@ -6,7 +6,7 @@ import math
 
 from lib.belts import GT2_PULLEY_20T_TEETH, pulley_circle
 from lib.datum import angles, compose
-from lib.fasteners import M3_PITCH
+from lib.fasteners import M4_PITCH
 from lib.motors import MKS_PLUG_ROOM, MKS_SERVO42D_HEADERS
 from lib.sensors import (
     A3144_HALL_DEPTH,
@@ -70,9 +70,9 @@ def stack_positions(cfg: WristConfig = DEFAULT) -> dict[str, float]:
     """Module-frame stations of the drive (the frame, the pulley and the shaft builders emit their geometry at these
     stations, their rows at 0). Along Z: the pancake centred on the pitch axis (its body's middle at z 0), its 20T's
     band where the 40T's is; from the band back: the band's rear flange, run_gap, bearing 2 (just under the front face), the lip,
-    bearing 1, the shaft behind it - its rear face at the rotor clamp's tips -, the bay; from the band forward the face
-    the connector bolts to. Along X: the plate's coupler face and free face under R'. Every number a row or a test
-    needs comes from here."""
+    bearing 1, the shaft behind it - its rear face where the rotor's M4 heads sit flush -, the bay; from the band forward
+    the face, the connector flat on it, the M4s' nuts in it (their tips set the heads' seat, and so the shaft's rear
+    face). Along X: the plate's coupler face and free face under R'. Every number a row or a test needs comes from here."""
     d, p = cfg.roll, cfg.roll.pancake
     z_motor_face = p.body_length / 2.0                            # 11.5: the body centred on the pitch axis
     z_ring_mid = z_motor_face + d.t20                             # 23.95: the 20T's band = the 40T's
@@ -86,13 +86,13 @@ def stack_positions(cfg: WristConfig = DEFAULT) -> dict[str, float]:
     z_meet = z_lip + d.lip / 2.0                                  # 10.25: the two hubs meet in the lip's middle
     z_ring_end = z_ring + d.ring_width + d.ring_flange_t          # 28.65: the band's front flange
     z_face = z_ring_end + d.face_t                                # 34.65: the pulley's face (the connector's seat)
-    z_clamp_head = z_face - d.clamp_screw.head_h - d.clamp_head_clear   # 31.4: the clamp's counterbores' floor
-    z_shaft_end = z_clamp_head - d.clamp_screw_len               # -3.6: the clamp's tips = the shaft's rear face
-    z_clamp_nut = z_shaft_end + 2 * M3_PITCH                      # -2.6: each clamp nut's far face
-    z_bay = z_shaft_end - (z_meet - z_bearing_1) - d.bay_clear    # -12.6: the bay's floor - room to slide the shaft in
+    z_clamp_nut = z_face + cfg.connector.nut_floor                # 35.65: each M4 nut's seat (toward the head), in the connector
+    z_clamp_tip = z_clamp_nut + d.nut.h + 2 * M4_PITCH            # 40.25: the M4s' tips, 2 pitches past the nuts
+    z_clamp_head = z_clamp_tip - d.clamp_screw_len                # 5.25: their heads' bearing face, the counterbores' floor in the shaft
+    z_shaft_end = z_clamp_head - d.clamp_screw.head_h - d.clamp_head_clear   # 1.0: the shaft's rear face, the heads flush with it
+    z_bay = z_bearing_1 - d.bay_depth                             # -12.6: the bay's floor (held there: the frame unchanged)
     z_motor_rear = z_motor_face - p.body_length                   # -11.5
     z_pocket_rear = z_motor_rear - d.motor_drop - d.pocket_rear   # -13.75
-    z_face_nut = z_face - d.face_nut_depth - d.nut.h              # 31.25: each connector nut's far face
     x_coupler = -d.axis_h                                         # -27: the plate's coupler face
     x_free = cfg.plate.thickness - d.axis_h                       # -22: its free face, the pocket's floor
     return {
@@ -101,15 +101,14 @@ def stack_positions(cfg: WristConfig = DEFAULT) -> dict[str, float]:
         #                                                           wrist pitch's lower limit first meets); behind the pocket the
         #                                                           board's window (board_window) - no wall
         "z_board_back": z_motor_rear - d.board_stack,             # -25.6: the MKS board's back, 11 behind the frame's rear
-        "z_bay": z_bay, "z_shaft_end": z_shaft_end, "z_clamp_nut": z_clamp_nut,
-        "z_clamp_nut_seat": z_clamp_nut + d.nut.h,                # -0.2: its bearing face, toward the pulley
+        "z_bay": z_bay, "z_shaft_end": z_shaft_end, "z_clamp_head": z_clamp_head,
         "z_shoulder_1": z_bearing_1 - d.run_gap,                  # 1.25: the shaft's Ø33 shoulder on bearing 1's inner ring
         "z_bearing_1": z_bearing_1, "z_lip": z_lip, "z_meet": z_meet, "z_bearing_2": z_bearing_2, "z_boss": z_boss,
         "z_ring_flange_1": z_ring_flange_1, "z_ring": z_ring, "z_ring_mid": z_ring_mid, "z_ring_end": z_ring_end,
-        "z_face": z_face, "z_clamp_head": z_clamp_head, "z_face_nut": z_face_nut,
-        "z_face_nut_seat": z_face_nut + d.nut.h,                  # 33.65: its bearing face, toward the connector
-        "z_connector": z_face + cfg.connector.hub_len,            # 41.9: the connector plate's hub-side face
-        "z_connector_head": z_face + cfg.connector.hub_flange_t,  # 38.65: its flange's plate side, the 4x M3's heads on it
+        "z_face": z_face,
+        "z_connector": z_face,                                    # 34.65: the connector's pulley side, flat on the face
+        "z_gripper": z_face + cfg.connector.plate_t,              # 40.4: its gripper face - the cage's back plate on it
+        "z_clamp_nut": z_clamp_nut, "z_clamp_nut_far": z_clamp_nut + d.nut.h, "z_clamp_tip": z_clamp_tip,
         "z_motor_face": z_motor_face, "z_motor_rear": z_motor_rear, "z_pocket_rear": z_pocket_rear,
         "z_front": z_motor_face + d.pad_t,                        # 18.5: the plate's front face = the frame's front face (it
         #                                                           prints on it: nothing stands proud), the pancake's M3 heads flush
@@ -233,53 +232,49 @@ def roll_belt_loop(cfg: WristConfig = DEFAULT) -> list[tuple[float, float, float
 
 
 def clamp_points(cfg: WristConfig = DEFAULT) -> list[tuple[float, float]]:
-    """The rotor clamp's 4x M3 in the module x-y plane: on clamp_circle_dia, from clamp_angle_deg."""
+    """The rotor's 4x M4 in the module x-y plane: on clamp_circle_dia, from clamp_angle_deg."""
     d = cfg.roll
     r = d.clamp_circle_dia / 2.0
     return [(r * math.cos(math.radians(d.clamp_angle_deg + 90.0 * k)), r * math.sin(math.radians(d.clamp_angle_deg + 90.0 * k)))
             for k in range(4)]
 
 
+def module_to_plate(x: float, y: float, cfg: WristConfig = DEFAULT) -> tuple[float, float]:
+    """A module (x, y) in gripper_j3_connector's plate (x, z): the plate's (x, z) axes are the module's (x, y) turned
+    connector_turn_deg about R' (plate_to_module undoes it)."""
+    a = math.radians(cfg.roll.connector_turn_deg)
+    return (x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a))
+
+
+def plate_to_module(x: float, z: float, cfg: WristConfig = DEFAULT) -> tuple[float, float]:
+    """A plate (x, z) of gripper_j3_connector in the module's x-y plane."""
+    a = math.radians(cfg.roll.connector_turn_deg)
+    return (x * math.cos(a) - z * math.sin(a), x * math.sin(a) + z * math.cos(a))
+
+
+def clamp_points_in_plate(cfg: WristConfig = DEFAULT) -> list[tuple[float, float]]:
+    """The rotor's 4x M4 in gripper_j3_connector's plate (x, z)."""
+    return [module_to_plate(x, y, cfg) for x, y in clamp_points(cfg)]
+
+
 def clamp_nut_pocket(cfg: WristConfig = DEFAULT) -> tuple[float, float, float]:
-    """(af, z0, z1) of each clamp nut's pocket in the shaft's flange: a closed hex on the screw's axis, clamp_nut_af
-    across flats, a flat toward the bore (lib/geom.py nut_pocket); from the shaft's rear face (open: the nut goes in
-    there) to the nut's bearing face."""
-    d, S = cfg.roll, stack_positions(cfg)
-    return d.clamp_nut_af, S["z_shaft_end"], S["z_clamp_nut_seat"]
+    """(af, z0, z1) of each M4 nut's pocket in the connector, in the module: a closed hex on the screw's axis, nut_af
+    across flats, a flat toward the bore (lib/geom.py nut_pocket); from the nut's seat (nut_floor over the pulley's face)
+    out through the connector's gripper face (open: the nut goes in there)."""
+    S = stack_positions(cfg)
+    return cfg.connector.nut_af, S["z_clamp_nut"], S["z_gripper"]
 
 
 def gripper_frame_in_module(cfg: WristConfig = DEFAULT) -> tuple:
     """The gripper module's frame (assemblies/gripper.py, lib/gripper/layout.py) as data in this drive's module frame: on
-    R' at gripper_j3_connector's plate's gripper face (z_connector + its plate), turned with the connector's plate - the
-    gripper's +Y (the jaws' travel) the plate's -z, at connector_turn_deg - 180 about R'."""
-    return ((0.0, 0.0, stack_positions(cfg)["z_connector"] + cfg.connector.plate_t), (0.0, 0.0, cfg.roll.connector_turn_deg - 180.0))
+    R' at gripper_j3_connector's gripper face (z_gripper), turned with the connector's plate - the gripper's +Y (the
+    jaws' travel) the plate's -z, at connector_turn_deg - 180 about R'."""
+    return ((0.0, 0.0, stack_positions(cfg)["z_gripper"]), (0.0, 0.0, cfg.roll.connector_turn_deg - 180.0))
 
 
 def gripper_frame_in_host(cfg: WristConfig = DEFAULT) -> tuple:
     """The gripper module's frame as data in wrist_link's part frame (lib/mounts.py ModuleMount "gripper#1")."""
     return compose(module_frame_in_host(cfg), gripper_frame_in_module(cfg))
-
-
-def connector_bolt_points(cfg: WristConfig = DEFAULT) -> list[tuple[float, float]]:
-    """The connector's 4x M3 in its plate's (x, z) (gripper_j3_connector's frame): on bolt_circle_dia at bolt_deg."""
-    c = cfg.connector
-    r = c.bolt_circle_dia / 2.0
-    return [(r * math.cos(math.radians(a)), r * math.sin(math.radians(a))) for a in c.bolt_deg]
-
-
-def connector_bolt_points_module(cfg: WristConfig = DEFAULT) -> list[tuple[float, float]]:
-    """The same 4 bolts in the module x-y plane (the pulley's face): the connector's plate turned connector_turn_deg
-    about R' (its (x, z) plate axes a rotation of the module's (x, y))."""
-    a = math.radians(cfg.roll.connector_turn_deg)
-    return [(x * math.cos(a) - z * math.sin(a), x * math.sin(a) + z * math.cos(a)) for x, z in connector_bolt_points(cfg)]
-
-
-def face_nut_pocket(cfg: WristConfig = DEFAULT) -> tuple[float, float, float, float]:
-    """(r_in, r_out, z0, z1) of each connector nut's pocket in the pulley's face, radially along its bolt's angle: from
-    the nut's inner corner (less nut_fit) out through the face's rim; from nut_fit under the nut to its bearing face."""
-    d, c, S = cfg.roll, cfg.connector, stack_positions(cfg)
-    r_in = c.bolt_circle_dia / 2.0 - d.nut.af / math.sqrt(3.0) - d.nut_fit
-    return r_in, d.face_dia / 2.0 + 1.0, S["z_face_nut"] - d.nut_fit, S["z_face_nut_seat"]
 
 
 # --- the home sensor (WristRollHomeParams): the KY-003 upright beside the pulley's face on the module's +X, its fin, the
@@ -308,6 +303,13 @@ def home_sensor_frame(cfg: WristConfig = DEFAULT) -> tuple:
     origin = tuple(hall[i] - sum(_SENSOR_AXES[k][i] * local[k] for k in range(3)) for i in range(3))
     rows = tuple(tuple(_SENSOR_AXES[j][i] for j in range(3)) for i in range(3))
     return tuple(round(v, 9) + 0.0 for v in origin), angles(rows)
+
+
+def home_fin_top(cfg: WristConfig = DEFAULT) -> float:
+    """The fin's top (module z): plate_w/2 over the face's middle, but no nearer the gripper cage's lowest face (the
+    connector's gripper face, z_gripper - it passes over the fin as the wrist rolls) than cage_clear."""
+    h = cfg.roll.home
+    return min(home_face_z(cfg) + h.plate_w / 2.0, stack_positions(cfg)["z_gripper"] - h.cage_clear)
 
 
 def home_fin_back(cfg: WristConfig = DEFAULT) -> float:

@@ -152,22 +152,22 @@ class ServoParams:
 @dataclass(frozen=True)
 class CageParams:
     """[DESIGN] gripper_cage - the bracket designed here (no reference): a back plate on the servo's back that bolts onto
-    gripper_j3_connector's plate (4x M3 x 8 from the connector's flange side through its plate's holes, into nuts in
-    slots from the back plate's edges), two side walls along the servo's case, and an ear on each pair of the servo's tabs
+    gripper_j3_connector (4x M3 x 6 from the connector's pulley side through its holes, into nuts in slots from the
+    back plate's edges), two side walls along the servo's case, and an ear on each pair of the servo's tabs
     over the base's posts - the tab screws (M3) clamp ear, tab and post together into the posts' nut traps, put in
     through the back plate's access holes before the cage goes onto the connector. In the base's frame (BaseParams)."""
     back_gap: float = 0.2              # the back plate off the servo's back
-    back_t: float = 5.0                # its thickness: the connector screws' nuts sit in its middle
+    back_t: float = 5.0                # its thickness: the cage screws' nuts sit in its middle
     back_x: tuple[float, float] = (-22.0, 37.5)   # its extent along the jaws (x): over the posts and the connector's holes
     wall_gap: float = 0.2              # the side walls off the case's sides ...
     wall_t: float = 2.0                # ... this thick, from the ears up to the back plate
     ear_t: float = 3.0                 # each ear on its pair of tabs, over the post, from the post's outer face ...
     ear_inner_gap: float = 0.375       # ... to this short of the case's end
-    screw_hole: float = 3.4            # the tab screws' and the connector screws' clearance (lib/fasteners.py M3_CLEAR)
+    screw_hole: float = 3.4            # the tab screws' and the cage screws' clearance (lib/fasteners.py M3_CLEAR)
     access_dia: float = 6.5            # the back plate's hole over each tab screw: its head and the key
     join_wall: float = 0.8             # a connector screw's hole nearer than this to an access hole is joined to it (a slot the
     #                                    hole's width, through the plate): no sliver under two beads of a 0.4 nozzle
-    nut_af: float = 5.6                # the connector screws' nut slots: M3 (5.5 across flats) + fit ...
+    nut_af: float = 5.6                # the cage screws' nut slots: M3 (5.5 across flats) + fit ...
     nut_h: float = 2.6                 # ... 2.4 thick + fit, centred in back_t
     cable_w: float = 4.5               # the servo cable's slot in the back plate, from cable_x0 to the axis ...
     cable_x0: float = -12.0
@@ -197,8 +197,9 @@ class FastenerParams:
     - the cage's ears and the MG996R's tabs onto the base's posts: the head on the ear (CageParams.ear_t: too thin for a
       counterbore - the ear is the clamp; the key goes down through the back plate's access hole), through the tab into
       the post, its nut pulled up to the trap's top (BaseParams.nut_z);
-    - the cage onto gripper_j3_connector's plate: the head on the plate's flange side (ConnectorParams.hub_head_room
-      over it), through the plate into the nut in the back plate's slot, pulled to the slot's connector side;
+    - the cage onto gripper_j3_connector: the head flush in its counterbore in the connector's pulley side
+      (ConnectorParams cage_head_*), through the connector into the nut in the back plate's slot, pulled to the slot's
+      connector side - on the bench, before the connector goes onto the wrist roll pulley (it then covers the heads);
     - the pinion onto the servo's spline: the MG996R's own horn screw, its pan head flush in the pinion's recess
       (PinionParams.head_z = its k)."""
     screw: ShcsSize = M3_SHCS          # [DATASHEET] ISO 4762 M3
@@ -206,8 +207,8 @@ class FastenerParams:
     rack_len: float = 15.0             # PapaBravo's: the tip 2.1 past the nut, 1.5 past the boss's end (an M3 x 12 would hold
     #                                    1.5 of the nut's 2.4)
     tab_len: float = 12.0              # PapaBravo's 10 + the ear: the tip 2.45 past the nut
-    cage_len: float = 8.0              # the tip 0.1 short of the nut's far face - 2.3 of its 2.4 engaged; an M3 x 10 would reach
-    #                                    0.3 into the servo's back (the two over its case)
+    cage_len: float = 6.0              # the tip 0.1 short of the nut's far face - 2.3 of its 2.4 engaged (2.5 of the connector under
+    #                                    the head); an M3 x 8 would reach 0.3 into the servo's back (the two over its case)
     horn: PanSize = M3_PAN             # [DATASHEET] ISO 7045 M3: its head (k 2.4) flush in the pinion's recess
     horn_len: float = 6.0              # [ESTIMATE] the MG996R's horn screw, in its bag (not bought): 4.65 into the spline -
     #                                    measure the one in hand (docs/open_issues.md)

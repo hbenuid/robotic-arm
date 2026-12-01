@@ -326,7 +326,8 @@ def test_the_gripper_rolls_clear_of_the_wrist():
     for roll in sorted({*range(-(int(lim) // 15) * 15, int(lim) + 1, 15), -lim, lim}):
         turn = ("wrist_roll", roll)
         d, ml, fl = _closest(_posed(rolling, turn), fixed, CLEAR, hulls=_posed(hulls, turn))
-        assert d >= CLEAR, f"roll {roll}: {ml} {d:.2f} mm from {fl}"
+        # the home fin's top is cut exactly CLEAR under the cage (lib/wrist/layout.py home_fin_top): 0.01 for the float
+        assert d >= CLEAR - 0.01, f"roll {roll}: {ml} {d:.2f} mm from {fl}"
 
 
 def test_the_forearm_roll_has_no_hard_stop():

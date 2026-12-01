@@ -8,10 +8,9 @@ face, the heads flush in counterbores in it: wrist_roll_motor_screws) with its M
 its rear face, in a window through the frame's rear, and the 20T on its shaft, its hub down in the plate's pilot slot;
 the 6806 pair back to back on the tower's lip; the wrist roll belt (no idler yet:
 docs/open_issues.md). Rotor: the pulley (wrist_roll_pulley, the output: its 40T band beside the pancake's 20T, its hub
-through bearing 2, the face gripper_j3_connector bolts to - 4x M3 into nuts in its rim: wrist_roll_connector_screws /
-_nuts) and the shaft (wrist_roll_shaft, a collar: its hub through bearing 1 to the pulley's, the rotor clamp's nuts and
-the stop lug in its flange), clamped by 4x M3 from the pulley's face (wrist_roll_clamp_screws / _nuts); the gripper
-servo's cable runs through both. The home sensor (lib/wrist/params.py WristRollHomeParams): a KY-003 upright on a
+through bearing 2, the face gripper_j3_connector sits on) and the shaft (wrist_roll_shaft: its hub through bearing 1 to
+the pulley's), held - with the gripper's connector - by 4x M4 from behind, the heads in the shaft's rear end, into nuts
+in the connector (wrist_roll_clamp_screws / _nuts); the gripper servo's cable runs through all three. The home sensor (lib/wrist/params.py WristRollHomeParams): a KY-003 upright on a
 printed fin glued on the far face's front corner (stator), facing a magnet glued on the pulley face's rim (rotor).
 MODULE FRAME (lib/wrist/params.py
 WristRollParams): origin on the roll axis R' at the pitch axis' station, +Z along R' toward the gripper, +X away from
@@ -54,10 +53,8 @@ OCCURRENCES = [
     # the rotor clamp: its screws turned over (the heads up R') on the counterbores' floor in the pulley's face, its nuts
     # in the shaft's flange; the connector's screws turned over, their heads on the connector's flange, its nuts in the
     # pulley's face
-    ("wrist_roll_clamp_screws",     None, ((0.0, 0.0, S["z_clamp_head"]), (180.0, 0.0, 0.0))),
-    ("wrist_roll_clamp_nuts",       None, _at(z=S["z_clamp_nut"])),
-    ("wrist_roll_connector_screws", None, ((0.0, 0.0, S["z_connector_head"]), (180.0, 0.0, 0.0))),
-    ("wrist_roll_connector_nuts",   None, _at(z=S["z_face_nut"])),
+    ("wrist_roll_clamp_screws",     None, _at(z=S["z_clamp_head"])),   # the heads in the shaft's rear end, the shanks up R'
+    ("wrist_roll_clamp_nuts",       None, _at(z=S["z_clamp_nut"])),    # in the connector (the gripper module's), on R' with them
     # the pancake, its board, its 20T and the belt - on the pitch axis (-Y); the board on the pancake's rear face, turned
     # with it (its motor plug toward the pancake's, toward the side wall), in the frame's rear window
     ("nema17_pancake",        "wrist_roll", pancake_location(DEFAULT)),
@@ -81,15 +78,15 @@ OCCURRENCES = [
 # The module's rigid bodies (robot/frames.py LINKS: "wrist_roll_drive#1:stator" in wrist_pitch_link, ":rotor" in
 # wrist_roll_link - with the gripper).
 ROTOR = frozenset({"wrist_roll_shaft", "wrist_roll_pulley", "wrist_roll_clamp_screws", "wrist_roll_clamp_nuts",
-                   "wrist_roll_connector_screws", "wrist_roll_connector_nuts", "wrist_roll_home_magnet"})
+                   "wrist_roll_home_magnet"})
 BODIES = {"rotor": ROTOR, "stator": frozenset(part for part, _, _ in OCCURRENCES) - ROTOR}
 
 # Totals lock (tests/test_assembly.py, test_robot.py; robot/ inertials sum the same rows): whole module + per body.
 # Re-derive with totals() / totals("stator") after any geometry change.
 EXPECTED: dict[str, Any] = {
-    "leaves": 20, "solids": 70, "solid_volume": 95929.552,
-    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 67873.981},
-               "rotor": {"leaves": 7, "solids": 19, "solid_volume": 28055.57}},
+    "leaves": 18, "solids": 62, "solid_volume": 92067.636,
+    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 67801.094},
+               "rotor": {"leaves": 5, "solids": 11, "solid_volume": 24266.542}},
 }
 
 
