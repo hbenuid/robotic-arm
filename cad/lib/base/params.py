@@ -105,13 +105,15 @@ class TowerParams:
     room. Here the D's straight sides run on above the plate up to the cap and out to the joint face (the cap a D at that
     end, only the end between the sides open for the belt); the inside, from the plate's top up to the cap's underside,
     a prism `inside` off the axis - the round half's octagon flats and the sides - with no chamfer (nothing overhangs
-    there); where the plate is open under it (PlateParams.open_deg, the home sensor's side) it steps back out to the wall
-    at under_deg, ended flat under_slit_clear over the slits' band (SlitParams: clear of their round tops); the corners
-    outside the cap's octagon at the joint face slope down from its diagonal flats at corner_deg."""
+    there); under it, all round from one joint post to the other, it steps back out to the wall at under_deg, ended flat
+    under_slit_clear over the slits' band (SlitParams: clear of their round tops) - where the plate is open
+    (PlateParams.open_deg, the home sensor's side) the step holds the inside up, where the plate is it runs on under it
+    (the user's pick: no end face where the opening ends); the corners outside the cap's octagon at the joint face slope
+    down from its diagonal flats at corner_deg."""
 
     inside: float = 47.5           # the inside's distance off the axis: 8.4 off the 120T's flange, 8.9 off the belt's strands
     sides_to_joint: bool = True    # the D's straight sides above the plate out to the joint face (False: the stubs)
-    under_deg: float = 45.0        # the step back to the wall over the plate's opening, from the horizontal: prints unsupported
+    under_deg: float = 45.0        # the step back to the wall under the plate, from the horizontal: prints unsupported
     under_slit_clear: float = 1.0
     corner_deg: float = 25.0       # the user's pick of 15 / 25 / 35: 10.2 down at the joint face's corner
 

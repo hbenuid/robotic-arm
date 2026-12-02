@@ -32,7 +32,8 @@ holes through the flange with spot-faces in the chamfer, for fixing the base dow
 is 131 mm off the axis). Over the plate the tower is stiffened (TowerParams, CAP_CLEAR): the cap thickened down to the
 running gap over the 120T, the D's sides carried on up to the cap out to the joint face (the end between them open
 for the belt), the inside a prism from the plate's top up to the cap - no chamfer -, stepping back to the wall at 45
-degrees where the plate is open under it, and the corners at the joint face sloped down from the cap's octagon.
+degrees under the plate all round, from one joint post to the other, and the corners at the joint face sloped down
+from the cap's octagon.
 
 SolidWorks product: 'base of robot arm 62126'
 Source export:      step/base of robot arm 62126.STEP

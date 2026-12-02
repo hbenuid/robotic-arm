@@ -75,9 +75,9 @@
 <robot name="arm">
   <link name="base_link">
     <inertial>
-      <origin xyz="-0.058554 0.0002 0.046788" rpy="0 0 0" />
-      <mass value="1.603418" />
-      <inertia ixx="4.695797e-03" ixy="-7.913955e-06" ixz="-9.739399e-04" iyy="9.838051e-03" iyz="-5.517263e-06" izz="1.126637e-02" />
+      <origin xyz="-0.058459 0.000178 0.04683" rpy="0 0 0" />
+      <mass value="1.607199" />
+      <inertia ixx="4.709490e-03" ixy="-5.586206e-06" ixz="-9.766384e-04" iyy="9.846459e-03" iyz="-4.897878e-06" izz="1.128605e-02" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />

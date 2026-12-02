@@ -1,7 +1,8 @@
 """The base's stiffened tower (lib/base/params.py TowerParams, CAP_CLEAR; lib/base/body.py _walls, _tower_under,
 _corner_slopes): the cap thickened down to the running gap over the 120T, the inside a prism from the plate's top up to
-the cap (no chamfer), the sides carried on to the joint face, the step back to the wall where the plate is open, the
-corners at the joint face sloped - probed on the built part, and its clearances to what turns inside it measured."""
+the cap (no chamfer), the sides carried on to the joint face, the step back to the wall under the plate from post to
+post, the corners at the joint face sloped - probed on the built part, and its clearances to what turns inside it
+measured."""
 import math
 
 import pytest
@@ -64,15 +65,26 @@ def test_the_sides_reach_the_joint_face_and_the_corners_slope(base):
 
 
 @pytest.mark.slow
-def test_the_step_where_the_plate_is_open(base):
-    """Under the inside where the plate is open (its sector, the round half), the inside steps back to the wall at
-    under_deg, ended flat under_slit_clear over the slits' band; nothing of it where the plate is."""
+def test_the_step_runs_post_to_post(base):
+    """Under the inside, all round from one joint post to the other, the inside steps back to the wall at under_deg,
+    ended flat under_slit_clear over the slits' band: where the plate is open (its sector, the round half) from the
+    plate's top down, where the plate is under its underside - round the rest of the round half and along both
+    straight sides up to the posts' back faces, so the step has no end face."""
     t = math.tan(math.radians(T.under_deg))
-    for deg in (135.0, 180.0, 225.0):
+    under = (6.0, 9.0)                                                # under the plate's underside and over the flat end
+    assert P.y[1] - P.y[0] < min(under) and P.y[1] - max(under) > slit_band(DEFAULT)[1] + T.under_slit_clear
+    assert P.open_deg[1] < 270.0                                      # the plate is there at 270: the step runs on under it
+    for deg, drops in ((135.0, (2.0, 6.0)), (180.0, (2.0, 6.0)), (225.0, (2.0, 6.0)), (270.0, under)):
         u = (math.cos(math.radians(deg)), math.sin(math.radians(deg)))
-        for drop in (2.0, 6.0):
+        for drop in drops:
             y, r = P.y[1] - drop, T.inside + drop / t
             assert is_inside(base, (r + 0.5) * u[0], y, (r + 0.5) * u[1]) and not is_inside(base, (r - 0.5) * u[0], y, (r - 0.5) * u[1])
+    post = J.split_x - J.post_t                                       # the posts' back faces: the step ends in them
+    for x in (20.0, post - 1.0):
+        for sz in (1.0, -1.0):
+            for drop in under:
+                y, r = P.y[1] - drop, T.inside + drop / t
+                assert is_inside(base, x, y, sz * (r + 0.5)) and not is_inside(base, x, y, sz * (r - 0.5))
     y_end = slit_band(DEFAULT)[1] + T.under_slit_clear
     r = inner_r(DEFAULT, y_end) - 0.5
     assert is_inside(base, -r, y_end + 0.3, 0.0) and not is_inside(base, -r, y_end - 0.3, 0.0)

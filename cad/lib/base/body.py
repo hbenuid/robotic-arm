@@ -170,7 +170,7 @@ def _walls(cfg: BaseConfig):
     """The D wall (on its foot, cfg.foot) from the bottom face to the plate's top, hollow; above it the round half and
     the sides' stubs up to the cap's top face, hollow up to the chamfer under the cap (the cap a full disc) - or, with
     cfg.tower, the sides on out to the joint, hollow above the plate to the tower's inside straight up to the cap, and
-    that inside's step back to the wall where the plate is open (_tower_under). The outside
+    that inside's step back to the wall under the plate, all round (_tower_under). The outside
     is one cone from the bottom face to the top face, the sides' blocks on it: two cones met at the plate's top would
     fuse into a bad face."""
     s, c, p, t = cfg.shell, cfg.cap, cfg.plate, cfg.tower
@@ -195,17 +195,17 @@ def _walls(cfg: BaseConfig):
 
 
 def _tower_under(cfg: BaseConfig, far: float):
-    """Under the tower's inside where the plate is open (PlateParams.open_deg's sector): the inside steps back out to the
-    wall at under_deg from the horizontal, from the plate's top down - ended flat under_slit_clear over the slits' band
-    (or where it meets the wall)."""
+    """Under the tower's inside, all round the D out to `far` (build_base's cut at the joint face ends it in the posts):
+    the inside steps back out to the wall at under_deg from the horizontal, from the plate's top down - ended flat
+    under_slit_clear over the slits' band (or where it meets the wall). Where the plate is open (PlateParams.open_deg's
+    sector) it holds the inside up; where the plate is, it runs on under it, so the step has no end face."""
     s, p, t = cfg.shell, cfg.plate, cfg.tower
     y1 = p.y[1]   # where the tower's inside starts (_walls): the step's edge
     depth = (inner_r(cfg, s.y0) - t.inside) * math.tan(math.radians(t.under_deg))   # past where it meets the wall
     y0 = max(slit_band(cfg)[1] + t.under_slit_clear, y1 - depth) if cfg.slits is not None else y1 - depth
     void = bd.Pos(0.0, 0.0, y1) * bd.extrude(_d_section(t.inside, far, 0.0, s.sides), amount=y1 - y0 + 1.0,
                                              dir=(0.0, 0.0, -1.0), taper=-(90.0 - t.under_deg))
-    step = _dd(lambda y: inner_r(cfg, y) + NUDGE, far, (y0, p.y[1]), sides=s.sides) - void
-    return step & _sector(_reach(cfg) + 1.0, p.open_deg, (y0 - 1.0, y1 + 1.0))
+    return _dd(lambda y: inner_r(cfg, y) + NUDGE, far, (y0, p.y[1]), sides=s.sides) - void
 
 
 def _corner_slopes(cfg: BaseConfig, body):
