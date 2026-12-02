@@ -106,6 +106,24 @@ def test_belt_motor_and_mks_board_track_reference():
 
 
 
+def test_servo57d_finished_motor_tracks_reference():
+    """The NEMA 23 + MKS SERVO57D finished motor (parts/joints/mks_servo57d_76mm): its envelope at the trimmed vendor
+    file's bbox - the square off the shaft's axis by the export's offset, the board behind the body, the shaft in front
+    of the mounting face - and a NEMA 23 interface that holds together (tools/reference/trim_mks_servo57d.py checks
+    each value on the export's faces)."""
+    entry = MANIFEST["mks_servo57d_76mm"]
+    (dx, dy), w = p.MKS_SERVO57D_BODY_OFFSET, p.MKS_SERVO57D_W
+    want_min = [dx - w / 2, dy - w / 2, -(p.MKS_SERVO57D_BODY_LEN + p.MKS_SERVO57D_STACK)]
+    want_size = [w, w, p.MKS_SERVO57D_BODY_LEN + p.MKS_SERVO57D_STACK + p.MKS_SERVO57D_SHAFT_LEN]
+    for got, want in zip(entry["bbox_min"] + entry["bbox_size"], want_min + want_size, strict=True):
+        assert math.isclose(got, want, abs_tol=0.001)
+    assert math.hypot(dx, dy) < 0.1                                           # modelling slop, not a design offset
+    assert p.MKS_SERVO57D_SHAFT_FLAT < p.MKS_SERVO57D_SHAFT_DIA < p.MKS_SERVO57D_PILOT_DIA < p.MKS_SERVO57D_BOLT_SP
+    assert p.MKS_SERVO57D_BOLT_SP / 2 + p.MKS_SERVO57D_BOLT_DIA / 2 < w / 2   # the holes inside the flange
+    assert p.MKS_SERVO57D_PILOT_H < p.MKS_SERVO57D_SHAFT_LEN - p.MKS_SERVO57D_SHAFT_FLAT_LEN   # the flat clear of the pilot
+    assert p.MKS_SERVO57D_MASS_G > 0
+
+
 def test_mg996r_fits_its_reference_envelope():
     size = sorted(MANIFEST["mg996r_servo"]["bbox_size"])
     assert p.MG996R_BODY_W <= size[0] + 0.5

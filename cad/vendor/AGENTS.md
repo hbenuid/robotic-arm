@@ -25,7 +25,8 @@ it came from: its part module's docstring); this file holds the rules.
 
 ## Recipe D — produce or swap a vendor STEP
 From an export → `./cadtool python tools/reference/split_mks_motor.py --write kit|drive|all --src <x40 kit> --src48
-<x48 kit>` (the motor kits; each path only where `--write` needs it). From
+<x48 kit>` (the motor kits; each path only where `--write` needs it), `./cadtool python
+tools/reference/trim_mks_servo57d.py --src <the 57D export>` (the SERVO57D finished motor). From
 the step.parts catalog - a service of its own, searched on https://www.step.parts or its API (cad 0.11 retired the
 plugin's `step-parts` skill, and with it `./cadtool parts`); each item names its `stepUrl` and `sha256`:
 ```bash
@@ -37,8 +38,9 @@ shasum -a 256 vendor/<name>.step                            # must print the ite
 ./cadtool pytest -k <name>                                  # vendor-frame + envelope + convention tests
 ```
 Then the manifest: `./cadtool python tools/reference/import_solidworks.py --src <export tree>` for SolidWorks-origin
-parts and a catalog-only one (export path `None`, Recipe A in `parts/AGENTS.md`; it needs the whole tree:
-`reference/AGENTS.md` "Regenerating, in this order"),
+parts (it needs the whole tree: `reference/AGENTS.md` "Regenerating, in this order"), `--only <name>` in place of
+`--src` for one whose vendor file IS its reference (export path `None`: a catalog-only one, Recipe A in
+`parts/AGENTS.md`, or one a tool above wrote - no tree needed),
 `./cadtool python tools/cycloidal/import_cadquery.py --only <name>` for the drive's parts (their manifest is owned by
 that tool; it reads the drive's CadQuery export - run its exporter first, the same section - or pass `--src`) →
 `./cadtool gen parts/<group>/<name>.py --force` → Recipe C (`cad/AGENTS.md`), on one machine only.

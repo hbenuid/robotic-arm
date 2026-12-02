@@ -812,6 +812,44 @@
     "solids": 13
    }
   },
+  "mks_servo57d_76mm": {
+   "bbox_min": [
+    -28.257,
+    -28.255,
+    -91.3
+   ],
+   "bbox_size": [
+    56.4,
+    56.4,
+    116.7
+   ],
+   "bytes": 5318405,
+   "file": "solidworks/mks_servo57d_76mm.step",
+   "kind": "cots",
+   "product": "57D (57-76mm) Finished Motor: motor + rear plate + cover + PCB and the board's 8 parts that show through the cover",
+   "sha256": "4ba545fc0e8851276e58a4880483cf2a9bbe4a1a8b3634a6f257412f90ed11ed",
+   "solid_volume": 237442.678,
+   "solids": 16,
+   "source": null,
+   "units": "mm",
+   "vendor": {
+    "bbox_min": [
+     -28.257,
+     -28.255,
+     -91.3
+    ],
+    "bbox_size": [
+     56.4,
+     56.4,
+     116.7
+    ],
+    "bytes": 5318405,
+    "same_as_reference": true,
+    "sha256": "4ba545fc0e8851276e58a4880483cf2a9bbe4a1a8b3634a6f257412f90ed11ed",
+    "solid_volume": 237442.678,
+    "solids": 16
+   }
+  },
   "nema17_40mm": {
    "bbox_min": [
     -21.0,

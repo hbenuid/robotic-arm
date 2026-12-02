@@ -27,6 +27,7 @@ MULTI_BODY = {
     "nema17_40mm": 2,       # body + D-shaft (the kit export split by tools/reference/split_mks_motor.py)
     "mks_servo42d": 13,     # PCB (4) + cover + 4 standoffs + 4 M3x30 - the kit's board half, one piece per occurrence
     "nema17_48mm": 7,       # the drive motor: front plate, housing, back plate, 2 bearings, connector, rotor + shaft (composed by the same tool)
+    "mks_servo57d_76mm": 16,   # motor + rear plate + cover + PCB and the board's parts that show (tools/reference/trim_mks_servo57d.py)
     # cycloidal drive fastener / pin patterns (one compound per pattern)
     "cycloidal_ring_pins": 21,
     "cycloidal_output_pins": 4,

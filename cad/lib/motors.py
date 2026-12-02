@@ -57,6 +57,27 @@ MKS_SERVO42D_HEADERS = {        # [REFERENCE]
 }
 MKS_PLUG_ROOM = {"side_neg_x": 10.0, "side_pos_x": 10.0, "motor": 5.0}   # [MEASURE] each plug and its cable's bend
 
+# --- NEMA 23 x 76 mm + MKS SERVO57D, one finished motor (parts/joints/mks_servo57d_76mm) - modelled, not placed ------
+# MKS's "57D (57-76mm) Finished Motor" export (lib/reference.py MKS57_EXPORT_NAME), trimmed and re-framed by
+# tools/reference/trim_mks_servo57d.py into vendor/mks_servo57d_76mm.step: the motor, its rear plate, the board and its
+# cover as one part, framed like the kit motors (mounting face z=0, body and board -Z, pilot and shaft +Z, D-flat +Y,
+# the shaft's axis on Z). Its own NEMA 23 interface - the NEMA 17 drive interface of the kit motors cannot go on it.
+MKS_SERVO57D_W = 56.4               # [REFERENCE] the flange, body and cover square
+MKS_SERVO57D_BODY_OFFSET = (-0.057, -0.055) # [REFERENCE] the square's centre off the shaft's axis (x, y): the export's
+#                                     pilot and shaft share one axis, its square and bolt holes are centred 0.08 mm off it
+MKS_SERVO57D_BODY_LEN = 76.0        # [REFERENCE] mounting face -> the motor's rear face (a 4.6 flange + the 71.4 body)
+MKS_SERVO57D_STACK = 15.3           # [REFERENCE] rear face -> cover face: a 1 mm rear plate and the 14.1 cover, 0.1 apart
+MKS_SERVO57D_BOLT_SP = 47.4         # [REFERENCE] the four holes' square, centred on the body square (datasheet NEMA 23: 47.14)
+MKS_SERVO57D_BOLT_DIA = 5.0         # [REFERENCE]
+MKS_SERVO57D_PILOT_DIA = 38.0       # [REFERENCE] locating boss (datasheet NEMA 23: 38.1)
+MKS_SERVO57D_PILOT_H = 1.8          # [REFERENCE]
+MKS_SERVO57D_SHAFT_DIA = 8.0        # [REFERENCE]
+MKS_SERVO57D_SHAFT_LEN = 25.4       # [REFERENCE] mounting face -> shaft tip
+MKS_SERVO57D_SHAFT_FLAT = 7.5       # [REFERENCE] across the D-flat ...
+MKS_SERVO57D_SHAFT_FLAT_LEN = 19.7  # [REFERENCE] ... running from the tip's 0.3 chamfer down the shaft
+MKS_SERVO57D_MASS_G = 1050.0        # [ESTIMATE] 57 x 76 mm NEMA 23 steppers are listed at about 1.0 kg; + board, cover and
+#                                     rear plate ~50 g (MKS's manual gives no mass) - weigh it
+
 # The drive motor's parameters (lib/cycloidal/params.py MotorParams: 31 mm bolt square, Ø22 x 2 pilot,
 # Ø5 x 22 D-shaft - every kit motor in the arm carries that interface) with the 40 mm body.
 MOTOR_40 = replace(_DRIVE.motor, body_width=NEMA17_40_BODY_W, body_length=NEMA17_40_BODY_LEN)

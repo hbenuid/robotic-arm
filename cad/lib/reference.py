@@ -11,7 +11,9 @@ their accepted build in reference/native/ (tools/reference/import_native.py); pa
 origin. A measured conversion (MEASURED) keeps no reference at all: its export was measured once, its own tests hold
 the numbers - and neither does a part in NO_REFERENCE, designed here and locked by its own tests. The third producer of vendor files is tools/reference/split_mks_motor.py: it splits the "NEMA 17
 x 40 + MKS SERVO42D" kit export (MKS_EXPORT_NAME) into vendor/nema17_40mm.step and
-vendor/mks_servo42d.step, which import_solidworks.py then mirrors into reference/solidworks/.
+vendor/mks_servo42d.step, which import_solidworks.py then mirrors into reference/solidworks/; the fourth,
+tools/reference/trim_mks_servo57d.py, trims MKS's 57D finished-motor export (MKS57_EXPORT_NAME) into
+vendor/mks_servo57d_76mm.step, mirrored the same way (import_solidworks.py --only, which needs no export tree).
 
 `lib/` never imports `parts/`.
 """
@@ -37,6 +39,11 @@ MKS_EXPORT_NAME = "mks/nema17x40_with_mks.step"           # 0.5 MB, mm, SolidWor
 #   (sha256 4e51a159...; tools/reference/split_mks_motor.py splits it into vendor/nema17_40mm.step + vendor/mks_servo42d.step)
 MKS48_EXPORT_NAME = "mks/nema17x48_with_mks.step"         # 3.3 MB, cm, the same kit with a 48 mm motor (a 17HS19-2004S1: 24 mm shaft, 15 mm D-cut)
 #   (sha256 c1958e60...; the same tool composes vendor/nema17_48mm.step from its body + the x40's shaft trimmed to 22)
+# Not part of the export tree: MKS's own model, published in github.com/makerbase-motor/MKS-SERVO42D-57D at b2797df
+# under "3D model/3D Model of 57D (57-76mm) Finished Motor/".
+MKS57_EXPORT_NAME = "3D Model of 57D (57-76mm) Finished Motor.STEP"   # 14.5 MB, mm, SolidWorks 2016 AP203: the 76 mm
+#   NEMA 23 + MKS SERVO57D finished motor, every board component modelled (sha256 6baf1198...;
+#   tools/reference/trim_mks_servo57d.py trims and re-frames it into vendor/mks_servo57d_76mm.step)
 
 # Custom / printed parts: clean name -> (SolidWorks product name, export path inside the export tree).
 # Each gets parts/<group>/<name>.py (an import wrapper until converted) + reference/solidworks/<name>.step.
@@ -69,6 +76,9 @@ COTS: dict[str, tuple[str, str | None]] = {
     # The NEMA 17 x 40 + MKS SERVO42D kit export (MKS_EXPORT_NAME), split by tools/reference/split_mks_motor.py:
     "nema17_40mm":      ("nema17x40_with_mks: motor body + D-shaft (shaft trimmed to the drive motor's 22 mm)", None),
     "mks_servo42d":     ("nema17x40_with_mks: Servo42D_Assem (PCB + cover) + 4 standoffs + 4 M3x30", None),
+    # MKS's 57D finished-motor export (MKS57_EXPORT_NAME), trimmed by tools/reference/trim_mks_servo57d.py:
+    "mks_servo57d_76mm": (("57D (57-76mm) Finished Motor: motor + rear plate + cover + PCB and the board's 8 parts "
+                           "that show through the cover"), None),
 }
 
 # Sub-assemblies kept as modules under assemblies/: clean name -> product name.
