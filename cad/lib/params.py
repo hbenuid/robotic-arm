@@ -280,10 +280,15 @@ YAW_IDLER_NUT_MASS_G = STEEL_DENSITY * nut_volume(_BASE.idler.nut)              
 
 # The base motor mount's screws and nuts (parts/base/base_motor_mount_{screws,nuts}): the same estimate
 from lib.base.layout import joint_bolt_points as _joint_bolt_points  # noqa: E402
+from lib.base.layout import tower_bolt_points as _tower_bolt_points  # noqa: E402
 
 _JOINT_BOLTS = len(_joint_bolt_points(_BASE))
-BASE_MOUNT_SCREWS_MASS_G = STEEL_DENSITY * _JOINT_BOLTS * shcs_volume(_BASE.joint.screw, _BASE.joint.screw_len)   # 9.1, 4x M4x12
+BASE_MOUNT_SCREWS_MASS_G = STEEL_DENSITY * _JOINT_BOLTS * shcs_volume(_BASE.joint.screw, _BASE.joint.screw_len)   # 10.7, 4x M4x16
 BASE_MOUNT_NUTS_MASS_G = STEEL_DENSITY * _JOINT_BOLTS * nut_volume(_BASE.joint.nut)                              # 3.0, 4x M4
+# The base's tower's bolts and nuts (parts/base/base_tower_{bolts,nuts}; lib/base/params.py TowerSplitParams): the same estimate
+_TOWER_BOLTS = len(_tower_bolt_points(_BASE))
+BASE_TOWER_BOLTS_MASS_G = STEEL_DENSITY * _TOWER_BOLTS * shcs_volume(_BASE.split.bolt, _BASE.split.bolt_len)   # 28.3, 7x M4x30
+BASE_TOWER_NUTS_MASS_G = STEEL_DENSITY * _TOWER_BOLTS * nut_volume(_BASE.split.nut)                          # 5.3, 7x M4
 
 # The elbow gearbox's screws (parts/joints/elbow_gearbox_screws) and the elbow motor's (parts/joints/elbow_motor_screws,
 # the 4 M3 on the NEMA 17 square through the gearbox's input plate): the same estimate

@@ -273,7 +273,7 @@ def test_any_yaw_keeps_the_arm_off_the_base():
     (tests/test_mounts.py) - keeps those gaps to the base itself and 1 mm to its off-axis parts."""
     riding = ("j1_coupler#1:", "j1_coupler_plate#1:", "j1_motor_leg#1:")
     inside = ("washer_as6590#2:", "gt2_pulley_120t#1:", "yaw_pulley_screws#1:", "yaw_pulley_nuts#1:")
-    in_bore = ("base#1:", "bearing_6806#1:", "bearing_6806#2:", "washer_as6590#1:", "bearing_axk6590#1:",
+    in_bore = ("base#1:", "base_tower#1:", "bearing_6806#1:", "bearing_6806#2:", "washer_as6590#1:", "bearing_axk6590#1:",
                "yaw_belt#1:")   # the belt rides the 120T (tests/test_belts.py)
     shoulder = _link_parts("shoulder_link")
     rims = _boxed([p for p in shoulder if p[0].startswith(riding)])
@@ -293,7 +293,7 @@ def test_any_yaw_keeps_the_arm_off_the_base():
         base = _boxed(_posed(_link_parts("base_link"), ("base_yaw", -yaw)))
         d, ml, fl = _closest(turning, [p for p in base if not p[0].startswith(in_bore)], CLEAR)
         assert d >= CLEAR, f"yaw {yaw}: {ml} {d:.2f} mm from {fl}"
-        d, ml, fl = _closest(rims, [p for p in base if p[0].startswith("base#1:")], rim)
+        d, ml, fl = _closest(rims, [p for p in base if p[0].startswith(("base#1:", "base_tower#1:"))], rim)
         assert d >= rim, f"yaw {yaw}: {ml} {d:.2f} mm over the base's top face"
         for movers in poses:
             d, ml, fl = _closest(movers, base, CLEAR)

@@ -1,8 +1,8 @@
 """yaw_home_board_nuts - purchased (COTS) part: the KY-003's 2 M2 hex nuts (ISO 4032) under the base_yaw home bracket.
 
-In the arm: one pattern (yaw_home_board_nuts#1, a mount on base#1 in the bracket's frame - lib/mounts.py
-YAW_HOME_MOUNTS): board_nut_sink up in hex pockets in the bracket's underside (yaw_home_bracket), their bearing faces
-on the pockets' floors, on the board's 2 M2s (yaw_home_board_screws).
+Not placed (UNPLACED); as designed, in the arm: one pattern (yaw_home_board_nuts#1, a mount on base#1 in the bracket's
+frame): board_nut_sink up in hex pockets in the bracket's underside (yaw_home_bracket), their bearing faces on the
+pockets' floors, on the board's 2 M2s (yaw_home_board_screws).
 
 No catalog model (none adopted), no SolidWorks export and NO reference file: a pattern part with no reference
 (lib/reference.py NO_REFERENCE) - its envelope IS the geometry (lib/fasteners.py hex_nut(): no thread, the bore at the
@@ -25,6 +25,8 @@ POINTS = home_board_points(DEFAULT)
 CORNER_DEG = 90.0   # a corner on +Y: the flats face +/- X
 
 NAME = pathlib.Path(__file__).stem
+UNPLACED = ("the base_yaw home sensor, off the base while it is printed in two parts (its bracket's root sat where "
+            "the joint's window frame is): it comes back on a new seat (docs/open_issues.md)")
 COTS = True
 MASS_G = YAW_HOME_BOARD_NUTS_MASS_G   # [ESTIMATE] the modelled steel (lib/params.py)
 PURCHASE_SPEC = f"M{HOME.board_nut.d:g} hex nut (ISO 4032)"

@@ -1,10 +1,10 @@
 """yaw_home_board_screws - purchased (COTS) part: the KY-003's 2 M2 socket head cap screws (ISO 4762) on the base_yaw
 home bracket.
 
-In the arm: one pattern (yaw_home_board_screws#1, a mount on base#1 in the bracket's frame - lib/mounts.py
-YAW_HOME_MOUNTS): the heads on the board's top at its two holes (ky003_hall_sensor, KY003_HOLE_DIA), the shanks down
-through the board, the bracket's pad and the bracket (yaw_home_bracket) into the nuts sunk in its
-underside (yaw_home_board_nuts). The board goes on the bracket before the bracket goes up. Length: YawHomeParams.board_screw_len.
+Not placed (UNPLACED); as designed, in the arm: one pattern (yaw_home_board_screws#1, a mount on base#1 in the bracket's
+frame): the heads on the board's top at its two holes (ky003_hall_sensor, KY003_HOLE_DIA), the shanks down through the
+board, the bracket's pad and the bracket (yaw_home_bracket) into the nuts sunk in its underside (yaw_home_board_nuts).
+The board goes on the bracket before the bracket goes up. Length: YawHomeParams.board_screw_len.
 
 No catalog model (none adopted), no SolidWorks export and NO reference file: a pattern part with no reference
 (lib/reference.py NO_REFERENCE) - its envelope IS the geometry (lib/fasteners.py shcs(), turned over) and
@@ -27,6 +27,8 @@ POINTS = home_board_points(DEFAULT)
 TOP = HOME.bracket_t + HOME.board_lift + KY003_BOARD_T   # the board's top in the bracket's frame (on its pad)
 
 NAME = pathlib.Path(__file__).stem
+UNPLACED = ("the base_yaw home sensor, off the base while it is printed in two parts (its bracket's root sat where "
+            "the joint's window frame is): it comes back on a new seat (docs/open_issues.md)")
 COTS = True
 MASS_G = YAW_HOME_BOARD_SCREWS_MASS_G   # [ESTIMATE] the modelled steel (lib/params.py)
 PURCHASE_SPEC = f"M{HOME.board_screw.d:g} x {HOME.board_screw_len:g} socket head cap screw (ISO 4762)"

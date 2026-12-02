@@ -12,7 +12,7 @@ def test_every_part_is_counted_once_per_occurrence():
     counts = bom.part_counts()
     leaves = (len(arm.OCCURRENCES) - len(arm.MODULES) + len(gripper.OCCURRENCES) + len(cycloidal_drive.OCCURRENCES)
               + len(forearm_roll_drive.OCCURRENCES) + len(wrist_roll_drive.OCCURRENCES))
-    assert sum(counts.values()) == leaves == 170
+    assert sum(counts.values()) == leaves == 166
     assert set(counts) == set(parts.names()) - set(parts.unplaced()), "a part under parts/ that no assembly places (or the reverse)"
     assert not set(counts) & set(parts.unplaced()), "a placed part still declares UNPLACED - drop it (and its EXTRAS row)"
     assert sum(bom.part_counts("gripper").values()) == len(gripper.OCCURRENCES)
@@ -27,9 +27,10 @@ def test_the_two_lists_partition_the_parts_by_the_cots_flag():
     assert not {r["part"] for r in printed} & {r["part"] for r in bought}
     assert {r["part"] for r in bought} == (set(R.COTS) | {n for n in R.NO_REFERENCE if parts.bought(n)}) - set(parts.unplaced())
     assert (len(printed), sum(r["qty"] for r in printed)) == (43, 45)
-    assert (len(bought), sum(bom.part_counts()[r["part"]] for r in bought)) == (92, 125)
+    assert (len(bought), sum(bom.part_counts()[r["part"]] for r in bought)) == (89, 121)
     assert {r["state"] for r in printed} <= {"wrapper", "parametric", "designed", "native", "measured", "no reference"}
-    assert {r["part"] for r in printed if r["state"] == "no reference"} == {n for n in R.NO_REFERENCE if not parts.bought(n)}
+    assert {r["part"] for r in printed if r["state"] == "no reference"} == ({n for n in R.NO_REFERENCE if not parts.bought(n)}
+                                                                           - set(parts.unplaced()))
     assert {r["part"] for r in printed if r["state"] == "designed"} == set(R.DESIGNED) - set(parts.unplaced())
     assert {r["part"] for r in printed if r["state"] == "native"} == set(R.NATIVE)
 
@@ -147,7 +148,7 @@ def test_the_base_motor_mount_takes_its_m4_screws_and_nuts():
     rows = {r["part"]: r for r in bom.buy_rows() if r["part"].startswith("base_motor_mount_")}
     assert set(rows) == {"base_motor_mount_screws", "base_motor_mount_nuts"}
     assert all((r["pieces"], r["geometry"]) == (4, "envelope") for r in rows.values())
-    assert rows["base_motor_mount_screws"]["order"].startswith("M4 x 12 socket head cap screw (ISO 4762)")
+    assert rows["base_motor_mount_screws"]["order"].startswith("M4 x 16 socket head cap screw (ISO 4762)")
     assert rows["base_motor_mount_nuts"]["order"].startswith("M4 hex nut (ISO 4032)")
 
 

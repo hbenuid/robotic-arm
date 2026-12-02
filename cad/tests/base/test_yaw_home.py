@@ -7,17 +7,16 @@ The home angle is where the switch's zone sits: base_yaw turns +/- BASE_YAW_LIMI
 that end, so homing - always toward - never runs past the end) and stop short of the + end (which must never read as
 home), for every operate point the A3144 may have (lib/sensors.py A3144_OPERATE_MT, switch_half_width()). The bracket,
 the magnet and the fasteners have no reference (lib/reference.py NO_REFERENCE), so THIS file locks their numbers. The
-layout, the bracket's slots and holes, the plate's nut pockets and the fit are probed; the magnet sits on the 120T's
-face and stands over the chip at home."""
+layout and the bracket's slots and holes are probed. With the base in two prints (lib/base/params.py TowerSplitParams)
+the sensor is modelled, not placed: its parts are UNPLACED and the base has none of its holes or pockets - the checks on
+it in place (the fit under the plate, the magnet over the chip at home) come back with its new seat
+(docs/open_issues.md)."""
 import math
 
 import pytest
-from build123d import Axis, Location
-from cad.build123d import closest_points
 
 import parts
 from lib import params as PARAMS
-from lib import placements as P
 from lib import reference as R
 from lib.base import (
     DEFAULT,
@@ -59,7 +58,7 @@ from lib.sensors import (
 )
 from lib.yaw_coupler.layout import yaw_magnet_deg, yaw_pulley_frame
 from tests import built
-from tests.helpers import interference, is_inside
+from tests.helpers import is_inside
 
 H, PL, CAP = DEFAULT.home, DEFAULT.plate, DEFAULT.cap
 FACE_Y = CAP.ring_top_y + yaw_pulley_frame()[0][1] - YAW.face_y   # the 120T's outer face in the base's frame (-29.3): the
@@ -79,8 +78,6 @@ LOCKS = {
     "yaw_home_board_screws": (2, 91.733, (-7.41, -33.9, -2.4), (3.8, 13.8, 10.0)),
     "yaw_home_board_nuts": (2, 34.287, (-7.51, -34.309401, -0.6), (4.0, 14.618802, 1.6)),
 }
-SENSOR = ("ky003_hall_sensor#1", "yaw_home_bracket#1", "yaw_home_screws#1", "yaw_home_nuts#1", "yaw_home_board_screws#1",
-          "yaw_home_board_nuts#1")
 
 
 def _deg(mm: float) -> float:
@@ -169,7 +166,7 @@ def test_the_layout():
 def test_the_parts_have_no_reference():
     for name, (pieces, volume, lo, size) in LOCKS.items():
         mod, shape = parts.load(name), parts.build(name)
-        assert parts.GROUPS[name] == "base" and name not in parts.unplaced() and len(shape.solids()) == pieces
+        assert parts.GROUPS[name] == "base" and name in parts.unplaced() and len(shape.solids()) == pieces
         assert parts.bought(name) == (name != "yaw_home_bracket")
         assert R.NO_REFERENCE[name].startswith(("parts/base/", "lib/base/body.py"))
         assert R.solid_volume(shape) == pytest.approx(volume, abs=1e-3)
@@ -187,9 +184,8 @@ def test_the_parts_have_no_reference():
 @pytest.mark.slow
 def test_the_slots_holes_and_pockets():
     """The bracket: its pad under the board, the pins' and the leads' slots to their depths, the M3 and M2 holes open,
-    each M2's nut pocket open from its underside to board_nut_sink and solid over it; the base:
-    each M3's hole open through the plate, its nut's hex pocket open from the plate's top down to its floor, solid
-    under it and round it."""
+    each M2's nut pocket open from its underside to board_nut_sink and solid over it; the base (not placed: DEFAULT.split)
+    has no M3 hole or nut pocket - its plate solid at each, over its window frame."""
     bracket, base = built.part("yaw_home_bracket"), built.part("base")
     t, top = H.bracket_t, H.bracket_t + H.board_lift
     (px0, px1, pz0, pz1, pin_d), (lx0, lx1, lz0, lz1, lead_d) = home_reliefs()
@@ -203,63 +199,7 @@ def test_the_slots_holes_and_pockets():
     for x, z in home_board_points():
         assert not is_inside(bracket, x, -z, top / 2.0) and is_inside(bracket, x + H.board_hole_dia / 2.0 + 0.4, -z, top / 2.0)
         assert not is_inside(bracket, x + side, -z, H.board_nut_sink - 0.3) and is_inside(bracket, x + side, -z, H.board_nut_sink + 0.3)
-    floor = PL.y[1] - H.nut.h
+    assert DEFAULT.split is not None
     for x, z in home_screw_points():
         assert not is_inside(bracket, x, -z, t / 2.0) and is_inside(bracket, x + H.screw_hole_dia / 2.0 + 0.4, -z, t / 2.0)
-        assert not is_inside(base, x, PL.y[0] + 0.3, z) and not is_inside(base, x, floor - 0.3, z)   # the hole, through
-        side = H.screw_hole_dia / 2.0 + 0.5                                                          # in the pocket, off the hole
-        assert not is_inside(base, x + side, floor + 0.3, z) and is_inside(base, x + side, floor - 0.3, z)
-        assert is_inside(base, x, floor + 0.3, z + (H.nut.af + H.nut_clear) / 2.0 + 0.4)            # round it
-
-
-@pytest.mark.slow
-def test_the_sensor_fits():
-    """In the base's frame: the bracket on the plate's underside, the board on the bracket, the screws' heads on the
-    board and under the bracket, the nuts on their pockets' floors, in the bracket's and in the plate's - touching,
-    nothing overlapping; the KY-003 3.96 under the 120T's face, well off the belt; nothing of it near the 120T's screws."""
-    into = "base#1"
-    base = built.placed("base#1", into=into)
-    ky, bracket, screws, nuts, board_screws, board_nuts = (built.placed(k, into=into) for k in SENSOR)
-    magnet = built.placed("yaw_home_magnet#1", into=into)
-    turning = [built.placed(k, into=into) for k in ("gt2_pulley_120t#1", "yaw_pulley_screws#1")]
-    near = [base, built.placed("yaw_belt#1", into=into), built.placed("bearing_6806#2", into=into), *turning, magnet]
-    kit = [ky, bracket, screws, nuts, board_screws, board_nuts]
-    for part in kit:
-        for other in near + kit:
-            if other is not part:
-                assert interference(part, other) < 0.01
-    assert closest_points(bracket, base).distance < 0.01 and closest_points(ky, bracket).distance < 0.01
-    assert closest_points(board_screws, ky).distance < 0.01 and closest_points(board_nuts, bracket).distance < 0.01
-    assert closest_points(screws, bracket).distance < 0.01 and closest_points(nuts, screws).distance < 0.01
-    assert closest_points(nuts, base).distance < 0.01
-    assert closest_points(ky, turning[0]).distance == pytest.approx(3.96, abs=0.01)
-    assert closest_points(ky, turning[1]).distance > 5.0 and closest_points(ky, near[1]).distance > 5.0
-
-
-@pytest.mark.slow
-def test_the_magnet_on_the_120t_over_the_chip_at_home():
-    """In the capture frame W (base_yaw turns about its +Y): the magnet glued on the 120T's face - touching it, on its
-    web, clear of its bolts' counterbores; at BASE_YAW_HOME_DEG its axis runs through the hall element, its south pole's
-    face 3.48 over it; turning past the chip it keeps 2.5 or more off the sensor; at zero it is a quarter turn and more
-    away."""
-    pulley = built.placed("gt2_pulley_120t#1")
-    magnet_shape = built.placed("yaw_home_magnet#1")
-    assert interference(magnet_shape, pulley) < 1e-3 and closest_points(magnet_shape, pulley).distance < 0.01
-    assert YAW_MAGNET_R + HOME_MAGNET_DIA / 2.0 <= YAW.rim_dia / 2.0 - 5.0
-    a = math.radians(YAW_MAGNET_DEG)
-    mx, mz = YAW_MAGNET_R * math.cos(a), YAW_MAGNET_R * math.sin(a)
-    for bx, bz in YAW.bolt_points():
-        assert math.hypot(mx - bx, mz - bz) - HOME_MAGNET_DIA / 2.0 - YAW.counterbore[0] / 2.0 >= 10.0
-    hall = (P.location("ky003_hall_sensor#1", "world") * Location(ky003_hall_point())).position
-    magnet = P.location("yaw_home_magnet#1", "world")
-    assert magnet.position.Y == pytest.approx(POLE_Y) and hall.Y == pytest.approx(HALL_Y)
-    home = Location((0.0, 0.0, 0.0), (0.0, PARAMS.BASE_YAW_HOME_DEG, 0.0)) * magnet
-    axis = Axis(home.position, home.z_axis.direction)
-    assert axis.direction.Y == pytest.approx(1.0)                        # up into the face: its pole face down
-    assert math.hypot(home.position.X - hall.X, home.position.Z - hall.Z) < 1e-6
-    assert home.position.Y - hall.Y == pytest.approx(3.48, abs=0.01)
-    assert math.hypot(magnet.position.X - hall.X, magnet.position.Z - hall.Z) > H.chip_r
-    sensor = [built.placed(k) for k in SENSOR[:2]] + [built.placed("yaw_home_board_screws#1")]
-    for q in (PARAMS.BASE_YAW_HOME_DEG + d for d in (-5.5, -3.0, -1.0, 0.0, 1.0, 3.0, 6.0, 10.0)):
-        turned = magnet_shape.moved(Location((0.0, 0.0, 0.0), (0.0, q, 0.0)))
-        assert min(closest_points(turned, s).distance for s in sensor) >= 2.5
+        assert all(is_inside(base, x, y, z) for y in (PL.y[0] - 0.3, PL.y[0] + 0.3, PL.y[1] - 0.3))

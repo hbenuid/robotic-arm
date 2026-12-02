@@ -70,7 +70,7 @@ ON_AXIS = [m for m in mounts.MOUNTS if m.part in (mounts.BEARING, mounts.THRUST_
 THRUST = ("washer_as6590#1", "bearing_axk6590#1", "washer_as6590#2")   # up the base_yaw axis
 # per belt joint: (upper bearing, lower bearing, the housing, the coupler whose stub runs through them, its driven pulley)
 STACKS = {
-    "base_yaw": ("bearing_6806#1", "bearing_6806#2", "base#1", "j1_coupler_plate#1", "gt2_pulley_120t#1"),
+    "base_yaw": ("bearing_6806#1", "bearing_6806#2", "base_tower#1", "j1_coupler_plate#1", "gt2_pulley_120t#1"),   # the base's tower
     "elbow_pitch": ("bearing_6806#3", "bearing_6806#4", "j1_link#1", "elbow_flange", "gt2_pulley_90t#3"),
     "wrist_pitch": ("bearing_6806#5", "bearing_6806#6", "j2_link#1", "wrist_flange#1", "gt2_pulley_90t_wrist#1"),
 }
@@ -225,7 +225,7 @@ def test_motors_and_boards_clear_their_neighbours():
     (ShellParams.sleeve_nut_af, test_the_fork_bolts_hold_the_drive), the pulleys' journals' in their lower 6806s
     (_journal_press) and the stubs' in their upper ones (_stub_press). The yoke's motor leg is a neighbour too: the
     screws hosted on it are skipped below."""
-    neighbours = ["base#1", "base_motor_mount#1", "j1_coupler#1", "j1_motor_leg#1", "j1_link#1", "j2_link#1", "gt2_pulley_90t#3",
+    neighbours = ["base#1", "base_tower#1", "base_motor_mount#1", "j1_coupler#1", "j1_motor_leg#1", "j1_link#1", "j2_link#1", "gt2_pulley_90t#3",
                   "gt2_pulley_90t_wrist#1", "gt2_pulley_120t#1", "wrist_link#1"]
     shapes = {k: built.placed(k) for k in neighbours}
     shapes |= {k: built.placed(k) for k in ("cycloidal_drive#1", "forearm_roll_drive#1")}
@@ -682,7 +682,7 @@ def test_thrust_bearing_carries_j1_coupler():
     the stack, not on the base's face). No overlap: the stack against the base, the coupler and the 6806 pair is in
     test_motors_and_boards_clear_their_neighbours, the base against the coupler is RIM_CLEAR apart."""
     lower, cage, upper = (built.placed(k) for k in THRUST)
-    base, coupler = (built.placed(k) for k in ("base#1", "j1_coupler_plate#1"))
+    base, coupler = (built.placed(k) for k in ("base_tower#1", "j1_coupler_plate#1"))   # the groove, the ring: the tower's
     w = _world(THRUST[0])
     z = _dir(w).normalized()
     assert abs(z.dot(Vector(*F.JOINT_BY_NAME["base_yaw"].axis_w)) - 1.0) < 1e-6

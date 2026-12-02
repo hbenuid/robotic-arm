@@ -11,7 +11,9 @@ joint face to a round end about mount_end_x() (_mount_d: the wedge and a cone ro
 the plate with the motor's seat and the belt's idler's seat (cfg.idler), and two posts at the joint facing the base's,
 the M4 through both, their heads in counterbores in the mount's posts, and with cfg.key a tapered key on each of
 the base's posts in a pocket in the mount's (_joint_key); build_yaw_idler_spacer is that idler's printed
-spacer. Without it (LEGACY)
+spacer. With cfg.split (DEFAULT) build_base keeps what is under the cut at the plate's top (_split_base: the band under
+the plate, the plate cut along its slope, the frame round the window, the tower bolts' holes and nuts' pockets) and
+build_base_tower is the rest, the tower; both parts' frames round the window between the posts (_joint_frame). Without it (LEGACY)
 build_base is the whole SolidWorks part. With a shell draft (DEFAULT) the walls lean out going down, inside and out:
 _d's cylinder becomes a cone round the axis and its block a wedge between leaning planes (_dd); with cfg.foot (DEFAULT)
 they stand on a flange with a straight chamfer up the wall (a cone and a wedge again) and the screw holes through it;
@@ -38,6 +40,7 @@ from lib.base.layout import (
     joint_key_sections,
     joint_key_y,
     joint_stations,
+    joint_window,
     motor_face_y,
     motor_holes,
     motor_screw_y,
@@ -48,6 +51,8 @@ from lib.base.layout import (
     side_stub_x,
     slit_band,
     slits,
+    tower_bolt_points,
+    tower_bolt_y,
     yaw_idler_slot,
     yaw_idler_spacer_h,
 )
@@ -186,7 +191,11 @@ def _walls(cfg: BaseConfig):
     body = body - _block((s.x1 - s.wall - NUDGE, s.x1 + NUDGE), (-s.notch_half_z, s.notch_half_z), (s.y0 - NUDGE, s.notch_y1))
     inset, ri, far = chamfer_inset(cfg), inner_r(cfg, c.chamfer_y0), r0 + 1.0
     if t is not None:   # the step first, the inside through it: the two meet in one edge
-        return body + _tower_under(cfg, far) - _dd(lambda y: t.inside, far, (top, c.underside_y), sides=s.sides)
+        inside = _dd(lambda y: t.inside, far, (top, c.underside_y - t.cap_chamfer), sides=s.sides)
+        if t.cap_chamfer > 0.0:   # the 45 degree chamfer up into the cap's underside: the inside's section tapered in
+            inside = inside + bd.Pos(0.0, 0.0, c.underside_y - t.cap_chamfer) * bd.extrude(
+                _d_section(t.inside, far, 0.0, s.sides), amount=t.cap_chamfer, taper=45.0)
+        return body + _tower_under(cfg, far) - inside
     if s.sides is None:
         chamfer = bd.loft([_d_section(ri, far, c.chamfer_y0), _d_section(ri - inset, far, c.underside_y)], ruled=True)
     else:   # the 45 degree chamfer as a tapered prism (planes: _cone), its far end in past the walls with the rest
@@ -194,18 +203,36 @@ def _walls(cfg: BaseConfig):
     return body - (_dd(r_in, far, (p.y[1] - NUDGE, c.chamfer_y0), sides=s.sides) + chamfer)
 
 
+def _under_inside(cfg: BaseConfig) -> float:
+    """The step's top edge off the axis at the plate's top: the tower's inside, or the split's band
+    (TowerSplitParams.band_inside), the ledge the tower stands on."""
+    return cfg.split.band_inside if cfg.split is not None else cfg.tower.inside
+
+
+def _under_y0(cfg: BaseConfig) -> float:
+    """Where the step under the plate ends: flat, under_slit_clear over the slits' band (or where it meets the wall)."""
+    s, t, y1 = cfg.shell, cfg.tower, cfg.plate.y[1]
+    depth = (inner_r(cfg, s.y0) - _under_inside(cfg)) * math.tan(math.radians(t.under_deg))   # past where it meets the wall
+    return max(slit_band(cfg)[1] + t.under_slit_clear, y1 - depth) if cfg.slits is not None else y1 - depth
+
+
+def _under_void(cfg: BaseConfig, far: float):
+    """The void inside the step: the D (out to `far`) at _under_inside at the plate's top, growing at under_deg going
+    down, 1 past the step's flat end."""
+    s, t, y1, y0 = cfg.shell, cfg.tower, cfg.plate.y[1], _under_y0(cfg)
+    return bd.Pos(0.0, 0.0, y1) * bd.extrude(_d_section(_under_inside(cfg), far, 0.0, s.sides), amount=y1 - y0 + 1.0,
+                                             dir=(0.0, 0.0, -1.0), taper=-(90.0 - t.under_deg))
+
+
 def _tower_under(cfg: BaseConfig, far: float):
     """Under the tower's inside, all round the D out to `far` (build_base's cut at the joint face ends it in the posts):
     the inside steps back out to the wall at under_deg from the horizontal, from the plate's top down - ended flat
     under_slit_clear over the slits' band (or where it meets the wall). Where the plate is open (PlateParams.open_deg's
-    sector) it holds the inside up; where the plate is, it runs on under it, so the step has no end face."""
-    s, p, t = cfg.shell, cfg.plate, cfg.tower
-    y1 = p.y[1]   # where the tower's inside starts (_walls): the step's edge
-    depth = (inner_r(cfg, s.y0) - t.inside) * math.tan(math.radians(t.under_deg))   # past where it meets the wall
-    y0 = max(slit_band(cfg)[1] + t.under_slit_clear, y1 - depth) if cfg.slits is not None else y1 - depth
-    void = bd.Pos(0.0, 0.0, y1) * bd.extrude(_d_section(t.inside, far, 0.0, s.sides), amount=y1 - y0 + 1.0,
-                                             dir=(0.0, 0.0, -1.0), taper=-(90.0 - t.under_deg))
-    return _dd(lambda y: inner_r(cfg, y) + NUDGE, far, (y0, p.y[1]), sides=s.sides) - void
+    sector) it holds the inside up; where the plate is, it runs on under it, so the step has no end face. With
+    cfg.split the slab is left whole: build_base cuts its void through it and the plate at once."""
+    s, p = cfg.shell, cfg.plate
+    slab = _dd(lambda y: inner_r(cfg, y) + NUDGE, far, (_under_y0(cfg), p.y[1]), sides=s.sides)
+    return slab if cfg.split is not None else slab - _under_void(cfg, far)
 
 
 def _corner_slopes(cfg: BaseConfig, body):
@@ -311,6 +338,38 @@ def _posts(cfg: BaseConfig):
     return posts & _dd(partial(outer_r, cfg), s.x1, (s.y0 - 1.0, p.y[1]), sides=s.sides)
 
 
+def _x_prism(pts, x: tuple):
+    """A prism along the part's X from x[0] to x[1] over the polygon `pts`, (z, y) points in the part frame."""
+    plane = bd.Plane(origin=(x[0], 0.0, 0.0), x_dir=(0.0, 1.0, 0.0), z_dir=(1.0, 0.0, 0.0))   # (u, v) -> working (x[0], u, v)
+    return bd.extrude(plane * bd.Polygon(*[(-z, y) for z, y in pts], align=None), amount=x[1] - x[0], dir=(1.0, 0.0, 0.0))
+
+
+def _joint_frame(cfg: BaseConfig, x: tuple):
+    """The frame between a part's joint posts from x[0] to x[1] (TowerSplitParams): from the bottom face up to the
+    plate's top, out into the posts, less the window (lib/base/layout.py joint_window)."""
+    s, p, w = cfg.shell, cfg.plate, mount_inner_half(cfg) + NUDGE
+    return _block(x, (-w, w), (s.y0, p.y[1])) - _x_prism(joint_window(cfg), (x[0] - NUDGE, x[1] + NUDGE))
+
+
+def _split_base(cfg: BaseConfig, body):
+    """The base under the cut (TowerSplitParams): `body` up to the plate's top; the step's void (_under_void) cut
+    through the step and the plate at once - each slope flat one face, the plate's edge the band's slope - up to the
+    joint posts' back faces; past them, out to the joint face, the frame between the posts (_joint_frame) and the
+    window through all of it, under the plate's last post_t, which stays across the end: the tie bar. The tower bolts'
+    holes (hole_dia) down from the cut into their nuts' hex pockets (nut_pocket_af, a flat toward the axis), which
+    open under the step: the nuts go in from below."""
+    s, p, j, sp = cfg.shell, cfg.plate, cfg.joint, cfg.split
+    big, x = _reach(cfg) + 1.0, (j.split_x - j.post_t, j.split_x)
+    body = body & _block((-big, big), (-big, big), (s.y0 - 1.0, p.y[1]))
+    body = body - (_under_void(cfg, outer_r(cfg, s.y0) + 1.0) & _block((-big, x[0]), (-big, big), (s.y0 - 1.0, p.y[1] + 1.0)))
+    body = body + _joint_frame(cfg, x) - _x_prism(joint_window(cfg), (x[0] - NUDGE, x[1] + NUDGE))
+    y_nut, y0 = tower_bolt_y(cfg)["y_nut"], _under_y0(cfg) - 1.0
+    for x, z, deg in tower_bolt_points(cfg):
+        body = body - _bore(sp.hole_dia / 2.0, y_nut - NUDGE, p.y[1] + NUDGE, x, z)
+        body = body - bd.Pos(*_pt(x, z), y0) * hex_prism(sp.nut_pocket_af, math.radians(30.0 - deg), y_nut - y0)
+    return body
+
+
 def _bolt_holes(cfg: BaseConfig, body):
     """`body` less the 4 M4 clearance holes along X through the posts and the ears."""
     j, st = cfg.joint, joint_stations(cfg)
@@ -384,24 +443,45 @@ def build_base(cfg: BaseConfig = DEFAULT):
     """The base: the whole SolidWorks part (cfg.joint None), else its -X side up to the joint face, the posts, the M4
     holes and the nuts' hex pockets (from the posts' back face, nut.h deep), a joint key on each post (cfg.key); the
     home sensor's bracket's M3 holes through the plate and its nuts' hex pockets in the plate's top (cfg.home); the
-    foot's screw holes (cfg.foot), the slits (cfg.slits)."""
-    body = _cap(cfg, _walls(cfg)) + _plate(cfg)
+    foot's screw holes (cfg.foot), the slits (cfg.slits). With cfg.split only what is under the cut at the plate's
+    top (_split_base: the tower is build_base_tower's), and no home sensor's holes (YawHomeParams: not placed)."""
+    sp = cfg.split
+    body = (_walls(cfg) if sp is not None else _cap(cfg, _walls(cfg))) + _plate(cfg)
     if cfg.joint is None:
         body = body + _rim(cfg)
     else:
         j, st = cfg.joint, joint_stations(cfg)
         body = _corner_slopes(cfg, body & _side(cfg, (-_reach(cfg) - 1.0, j.split_x))) + _posts(cfg)
+        if sp is not None:
+            body = _split_base(cfg, body)
         body = _bolt_holes(cfg, body)
         for z, y in joint_bolt_points(cfg):
             body = body - _x_hex(j.nut_pocket_af, (st["x_post"] - NUDGE, st["x_nut_face"]), z, y)
         if cfg.key is not None:
             body = body + _joint_key(cfg, 1, past=0.5) + _joint_key(cfg, -1, past=0.5)
-    if cfg.home is not None:
+    if cfg.home is not None and sp is None:
         h, (y0, y1) = cfg.home, cfg.plate.y
         for x, z in home_screw_points(cfg):
             body = body - _bore(h.screw_hole_dia / 2.0, y0 - NUDGE, y1 + NUDGE, x, z)
             body = body - bd.Pos(*_pt(x, z), y1 - h.nut.h) * hex_prism(h.nut.af + h.nut_clear, 0.0, h.nut.h + NUDGE)
     return single_solid(bd.Rot(-90.0, 0.0, 0.0) * _slit_cuts(cfg, _foot_holes(cfg, body), "base"))
+
+
+def build_base_tower(cfg: BaseConfig = DEFAULT):
+    """The tower (cfg.split; parts/base/base_tower): the base's body over the cut at the plate's top - the walls up to
+    the cap, the sides out to the joint face, the inside with its chamfer under the cap (_walls), the cap with its
+    boss, bore, groove and seat ring (_cap), the corners sloped (_corner_slopes) -, the 7 M4's holes (hole_dia) down
+    through it and their heads' counterbores (head_bore, head_seat deep) in the cap's top face. Prints on its cut face,
+    the cap up."""
+    c, p, j, sp = cfg.cap, cfg.plate, cfg.joint, cfg.split
+    big = _reach(cfg) + 1.0
+    body = _corner_slopes(cfg, _cap(cfg, _walls(cfg)) & _side(cfg, (-big, j.split_x)))
+    body = body & _block((-big, big), (-big, big), (p.y[1], c.top_y + 1.0))
+    y_head = tower_bolt_y(cfg)["y_head"]
+    for x, z, _deg in tower_bolt_points(cfg):
+        body = body - _bore(sp.hole_dia / 2.0, p.y[1] - NUDGE, c.top_y + NUDGE, x, z)
+        body = body - _bore(sp.head_bore / 2.0, y_head, c.top_y + NUDGE, x, z)
+    return single_solid(bd.Rot(-90.0, 0.0, 0.0) * body)
 
 
 def _band(p0: tuple, p1: tuple, half_w: float, past: float, y: tuple):
@@ -426,10 +506,28 @@ def _idler_seat(cfg: BaseConfig, body):
     i, (y0, y1) = cfg.idler, cfg.plate.y
     ends = yaw_idler_slot(cfg)
     half_nut, reach = (i.nut.af + i.nut_fit) / 2.0, hex_circumdiameter(i.nut.af) / 2.0 + i.nut_fit
-    rails = _band(*ends, half_nut + i.rail_wall, reach + i.rail_wall, (y0 - i.rail_h, y0 + NUDGE))
+    y = (y0 - i.rail_h, y0 + NUDGE)
+    rails = _band(*ends, half_nut + i.rail_wall, reach + i.rail_wall, y)
+    if cfg.split is not None:
+        rails = rails + _rail_to_frame(cfg, ends, half_nut + i.rail_wall, reach + i.rail_wall, y)
     rails = rails & _mount_d(cfg, partial(inner_r, cfg), (y0 - i.rail_h - 1.0, y0 + 1.0), cfg.joint.split_x)
     body = body + rails - _band(*ends, half_nut, reach, (y0 - i.rail_h - 1.0, y0))
     return body - _stadium(*ends, i.slot_w / 2.0, (y0 - i.rail_h - 1.0, y1 + 1.0))
+
+
+def _rail_to_frame(cfg: BaseConfig, ends: tuple, half_w: float, past: float, y: tuple):
+    """The gap between the joint-side rail (_band's face toward the joint, half_w off the line through `ends`, `past`
+    beyond them) and the mount's frame (_joint_frame: MountParams.post_t in from the joint face) filled over the
+    rail's length, from y[0] to y[1] - the two one solid."""
+    (x0, z0), (x1, z1) = ends
+    n = math.hypot(x1 - x0, z1 - z0)
+    ux, uz = (x1 - x0) / n, (z1 - z0) / n
+    nx, nz = (-uz, ux) if uz > 0.0 else (uz, -ux)   # across the line, toward the joint (-X)
+    a = (x0 - past * ux + half_w * nx, z0 - past * uz + half_w * nz)
+    b = (x1 + past * ux + half_w * nx, z1 + past * uz + half_w * nz)
+    xf = cfg.joint.split_x + cfg.mount.post_t - NUDGE
+    pts = [_pt(xf, a[1]), _pt(*a), _pt(*b), _pt(xf, b[1])]
+    return bd.Pos(0.0, 0.0, y[0]) * bd.extrude(bd.Polygon(*pts, align=None), amount=y[1] - y[0], dir=(0.0, 0.0, 1.0))
 
 
 def _mount_d(cfg: BaseConfig, r_of, y: tuple, x0: float):
@@ -458,7 +556,8 @@ def build_motor_mount(cfg: BaseConfig = DEFAULT):
     plate across its top with the motor's seat (_motor_seat: under it only the pad, the screws hold the motor) and, with cfg.idler, the
     belt's tensioner's seat (_idler_seat); two posts at the joint face, post_t deep, from the window out to the walls,
     the M4 holes through them and the heads' counterbores in their inner faces (_head_bores), a pocket in each for the
-    base's key (cfg.key); the slits (cfg.slits)."""
+    base's key (cfg.key); with cfg.split the frame between the posts round the window (_joint_frame), the tensioner's
+    joint-side rail carried on into it (_idler_seat); the slits (cfg.slits)."""
     s, p, j, mt = cfg.shell, cfg.plate, cfg.joint, cfg.mount
     x0, r_out, r_in = j.split_x, partial(outer_r, cfg), partial(inner_r, cfg)
     body = _mount_d(cfg, r_out, (s.y0, p.y[1]), x0)
@@ -468,6 +567,8 @@ def build_motor_mount(cfg: BaseConfig = DEFAULT):
     ri, w_in, x, y = inner_r(cfg, s.y0), mount_inner_half(cfg), (x0, x0 + mt.post_t), (s.y0, p.y[0] + NUDGE)
     posts = _block(x, (w_in, ri + NUDGE), y) + _block(x, (-ri - NUDGE, -w_in), y)
     body = body + (posts & _mount_d(cfg, r_out, (s.y0 - 1.0, p.y[1]), x0))
+    if cfg.split is not None:
+        body = body + _joint_frame(cfg, (x0, x0 + mt.post_t))
     if cfg.key is not None:
         k = cfg.key
         for sz in (1, -1):

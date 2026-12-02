@@ -11,7 +11,8 @@ under it) holds the base_yaw bearing bore in a boss below and on top a seat ring
 thrust bearing (lib/bearings.py THRUST_*) lies in the groove, centred on the ring, under j1_coupler. The 48 mm motor
 (lib/mounts.py nema17_48mm#1) bolts to the plate's underside, its shaft up through the plate's window. DEFAULT
 stiffens the tower over the plate (TowerParams): the sides carried on up to the cap, the inside straight up from the
-plate with no chamfer, the cap thicker.
+plate, chamfered into the cap's underside, the cap thicker - and prints it apart from the base (TowerSplitParams): cut
+at the plate's top, bolted down by 7 M4 into nuts in a band under the plate.
 
 Two configurations: LEGACY reproduces the SolidWorks reference (the part's REFERENCE_BUILD -
 tests/test_reference_match.py); DEFAULT is what the parts build: the bearing bore sized for the 6806-2RS pair, the seat
@@ -20,8 +21,9 @@ bolt-on motor mount (MountParams, parts/base/base_motor_mount) - the base's D ca
 it -, its motor seat on round holes YAW_MOTOR_X out and the belt's tensioner on its plate (YawIdlerParams); the walls
 j1_coupler's cone carried on down (ShellParams.r / draft: BASE_R, BASE_DRAFT) onto a Ø200 foot - a flange, a straight
 chamfer up the wall, screw holes (FootParams); a band of slits through both parts' walls (SlitParams); a tapered key
-on each of the base's joint posts in a pocket in the mount's (KeyParams), which line the two up; the base_yaw
-home sensor's bracket hung under the motor plate on 2 M3 into nuts in hex pockets in the plate's top (YawHomeParams).
+on each of the base's joint posts in a pocket in the mount's (KeyParams), which line the two up; the base printed in
+two parts, its tower bolted on (TowerSplitParams), the frame round the window between each part's joint posts; the
+base_yaw home sensor's bracket under the motor plate (YawHomeParams) modelled, not placed.
 
 Every number below was measured on the reference 2026-09-25 (vertex / face census; tests/base/test_base.py
 re-checks the builds against it): [REFERENCE] unless tagged. Units mm, degrees where named *_deg (in the XZ plane,
@@ -41,8 +43,10 @@ from lib.fasteners import (
     M3_NUT,
     M3_SHCS,
     M4_CLEAR,
+    M4_CLEAR_UPRIGHT,
     M4_NUT,
     M4_NUT_SIDE_PRESS_AF,
+    M4_NUT_UPRIGHT_PRESS_AF,
     M4_SHCS,
     M5_CLEAR,
     M5_NUT,
@@ -104,8 +108,8 @@ class TowerParams:
     its open side than across it, 78% of that the cap bending - thin under the thrust groove, its edge free over the belt
     room. Here the D's straight sides run on above the plate up to the cap and out to the joint face (the cap a D at that
     end, only the end between the sides open for the belt); the inside, from the plate's top up to the cap's underside,
-    a prism `inside` off the axis - the round half's octagon flats and the sides - with no chamfer (nothing overhangs
-    there); under it, all round from one joint post to the other, it steps back out to the wall at under_deg, ended flat
+    a prism `inside` off the axis - the round half's octagon flats and the sides -, a 45 degree chamfer cap_chamfer
+    up into the cap's underside round it (nothing overhangs there); under it, all round from one joint post to the other, it steps back out to the wall at under_deg, ended flat
     under_slit_clear over the slits' band (SlitParams: clear of their round tops) - where the plate is open
     (PlateParams.open_deg, the home sensor's side) the step holds the inside up, where the plate is it runs on under it
     (the user's pick: no end face where the opening ends); the corners outside the cap's octagon at the joint face slope
@@ -116,6 +120,42 @@ class TowerParams:
     under_deg: float = 45.0        # the step back to the wall under the plate, from the horizontal: prints unsupported
     under_slit_clear: float = 1.0
     corner_deg: float = 25.0       # the user's pick of 15 / 25 / 35: 10.2 down at the joint face's corner
+    cap_chamfer: float = 5.0       # the user's pick of 3 / 5 / 7: the inside's corners under the cap (0: square)
+
+
+@dataclass(frozen=True)
+class TowerSplitParams:
+    """[DESIGN] The base printed in two parts (with TowerParams and JointParams): cut across at the motor plate's top,
+    the base (parts/base/base) keeps everything under the cut - the foot, the walls, the plate, the step under it -,
+    the tower over it - the walls up to the cap and the cap - is a print of its own (parts/base/base_tower), standing
+    on the plate's top and the step's. 7 M4 SHCS (parts/base/base_tower_bolts) down from the cap's top face, their
+    heads in counterbores head_seat deep, through the tower's walls and the cut into M4 nuts (parts/base/
+    base_tower_nuts) pressed up into hex pockets in the base from under the step, a flat toward the axis, the tips flush
+    with the nuts' undersides; the holes the measured upright snug (hole_dia), so the bolts line the two up as well.
+    They sit bolt_r off the tower's inside lines' axis and centre plane: one on the round half's back flat, one on each
+    diagonal flat diag_shift along it toward the sides, two on each straight side at side_x. The step under the plate
+    (TowerParams) starts at band_inside at the plate's top in place of the tower's inside - one 45 degree band under the
+    ledge the tower stands on, post to post, the nuts' pockets in it -, and the plate inside it is cut away along the
+    band's slope up to the joint posts' back faces: the plate's last JointParams.post_t is the tie bar across the base's
+    end. Between each part's joint posts a frame as deep as the posts, from the bottom face up to the plate's top, round
+    one window: window_w wide, its foot window_foot over the bottom face, its top flush with the tensioner's rails
+    under the mount's plate (YawIdlerParams.rail_h), its corners chamfered window_chamfer."""
+
+    band_inside: float = 42.0      # the band's top edge off the inside lines (the tower's inside: TowerParams.inside)
+    bolt_r: float = 52.8           # a hole 3.2 off the tower's inside, 3.18 in from its outside at the cap's top face
+    diag_shift: float = 12.0       # the diagonal flats' bolts along them toward the straight sides
+    side_x: tuple = (0.0, 22.0)    # the straight sides' bolts at these x
+    bolt: ShcsSize = M4_SHCS
+    bolt_len: float = 30.0         # M4 x 30, stock: the tip flush with the nut's underside
+    hole_dia: float = M4_CLEAR_UPRIGHT
+    head_bore: float = M4_SHCS.head_dia + 0.4   # 7.4, the arm's M4 counterbore (JointParams.head_bore)
+    head_seat: float = M4_SHCS.head_h + 0.5     # the heads 0.5 under the cap's top face: 1.5, the running gap, under
+    #                                             the turning j1_coupler_plate, which stands 1.0 over the face
+    nut: NutSize = M4_NUT
+    nut_pocket_af: float = M4_NUT_UPRIGHT_PRESS_AF   # [MEASURE] the press on the nut, its pocket printed upright
+    window_w: float = 56.0         # the user's pick of the window's sizes: 56 x 54 centred between 5 over the bottom
+    window_foot: float = 9.05      # face and the plate's underside - its top then brought down flush with the rails
+    window_chamfer: float = 6.0
 
 
 @dataclass(frozen=True)
@@ -177,7 +217,8 @@ class JointParams:
     """[DESIGN] Where the motor mount (base_motor_mount) bolts to the base: the plane x = split_x across the D below the
     plate, the base on -X, the mount on +X. The base ends there in a post inside each side wall, post_t thick (along X),
     in to the window between the posts (MountParams: full height, it opens the mount into the base), from the bottom
-    face up to the plate's underside; the mount's own posts (MountParams.post_t) face them. 2 M4 per side along X,
+    face up to the plate's underside; the mount's own posts (MountParams.post_t) face them. With TowerSplitParams the
+    space between each part's posts is a frame round a smaller window, as deep as the posts. 2 M4 per side along X,
     bolt_out out of the window's edge, bolt_inset under the plate's underside and above the bottom face, through the
     mount's post and the base's: the heads in round counterbores in the mount's posts' inner faces (head_bore wide,
     head_seat deep: the heads flush with the faces, printed on their side - the mount prints plate down), the nuts
@@ -185,14 +226,15 @@ class JointParams:
     tips flush with the nuts' outer faces (the whole nut threaded, nothing out into the base)."""
 
     split_x: float = 55.0          # just past the tower's round (shell.r): the base keeps a flat full-width end
-    post_t: float = 8.0
+    post_t: float = 12.0           # [DESIGN] flush with the base's window frame (TowerSplitParams), its tie bar over it
     bolt_inset: float = 8.0
     bolt_out: float = 10.0         # the bolts' axis out of the window's edge (z +/- 41.58): the nut's pocket 6.4 clear of it
     bolt_dia: float = M4_CLEAR
     screw: ShcsSize = M4_SHCS
     head_bore: float = M4_SHCS.head_dia + 0.4   # 7.4, the arm's M4 counterbore (the fork's, the drive's housing bolts')
     head_seat: float = M4_SHCS.head_h           # 4.0 deep: the heads flush with the posts' faces, 4.0 of the post under them
-    screw_len: float = 12.0        # the tip flush with the nut's outer face (the user's pick over 0.5 past it)
+    screw_len: float = 16.0        # the tip flush with the nut's outer face (the user's pick over 0.5 past it): the 8 of the
+    #                                mount's post under the head, the 12 of the base's, less the nut's pocket
     nut: NutSize = M4_NUT
     nut_pocket_af: float = M4_NUT_SIDE_PRESS_AF   # [MEASURE] 7.15, the press on the 7.0 nut, its pocket printed on its
     #                                side (the M4 NUT SIDE gauge): the screw pulls the nut home, it stays when the screw is out
@@ -209,10 +251,12 @@ class MountParams:
     `room` clear of the board's square in Z, lib/base/layout.py mount_inner_half(): the cables' way into the base - out
     to the wall, from the bottom face up to the plate's underside): the 4 M4 run through both pairs of posts, the heads
     in counterbores in the mount's posts' inner faces (turned from underneath, the base off the table), into the M4
-    nuts pressed into the base's posts (JointParams)."""
+    nuts pressed into the base's posts (JointParams). With TowerSplitParams the space between its posts is a frame as
+    deep as they are round the base's window (its joint-side tensioner rail carried on into it: lib/base/body.py
+    _idler_seat)."""
 
     room: float = 10.0
-    post_t: float = 8.0
+    post_t: float = 8.0            # [DESIGN] the base's 12 (JointParams.post_t) ran its frame into the tensioner's rail
 
 
 @dataclass(frozen=True)
@@ -335,7 +379,11 @@ class YawHomeParams:
     wide in it under the header's pins (header_relief_len long) and under the chip's leads (lead_relief_len), each
     relief_past deeper than the tails reach (through the bracket where that is past its thickness). The board by its two
     holes on 2 M2 SHCS (board_screw_len) down through it, the pad and the bracket into M2 nuts under it, board_nut_sink
-    up in hex pockets in its underside (board_nut_pocket_af across the flats)."""
+    up in hex pockets in its underside (board_nut_pocket_af across the flats).
+    With the base in two parts (TowerSplitParams, DEFAULT) the sensor is modelled, not placed (the user's call, to come
+    back later): the base's window frame stands where the bracket's root was under the plate's neck, so the base has
+    no holes or pockets for it, and the bracket, its fasteners, the KY-003 and the magnet have no occurrence
+    (docs/open_issues.md). Its numbers still set BASE_YAW_HOME_DEG (lib/params.py)."""
 
     chip_r: float = YAW_MAGNET_R          # the magnet's radius on the 120T
     chip_deg: float = 90.0                # on +Z: the bracket's root under the plate on that side, the board toward -X
@@ -381,6 +429,8 @@ class BaseConfig:
     idler: YawIdlerParams | None = None   # the belt's tensioner on the motor mount's plate (with mount)
     slits: SlitParams | None = None    # the slits through the base's and the mount's walls (with mount)
     home: YawHomeParams | None = None  # the base_yaw home sensor's bracket under the plate, its M3s' holes and nuts' pockets in it
+    #                                    (not with `split`: the sensor is then modelled, not placed - YawHomeParams)
+    split: TowerSplitParams | None = None   # the base printed in two parts, the tower bolted on (with tower and joint)
 
 
 LEGACY = BaseConfig()     # the SolidWorks part, exactly
@@ -451,4 +501,4 @@ DEFAULT = replace(LEGACY, shell=replace(LEGACY.shell, y0=_BOTTOM_Y, r=_TOP_R, dr
                   motor=replace(LEGACY.motor, centre=(YAW_MOTOR_X, LEGACY.motor.centre[1]), hole_dia=_HOLES.bolt_dia,
                                 holes=_HOLES, pad_t=YAW_MOTOR_PAD),                                     # [DESIGN]
                   joint=JointParams(), mount=MountParams(), key=KeyParams(), foot=FootParams(), idler=YawIdlerParams(),
-                  slits=SlitParams(), home=YawHomeParams())                                            # [DESIGN]
+                  slits=SlitParams(), home=YawHomeParams(), split=TowerSplitParams())                  # [DESIGN]
