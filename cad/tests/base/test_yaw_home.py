@@ -72,10 +72,10 @@ PLUG_LEN = 14.0       # [ESTIMATE] a 3-pin Dupont housing on the header's pins, 
 BOX_CLEAR = 0.5       # the board's footprint, its pins and the plug this far in from the plate's opening where it is there
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    "yaw_home_bracket": (1, 3135.328, (-23.0, -55.0, 0.0), (43.0, 37.0, 4.0)),
+    "yaw_home_bracket": (1, 4659.328, (-23.0, -36.0, 0.0), (76.5, 36.0, 4.0)),
     "yaw_home_magnet": (1, 56.549, (-3.0, -3.0, 0.0), (6.0, 6.0, 2.0)),
-    "yaw_home_screws": (2, 269.849, (3.25, -52.25, -3.0), (14.5, 5.5, 13.0)),
-    "yaw_home_nuts": (2, 91.818, (2.824574, -52.25, 5.6), (15.350853, 5.5, 2.4)),
+    "yaw_home_screws": (2, 269.849, (46.25, -18.75, -3.0), (5.5, 17.5, 13.0)),
+    "yaw_home_nuts": (2, 91.818, (45.824574, -18.75, 5.6), (6.350853, 17.5, 2.4)),
     "yaw_home_board_screws": (2, 91.733, (-7.41, -33.9, -2.4), (3.8, 13.8, 10.0)),
     "yaw_home_board_nuts": (2, 34.287, (-7.51, -34.309401, -0.6), (4.0, 14.618802, 1.6)),
 }
@@ -123,8 +123,10 @@ def test_the_switch_zone_fits_between_the_ends():
 def test_the_layout():
     """The board on the bracket's pad, board_lift over the plate's underside; the chip 2.98 under the magnet's pole, the
     header 1.96 under it and 3.96 under the 120T's face; the board, its pins and the plug clear of the plate and under the belt; the
-    M3s under the plate - clear of its opening and the wall (and of its arc slot, on a plate that has one) -, through
-    the plate into their nuts, flush in pockets in its top, 4 pitches past them, with 2.6 of plate under the pockets;
+    M3s under the plate - clear of its opening and the wall (the tower's inside, on a base that has one: its thick walls
+    stand on the plate's top over the nuts' pockets), short of the joint face (and of its arc slot, on a plate that has
+    one) -, through the plate into their nuts, flush in pockets in its top, 4 pitches past them, with 2.6 of plate under
+    the pockets;
     the M2s through the board's holes, as far past their nuts (sunk in the bracket) as before the pad; the slots under
     the pins' and the leads' tails, both blind (the pins' 0.5 short of the bracket's underside)."""
     assert home_board_y() == pytest.approx(PL.y[0] + H.board_lift) and H.board_lift == 1.0
@@ -145,7 +147,8 @@ def test_the_layout():
         pocket = (H.nut.af + H.nut_clear) / math.sqrt(3.0)           # the pocket's corners off the screw's axis
         assert r - pocket >= PL.opening_r + 3.0 and PL.open_deg[1] - 360.0 < deg < PL.open_deg[0]
         assert not PL.arc_slot or abs(deg) - PL.arc_slot_half_deg >= 20.0
-        assert z + pocket <= inner_r(DEFAULT, PL.y[1]) - 5.0
+        wall = DEFAULT.tower.inside if DEFAULT.tower is not None else inner_r(DEFAULT, PL.y[1])
+        assert abs(z) + pocket <= wall - 5.0 and x + pocket <= DEFAULT.joint.split_x - 2.5
     tip = home_bracket_frame()[0][1] + H.screw_len
     assert tip - PL.y[1] == pytest.approx(2.0) and tip - PL.y[1] >= 4 * M3_PITCH
     assert PL.y[1] - PL.y[0] - H.nut.h == pytest.approx(2.6) and H.nut_clear > 0.0 and H.screw_hole_dia > H.screw.d

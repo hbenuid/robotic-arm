@@ -9,7 +9,9 @@ to the motor plate; above the plate only the round half and the straight sides' 
 side meets the outer round) carry on up to the cap; the cap (a disc of r plus those stubs, a 45 degree chamfer
 under it) holds the base_yaw bearing bore in a boss below and on top a seat ring in an annular groove - the base_yaw
 thrust bearing (lib/bearings.py THRUST_*) lies in the groove, centred on the ring, under j1_coupler. The 48 mm motor
-(lib/mounts.py nema17_48mm#1) bolts to the plate's underside, its shaft up through the plate's window.
+(lib/mounts.py nema17_48mm#1) bolts to the plate's underside, its shaft up through the plate's window. DEFAULT
+stiffens the tower over the plate (TowerParams): the sides carried on up to the cap, the inside straight up from the
+plate with no chamfer, the cap thicker.
 
 Two configurations: LEGACY reproduces the SolidWorks reference (the part's REFERENCE_BUILD -
 tests/test_reference_match.py); DEFAULT is what the parts build: the bearing bore sized for the 6806-2RS pair, the seat
@@ -77,7 +79,8 @@ class ShellParams:
 
 @dataclass(frozen=True)
 class CapParams:
-    """The cap: its underside flat inside a 45 degree chamfer that starts on the wall's inside at chamfer_y0, the top
+    """The cap: its underside flat inside a 45 degree chamfer that starts on the wall's inside at chamfer_y0 (with a
+    TowerParams - DEFAULT - no chamfer: the tower's inside runs straight up to the underside), the top
     face with an annular groove round a raised seat ring (the thrust bearing's washers and cage in the groove, centred on
     the ring; j1_coupler stands on them), the bearing boss under the
     underside, an r 0.5 round on the groove's outer edge, the ring's top edge and both ends of the bore."""
@@ -91,6 +94,26 @@ class CapParams:
     boss_r: float = 31.735297
     boss_y0: float = -22.4
     fillet: float = 0.5
+
+
+@dataclass(frozen=True)
+class TowerParams:
+    """[DESIGN] The tower over the motor plate, stiffened (DEFAULT; None: the SolidWorks tower - the round half and the
+    sides' stubs up to the cap, a 45 degree chamfer under it, open over the plate between the stubs). Scratch FEA of the
+    base under a tip load on the cap (the yaw stack clamped, the foot held): the SolidWorks tower tilted 2.9x more toward
+    its open side than across it, 78% of that the cap bending - thin under the thrust groove, its edge free over the belt
+    room. Here the D's straight sides run on above the plate up to the cap and out to the joint face (the cap a D at that
+    end, only the end between the sides open for the belt); the inside, from the plate's top up to the cap's underside,
+    a prism `inside` off the axis - the round half's octagon flats and the sides - with no chamfer (nothing overhangs
+    there); where the plate is open under it (PlateParams.open_deg, the home sensor's side) it steps back out to the wall
+    at under_deg, ended flat under_slit_clear over the slits' band (SlitParams: clear of their round tops); the corners
+    outside the cap's octagon at the joint face slope down from its diagonal flats at corner_deg."""
+
+    inside: float = 47.5           # the inside's distance off the axis: 8.4 off the 120T's flange, 8.9 off the belt's strands
+    sides_to_joint: bool = True    # the D's straight sides above the plate out to the joint face (False: the stubs)
+    under_deg: float = 45.0        # the step back to the wall over the plate's opening, from the horizontal: prints unsupported
+    under_slit_clear: float = 1.0
+    corner_deg: float = 25.0       # the user's pick of 15 / 25 / 35: 10.2 down at the joint face's corner
 
 
 @dataclass(frozen=True)
@@ -299,12 +322,14 @@ class YawHomeParams:
     (lib/params.py). The board's long axis runs along -X from the chip, its header and plug into the base's open -X side
     (the plate's opening runs out to the wall from +Z round -X: PlateParams.open_deg), under the belt.
     The module lies on a printed bracket (parts/base/yaw_home_bracket) hung under the motor plate: a plain plate
-    bracket_t thick, its top on the plate's underside, its outline (x, z) from the chip's centre in the base's axes: a
-    root under the plate on the +Z side, past the opening's edge, carried in under the 120T to the board - and a pad
+    bracket_t thick, its top on the plate's underside, its outline (x, z) from the chip's centre in the base's axes: the
+    board's end, and an arm under the 120T out to the plate's neck by the joint face - inside the belt's loop, beside
+    the idler: the tower's thick side walls (TowerParams) stand on the plate where its root was - and a pad
     board_lift high on it under the board's footprint, up into the plate's opening: the board's underside on it,
     board_lift over the plate's. 2 M3 SHCS (screw_len) up through it and the
     plate at screw_points (from the chip too) into M3 nuts dropped into hex pockets in the plate's top (nut.af and
-    nut_clear across the flats, nut.h deep: flush), reached from under the base through its open side. Slots relief_w
+    nut_clear across the flats, nut.h deep: flush) - from over the plate through the tower's open end, under the cap,
+    between the belt's strands -, the screws turned from under the base. Slots relief_w
     wide in it under the header's pins (header_relief_len long) and under the chip's leads (lead_relief_len), each
     relief_past deeper than the tails reach (through the bracket where that is past its thickness). The board by its two
     holes on 2 M2 SHCS (board_screw_len) down through it, the pad and the bracket into M2 nuts under it, board_nut_sink
@@ -316,13 +341,15 @@ class YawHomeParams:
     board_lift: float = 1.0               # the pad under the board, in the plate's opening: it takes up the Ø6 x 2 magnet's
     #                                       1 mm less than the 3 mm disc it replaces - the chip's face 4.98 under the 120T's,
     #                                       2.98 under the glued-on magnet (3.48 to the hall element: 86 mT) as before
-    outline: tuple = ((-23.0, -9.0), (4.0, -9.0), (20.0, 13.0), (20.0, 28.0), (-2.0, 28.0), (-2.0, 9.0), (-23.0, 9.0))
+    outline: tuple = ((-23.0, -9.0), (4.0, -9.0), (20.0, -27.0), (53.5, -27.0), (53.5, -7.0), (24.0, -7.0), (8.0, 9.0),
+                      (-23.0, 9.0))   # the board's end, the arm out to the M3s (from the chip's centre)
     relief_w: float = 2.0                 # the slots across the pins' / the leads' row ...
     header_relief_len: float = 9.0        # ... along the header's 3 pins ...
     lead_relief_len: float = 5.0          # ... along the chip's 3 leads ...
     relief_past: float = 0.5              # ... and this deeper than their tails
-    screw_points: tuple = ((6.0, 22.5), (15.0, 22.5))   # the M3s, (x, z) from the chip's centre: under the plate, 49.9 and
-    #                                                     51.7 off the axis at 83 and 73 deg
+    screw_points: tuple = ((49.0, -23.0), (49.0, -11.0))   # the M3s, (x, z) from the chip's centre: the base's (49, 4) and
+    #                                                        (49, 16), on the plate's neck, 2.7 of plate past their pockets'
+    #                                                        corners to the joint face, 3.5 and 5.9 off the plate's opening
     screw: ShcsSize = M3_SHCS
     screw_len: float = 10.0               # through the bracket and the plate, 2.0 (4 pitches) past the nut's top
     screw_hole_dia: float = M3_CLEAR      # through the bracket and the plate
@@ -341,6 +368,7 @@ class YawHomeParams:
 class BaseConfig:
     shell: ShellParams = ShellParams()
     cap: CapParams = CapParams()
+    tower: TowerParams | None = None   # None: the SolidWorks tower (the stubs, the chamfer under the cap)
     bore: BoreParams = BoreParams()
     plate: PlateParams = PlateParams()
     motor: MotorParams = MotorParams()
@@ -406,12 +434,18 @@ _TOP_R = round(BASE_R + BASE_DRAFT * (LEGACY.cap.ring_top_y - LEGACY.cap.top_y),
 # needs (the lip locates the bearing), and stood 0.5 over the 120T's web - its underside prints as a supported overhang
 # (the base prints foot down). Flush, the web turns 1.5 under the boss and the bearing's outer ring alike (the ring's).
 _BOSS_Y0 = round(LEGACY.bore.lip_y[0] - BEARING_6806_WIDTH, 6)   # -21.4 [DESIGN]
+# The cap thickened down over the 120T (TowerParams has why): its underside CAP_CLEAR over the 120T's flange on the cap's
+# side - the belt centred on the tooth band, the flange on its end - from the SolidWorks -14.4: 12.9 thick (8.9 before),
+# 9.9 under the thrust groove (5.9). The boss under it is unchanged.
+CAP_CLEAR = 1.5           # [DESIGN] the running gap: a held printed part face to face with a turning one (cad/AGENTS.md)
+_CAP_UNDERSIDE_Y = round(YAW_BELT_Y + YAW.band_y1 / 2.0 + YAW.flange_t + CAP_CLEAR, 6)   # -18.4 [DESIGN]
 DEFAULT = replace(LEGACY, shell=replace(LEGACY.shell, y0=_BOTTOM_Y, r=_TOP_R, draft=BASE_DRAFT, sides=SIDES),   # [DESIGN]
                   plate=_PLATE,                                                                          # [DESIGN]
                   bore=replace(LEGACY.bore, upper_dia=_FOREARM.boss.seat_dia, lower_dia=_FOREARM.boss.seat_dia,
                                        lip_dia=_FOREARM.boss.lip_dia),                                    # [DESIGN]
                   cap=replace(LEGACY.cap, groove_r=(THRUST_BORE / 2.0 - RING_CLEAR, LEGACY.cap.groove_r[1]),
-                              boss_y0=_BOSS_Y0),                                                           # [DESIGN]
+                              boss_y0=_BOSS_Y0, underside_y=_CAP_UNDERSIDE_Y),                             # [DESIGN]
+                  tower=TowerParams(),                                                                   # [DESIGN]
                   motor=replace(LEGACY.motor, centre=(YAW_MOTOR_X, LEGACY.motor.centre[1]), hole_dia=_HOLES.bolt_dia,
                                 holes=_HOLES, pad_t=YAW_MOTOR_PAD),                                     # [DESIGN]
                   joint=JointParams(), mount=MountParams(), key=KeyParams(), foot=FootParams(), idler=YawIdlerParams(),

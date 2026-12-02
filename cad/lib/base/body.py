@@ -168,24 +168,62 @@ def _sector(r: float, deg: tuple, y: tuple):
 
 def _walls(cfg: BaseConfig):
     """The D wall (on its foot, cfg.foot) from the bottom face to the plate's top, hollow; above it the round half and
-    the sides' stubs up to the cap's top face, hollow up to the chamfer under the cap (the cap a full disc). The outside
+    the sides' stubs up to the cap's top face, hollow up to the chamfer under the cap (the cap a full disc) - or, with
+    cfg.tower, the sides on out to the joint, hollow above the plate to the tower's inside straight up to the cap, and
+    that inside's step back to the wall where the plate is open (_tower_under). The outside
     is one cone from the bottom face to the top face, the sides' blocks on it: two cones met at the plate's top would
     fuse into a bad face."""
-    s, c, p = cfg.shell, cfg.cap, cfg.plate
+    s, c, p, t = cfg.shell, cfg.cap, cfg.plate, cfg.tower
     r_in = partial(inner_r, cfg)
     r0, rp, rt = (outer_r(cfg, y) for y in (s.y0, p.y[1], c.top_y))
+    side_x = s.x1 if t is not None and t.sides_to_joint else side_stub_x(cfg)
     body = (_cone(r0, rt, (s.y0, c.top_y), sides=s.sides) + _wedge(r0, rp, (0.0, s.x1), (s.y0, p.y[1]))
-            + _wedge(rp, rt, (0.0, side_stub_x(cfg)), (p.y[1], c.top_y)))
+            + _wedge(rp, rt, (0.0, side_x), (p.y[1], c.top_y)))
     if cfg.foot is not None:
         body = body + _foot(cfg)
-    body = body - _dd(r_in, s.x1 - s.wall, (s.y0 - NUDGE, p.y[1] + NUDGE), sides=s.sides)
+    top = p.y[1] if t is not None else p.y[1] + NUDGE   # with the tower, its walls stand on the plate's top
+    body = body - _dd(r_in, s.x1 - s.wall, (s.y0 - NUDGE, top), sides=s.sides)
     body = body - _block((s.x1 - s.wall - NUDGE, s.x1 + NUDGE), (-s.notch_half_z, s.notch_half_z), (s.y0 - NUDGE, s.notch_y1))
     inset, ri, far = chamfer_inset(cfg), inner_r(cfg, c.chamfer_y0), r0 + 1.0
+    if t is not None:   # the step first, the inside through it: the two meet in one edge
+        return body + _tower_under(cfg, far) - _dd(lambda y: t.inside, far, (top, c.underside_y), sides=s.sides)
     if s.sides is None:
         chamfer = bd.loft([_d_section(ri, far, c.chamfer_y0), _d_section(ri - inset, far, c.underside_y)], ruled=True)
     else:   # the 45 degree chamfer as a tapered prism (planes: _cone), its far end in past the walls with the rest
         chamfer = bd.Pos(0.0, 0.0, c.chamfer_y0) * bd.extrude(_d_section(ri, far, 0.0, s.sides), amount=inset, taper=45.0)
     return body - (_dd(r_in, far, (p.y[1] - NUDGE, c.chamfer_y0), sides=s.sides) + chamfer)
+
+
+def _tower_under(cfg: BaseConfig, far: float):
+    """Under the tower's inside where the plate is open (PlateParams.open_deg's sector): the inside steps back out to the
+    wall at under_deg from the horizontal, from the plate's top down - ended flat under_slit_clear over the slits' band
+    (or where it meets the wall)."""
+    s, p, t = cfg.shell, cfg.plate, cfg.tower
+    y1 = p.y[1]   # where the tower's inside starts (_walls): the step's edge
+    depth = (inner_r(cfg, s.y0) - t.inside) * math.tan(math.radians(t.under_deg))   # past where it meets the wall
+    y0 = max(slit_band(cfg)[1] + t.under_slit_clear, y1 - depth) if cfg.slits is not None else y1 - depth
+    void = bd.Pos(0.0, 0.0, y1) * bd.extrude(_d_section(t.inside, far, 0.0, s.sides), amount=y1 - y0 + 1.0,
+                                             dir=(0.0, 0.0, -1.0), taper=-(90.0 - t.under_deg))
+    step = _dd(lambda y: inner_r(cfg, y) + NUDGE, far, (y0, p.y[1]), sides=s.sides) - void
+    return step & _sector(_reach(cfg) + 1.0, p.open_deg, (y0 - 1.0, y1 + 1.0))
+
+
+def _corner_slopes(cfg: BaseConfig, body):
+    """`body` less the corners outside the cap's octagon at the joint end (the sides carried up, TowerParams): down from
+    its two +X diagonal flats at the cap's top face at corner_deg, out to the joint face."""
+    t, c, s = cfg.tower, cfg.cap, cfg.shell
+    if t is None or not t.sides_to_joint or t.corner_deg <= 0.0 or s.sides is None:
+        return body
+    k, big = math.tan(math.radians(t.corner_deg)), 4.0 * _reach(cfg)
+    box = partial(bd.Box, big, big, big, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+    for sz in (1.0, -1.0):
+        u = bd.Vector(1.0, -sz, 0.0).normalized()      # out across the diagonal flat (part z is working -y)
+        e = bd.Vector(1.0, sz, 0.0).normalized()       # along it
+        n = (bd.Vector(0.0, 0.0, 1.0) + u * k).normalized()
+        above = bd.Plane(origin=u * s.r + bd.Vector(0.0, 0.0, c.top_y), x_dir=e, z_dir=n) * box()
+        outside = bd.Plane(origin=u * s.r, x_dir=e, z_dir=u) * box()
+        body = body - (above & outside)
+    return body
 
 
 def _cap(cfg: BaseConfig, body):
@@ -352,7 +390,7 @@ def build_base(cfg: BaseConfig = DEFAULT):
         body = body + _rim(cfg)
     else:
         j, st = cfg.joint, joint_stations(cfg)
-        body = (body & _side(cfg, (-_reach(cfg) - 1.0, j.split_x))) + _posts(cfg)
+        body = _corner_slopes(cfg, body & _side(cfg, (-_reach(cfg) - 1.0, j.split_x))) + _posts(cfg)
         body = _bolt_holes(cfg, body)
         for z, y in joint_bolt_points(cfg):
             body = body - _x_hex(j.nut_pocket_af, (st["x_post"] - NUDGE, st["x_nut_face"]), z, y)

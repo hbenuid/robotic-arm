@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from lib.base import DEFAULT, LEGACY, flare_points, foot_holes, inner_r, mount_inner_half, outer_r
+from lib.base import DEFAULT, LEGACY, flare_points, foot_holes, inner_r, mount_inner_half, outer_r, slit_band
 from lib.base.params import BASE_DRAFT, BASE_R
 from lib.reference import solid_volume
 from lib.yaw_coupler import DEFAULT as COUPLER
@@ -17,7 +17,7 @@ from tests import built
 from tests.helpers import is_inside
 
 S, C, P, F, J = DEFAULT.shell, DEFAULT.cap, DEFAULT.plate, DEFAULT.foot, DEFAULT.joint
-VOLUME = 409228.6          # mm^3, measured on the build, faceted, its slits cut, the home bracket's 2 M3 holes and nut pockets, the plate's curved slot filled, the joint's nut pockets 7.15, the joint's 2 keys (the SolidWorks base: 286169.1, cut at the joint 235439.1)
+VOLUME = 493324.5          # mm^3, measured on the build, faceted, its slits cut, the home bracket's 2 M3 holes and nut pockets, the plate's curved slot filled, the joint's nut pockets 7.15, the joint's 2 keys, the stiffened tower (TowerParams; 409228.6 before) (the SolidWorks base: 286169.1, cut at the joint 235439.1)
 
 
 def test_legacy_stands_straight_without_a_foot():
@@ -82,13 +82,15 @@ def test_the_build(base):
 @pytest.mark.slow
 def test_the_walls_lean_inside_and_out(base):
     """On the faceted end's -X flat (half a pitch off z = 0: between two slits) and on a side (z +): the wall's outside
-    on the frustum, its inside `wall` in, below the plate and above it (under the cap's chamfer); the top face's edge
-    flush under the coupler's rim; the cap a full disc, the walls open over the plate."""
+    on the frustum, below the plate and above it, its inside `wall` in under the tower's step (over it the tower's
+    inside: tests/base/test_tower.py); the top face's edge flush under the coupler's rim; the cap a full disc, the
+    tower open over the plate."""
     zf = DEFAULT.slits.pitch / 2.0
     for y in (S.y0 + F.flare_h + 2.0, -70.0, P.y[0] - 1.0, -30.0):
         ro, ri = outer_r(DEFAULT, y), inner_r(DEFAULT, y)
         assert is_inside(base, -(ro - 0.3), y, zf) and not is_inside(base, -(ro + 0.3), y, zf), y
-        assert is_inside(base, -(ri + 0.3), y, zf) and not is_inside(base, -(ri - 0.3), y, zf), y
+        if y < slit_band(DEFAULT)[1]:
+            assert is_inside(base, -(ri + 0.3), y, zf) and not is_inside(base, -(ri - 0.3), y, zf), y
     for y in (S.y0 + F.flare_h + 2.0, -70.0):
         ro = outer_r(DEFAULT, y)
         assert is_inside(base, 15.0, y, ro - 0.3) and not is_inside(base, 15.0, y, ro + 0.3), y   # between two slits

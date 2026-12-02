@@ -56,6 +56,7 @@ from lib.base.params import (  # noqa: F401
     PlateParams,
     ShellParams,
     SlitParams,
+    TowerParams,
     YawHomeParams,
     YawIdlerParams,
 )

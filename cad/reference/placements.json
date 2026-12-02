@@ -13,7 +13,7 @@
  "expected": {
   "leaf_occurrences": 97,
   "solids": 235,
-  "solid_volume": 2427578.396
+  "solid_volume": 2429102.396
  },
  "designed_modules": [
   "cycloidal_drive#1",
@@ -7849,7 +7849,7 @@
     "note": "its printed bracket, its root on the motor plate's underside on the +Z side, the board on its top"
    },
    "solids": 1,
-   "solid_volume": 3135.328,
+   "solid_volume": 4659.328,
    "rel": {
     "position": [
      0.0,
@@ -7917,12 +7917,12 @@
    "world_bbox_min": [
     -21.792,
     -41.4,
-    17.705
+    -3.447
    ],
    "world_bbox_size": [
-    45.295,
+    76.47,
     4.0,
-    37.31
+    40.855
    ]
   },
   {
@@ -8018,14 +8018,14 @@
     ]
    },
    "world_bbox_min": [
-    6.427,
+    46.406,
     -44.4,
-    45.681
+    -1.916
    ],
    "world_bbox_size": [
-    14.481,
+    6.273,
     13.0,
-    6.08
+    17.475
    ]
   },
   {
@@ -8121,14 +8121,14 @@
     ]
    },
    "world_bbox_min": [
-    6.008,
+    45.987,
     -35.8,
-    45.584
+    -2.012
    ],
    "world_bbox_size": [
-    15.319,
+    7.111,
     2.4,
-    6.273
+    17.668
    ]
   },
   {

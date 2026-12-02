@@ -6,11 +6,11 @@
     <link name="base_link">
       <pose>0 0 0 0 0 0</pose>
       <inertial>
-        <pose>-0.06275 0.000245 0.044293 0 0 0</pose>
-        <mass>1.494681</mass>
+        <pose>-0.058554 0.0002 0.046788 0 0 0</pose>
+        <mass>1.603418</mass>
         <inertia>
-          <ixx>4.375050e-03</ixx><ixy>-1.189362e-05</ixy><ixz>-7.565144e-04</ixz>
-          <iyy>9.146497e-03</iyy><iyz>-7.280635e-06</iyz><izz>1.054399e-02</izz>
+          <ixx>4.695797e-03</ixx><ixy>-7.913955e-06</ixy><ixz>-9.739399e-04</ixz>
+          <iyy>9.838051e-03</iyy><iyz>-5.517263e-06</iyz><izz>1.126637e-02</izz>
         </inertia>
       </inertial>
       <visual name="base_link_visual">
