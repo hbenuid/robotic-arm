@@ -25,6 +25,10 @@ why: `SKIPPED_PRODUCTS`; the retired ones whose records stay: `RETIRED_PRODUCTS`
   source tree (SolidWorks 2026, 2026-09-21; `lib/reference.py MKS_EXPORT_NAME` / `MKS48_EXPORT_NAME` with their units
   and sha256) — not committed and kept nowhere (re-export from SolidWorks if the split must be redone; the sha256
   identifies each). What `tools/reference/split_mks_motor.py` derives from them: its docstring.
+- MKS's own model of the SERVO57D finished motor, `3D Model of 57D (57-76mm) Finished Motor.STEP` (SolidWorks 2016
+  AP203, mm; `lib/reference.py MKS57_EXPORT_NAME` with its sha256) — not in the export tree: published in MKS's
+  GitHub repo `makerbase-motor/MKS-SERVO42D-57D` (commit `b2797df`, folder `3D model/3D Model of 57D (57-76mm)
+  Finished Motor/`), not committed here. What `tools/reference/trim_mks_servo57d.py` derives from it: its docstring.
 - The cycloidal drive's references: the CadQuery builders' exports at `cycloidal_drive@2f1f67d`
   (`docs/cycloidal_drive.md` Provenance).
 - Measured exports (`lib/reference.py MEASURED`: product, file name, sha256): nothing of them is in this folder — their

@@ -26,10 +26,11 @@ import `lib`, `parts`, `assemblies` and `robot`; only `tests` imports them.
 | `stop_workers.py` | `./cadtool stop`: this venv's idle workers on the machine's one server, from `cad server status --json` | — |
 | `robot/derive.py` | joint origins, link inertials, URDF / SDF drafts; `--check` compares the checked-in files | — (stdout) |
 | `robot/export_link_meshes.py` | `robot/meshes/<link>.stl` (`tests/test_robot.py` fails on a stale one) | *writes* |
-| `reference/import_solidworks.py` | the SolidWorks exports → `reference/solidworks/`, seeds `vendor/`, `manifest.json` | *writes* |
+| `reference/import_solidworks.py` | the SolidWorks exports → `reference/solidworks/`, seeds `vendor/`, `manifest.json`; `--only <name>`: one part whose vendor file is its reference, mirrored, its entry alone (no export tree) | *writes* |
 | `reference/extract_placements.py` | the monolith → `placements.json` (+ `vendor/nema17_pancake.step` unless `--no-pancake`) | *writes* |
 | `reference/mount_placements.py` | the `lib/mounts.py` records merged into `placements.json` | *writes* |
 | `reference/split_mks_motor.py` | the MKS kit exports → `vendor/nema17_40mm`, `mks_servo42d`, `nema17_48mm` | *writes* |
+| `reference/trim_mks_servo57d.py` | MKS's 57D finished-motor export → `vendor/mks_servo57d_76mm` (what shows through the cover, re-framed) | *writes* |
 | `reference/import_native.py` | a native part's accepted build → `reference/native/`, its manifest entry | *writes* |
 | `cycloidal/export_cadquery.py` | the drive's CadQuery exports (in the other repo, its git-ignored `export/`) | — |
 | `cycloidal/import_cadquery.py` | those exports → `reference/cycloidal/`, their manifest entries | *writes* |

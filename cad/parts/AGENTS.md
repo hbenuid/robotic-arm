@@ -132,7 +132,7 @@ The kit parts `nema17_40mm` / `mks_servo42d` live in `parts/joints/` (`parts/cyc
 **Recipe A — add a purchased part** (`parts/<group>/<name>.py`): copy `parts/_templates/cots.py` → declare `COTS`,
 `MASS_G`, `PURCHASE_SPEC` / `PURCHASE_QTY` / `PURCHASE_NOTE`, an `_envelope()` from `lib/params.py` → register in
 `lib/reference.py COTS` (export path `None` when the vendor file IS the reference) → put `vendor/<name>.step` in place
-and record it (Recipe D, `vendor/AGENTS.md`: `import_solidworks.py`, which needs the user's whole export tree, mirrors
+and record it (Recipe D, `vendor/AGENTS.md`: `import_solidworks.py --only <name>`, which needs no export tree, mirrors
 it into `reference/solidworks/` with a manifest entry - the one kind of new part that still gets a reference file, an
 exception to `reference/AGENTS.md` Rules) → `tests/test_parts_convention.py MULTI_BODY` if it is several solids →
 give it an occurrence (a SolidWorks key, a module row, or Recipe B in `assemblies/AGENTS.md`) → Recipe C. With no

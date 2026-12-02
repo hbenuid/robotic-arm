@@ -4,6 +4,11 @@ purchased parts, and write reference/manifest.json. The cycloidal drive's parts 
 SolidWorks exports: tools/cycloidal/import_cadquery.py owns them (their entries are kept).
 
     ./cadtool python tools/reference/import_solidworks.py --src <the SolidWorks export tree> [--force]
+    ./cadtool python tools/reference/import_solidworks.py --only <name> [--force]
+
+--only takes one purchased part whose vendor file IS its reference (lib/reference.py COTS, export path None - a
+vendor file a tool wrote from its own export, like tools/reference/trim_mks_servo57d.py's): it mirrors vendor/<name>.step
+into reference/solidworks/ and writes that one manifest entry, keeping every other entry - no export tree needed.
 
 Copies go through the explicit map in lib/reference.py - never shell globs: the source
 names contain spaces, parentheses, a trailing space and a Cyrillic configuration name.
@@ -22,12 +27,43 @@ from lib import manifest as M
 from lib import reference as R
 
 
+def import_one(name: str, force: bool) -> int:
+    """--only: mirror vendor/<name>.step into reference/solidworks/ and write its one manifest entry."""
+    if name not in R.COTS or name in R.CYCLOIDAL_PARTS | R.NATIVE_PARTS or R.COTS[name][1] is not None:
+        print(f"--only takes a part of lib/reference.py COTS with export path None, not {name!r}", file=sys.stderr)
+        return 1
+    prod = R.COTS[name][0]
+    ref, vendor = R.path_of(name), R.VENDOR_DIR / f"{name}.step"
+    if not vendor.exists():
+        print(f"{vendor} not found - write it first (vendor/AGENTS.md Recipe D)", file=sys.stderr)
+        return 1
+    action = "kept"
+    if not ref.exists() or force:
+        R.REF_SOLIDWORKS_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(vendor, ref)
+        action = "mirrored"
+    manifest = M.read()
+    entry = M.entry("cots", ref, product=prod, source=None, vendor=vendor)
+    manifest["parts"][name] = entry
+    M.write(manifest)
+    vend = "vendor=reference" if entry["vendor"]["same_as_reference"] else "vendor=REPLACED"
+    print(f"{name:24s} cots    {action:9s} {entry['units']:4s} solids={entry['solids']:2d} "
+          f"vol={entry['solid_volume']:12.1f}  size={entry['bbox_size']}  {vend}")
+    print(f"wrote {M.MANIFEST_PATH} ({len(manifest['parts'])} entries)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--src", type=pathlib.Path, required=True,
-                    help="the SolidWorks export tree (the directory holding the paths lib/reference.py names)")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--src", type=pathlib.Path,
+                     help="the SolidWorks export tree (the directory holding the paths lib/reference.py names)")
+    src.add_argument("--only", metavar="NAME",
+                     help="one COTS part whose vendor file is its reference (export path None): no export tree needed")
     ap.add_argument("--force", action="store_true", help="overwrite existing copies")
     args = ap.parse_args(argv)
+    if args.only:
+        return import_one(args.only, args.force)
     args.src = args.src.expanduser()
     if not args.src.is_dir():
         print(f"source dir not found: {args.src}", file=sys.stderr)

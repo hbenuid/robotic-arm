@@ -7,7 +7,8 @@ the part's reference (`reference/<origin>/<name>.step`, which fixes its **frame 
 This file is the record of the step.parts catalog searches, so a rejected model is not tried twice.
 
 Where each file is described: what it is, its frame and where it came from - the part module's docstring
-(`parts/<group>/<name>.py`; the MKS kit motors and boards: `tools/reference/split_mks_motor.py`); its bytes, bbox and
+(`parts/<group>/<name>.py`; the MKS kit motors and boards: `tools/reference/split_mks_motor.py`; the SERVO57D finished
+motor: `tools/reference/trim_mks_servo57d.py`); its bytes, bbox and
 whether it is its own reference - `reference/manifest.json` (the entry's `vendor` block); what to **order** -
 `PURCHASE_SPEC` / `PURCHASE_QTY` / `PURCHASE_NOTE` in the part module, printed by `./cadtool python tools/bom.py`, which
 also marks each bought line `vendor` or `envelope`.
@@ -23,6 +24,7 @@ Parts with a vendor file:
 | `nema17_pancake` | `stepper_motor_nema17_l0020_single_shaft` is analytic simplified — the SolidWorks sub-assembly stays |
 | `bearing_625` | `bearing_625_2rs_sealed_simple` **adopted** |
 | `nema17_40mm`, `nema17_48mm`, `mks_servo42d` | not searched: the user's own kit exports, split by `tools/reference/split_mks_motor.py` |
+| `mks_servo57d_76mm` | not searched: MKS's own model (`lib/reference.py MKS57_EXPORT_NAME`), trimmed by `tools/reference/trim_mks_servo57d.py` to what shows through the cover |
 
 Parts without one (their envelope is the geometry; the pattern parts - pins, screw and nut sets - have no catalog model:
 the catalog has single fasteners only):

@@ -26,10 +26,13 @@ the `placements.json` schema are `README.md` (each file's own facts: `manifest.j
 - Each of these reads raw exports, so each takes their path (`README.md` Provenance names the files):
   `./cadtool python tools/reference/split_mks_motor.py --src <x40 kit> --src48 <x48 kit>` (once, on one machine: every
   run writes new bytes - `vendor/AGENTS.md` Rules; `--write kit|drive` writes only the files the change needs),
+  `./cadtool python tools/reference/trim_mks_servo57d.py --src <the 57D export>` (the same once; the export is MKS's,
+  not part of the tree),
   `./cadtool python tools/reference/import_solidworks.py --src <export tree>` (copies + `manifest.json`, rebuilt from
   that tree: give it the WHOLE export tree, whose path the user has - a source missing there loses its entry, a tree
   without the full assembly the `monolith` block, and the manifest is written before the tool exits 1; check
-  `git diff reference/manifest.json`), then
+  `git diff reference/manifest.json`; `--only <name>` in place of `--src` mirrors one part whose vendor file IS its
+  reference - export path `None` - and writes its entry alone, with no tree), then
   `./cadtool python tools/reference/extract_placements.py --monolith <full assembly> --no-pancake` (`placements.json`, the mounted records of
   `lib/mounts.py` appended; without the flag also `vendor/nema17_pancake.step`, whose bytes would then change),
   then, only when the flag was left off (the pancake re-extracted), `import_solidworks.py` once more so the manifest
