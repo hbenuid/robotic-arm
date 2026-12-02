@@ -11,9 +11,9 @@
  "frames": "rel = relative to the parent node (what assemblies/*.py compose); world = arm frame. A record with a `mount` block (keys under `mounted`) is a motor mount declared in lib/mounts.py, not a SolidWorks node: parent None, rel == world = host world * mount frame.",
  "root_label": "final_Arm_Assembly_Fully_Movable",
  "expected": {
-  "leaf_occurrences": 97,
-  "solids": 235,
-  "solid_volume": 2427578.396
+  "leaf_occurrences": 93,
+  "solids": 237,
+  "solid_volume": 2636796.844
  },
  "designed_modules": [
   "cycloidal_drive#1",
@@ -25,6 +25,9 @@
   "base_motor_mount#1",
   "base_motor_mount_screws#1",
   "base_motor_mount_nuts#1",
+  "base_tower#1",
+  "base_tower_bolts#1",
+  "base_tower_nuts#1",
   "j1_motor_leg#1",
   "j1_coupler_plate#1",
   "coupler_plate_screws#1",
@@ -86,13 +89,6 @@
   "wrist_idler_spacer#1",
   "wrist_idler_screw#1",
   "wrist_idler_nut#1",
-  "ky003_hall_sensor#1",
-  "yaw_home_bracket#1",
-  "yaw_home_screws#1",
-  "yaw_home_nuts#1",
-  "yaw_home_board_screws#1",
-  "yaw_home_board_nuts#1",
-  "yaw_home_magnet#1",
   "ky003_hall_sensor#2",
   "shoulder_home_tray#1",
   "shoulder_home_board_screws#1",
@@ -1154,7 +1150,7 @@
     "note": "the base's other half (its plate the motor's seat), bolted to the base's posts at the joint face; built in the base's part frame"
    },
    "solids": 1,
-   "solid_volume": 295869.913,
+   "solid_volume": 306908.252,
    "rel": {
     "position": [
      0.0,
@@ -1257,7 +1253,7 @@
     "note": "the mount's 4x M4 x screw_len: heads in the counterbores in its posts' inner faces, along -X through its posts and the base's"
    },
    "solids": 4,
-   "solid_volume": 1156.584,
+   "solid_volume": 1357.646,
    "rel": {
     "position": [
      58.87739,
@@ -1323,12 +1319,12 @@
     ]
    },
    "world_bbox_min": [
-    44.094,
+    40.102,
     -101.0,
     -49.049
    ],
    "world_bbox_size": [
-    21.68,
+    25.672,
     58.1,
     90.238
    ]
@@ -1348,7 +1344,7 @@
      "position": [
       0.0,
       0.0,
-      8.8
+      12.8
      ],
      "rotation_xyz_deg": [
       0.0,
@@ -1363,9 +1359,9 @@
    "solid_volume": 382.322,
    "rel": {
     "position": [
-     50.095677,
+     46.10399,
      0.0,
-     -3.234674
+     -2.976931
     ],
     "rotation_xyz_deg": [
      0.0,
@@ -1377,7 +1373,7 @@
       0.064435731,
       0.0,
       -0.997921859,
-      50.095677319
+      46.103989883
      ],
      [
       0.0,
@@ -1389,15 +1385,15 @@
       0.997921859,
       0.0,
       0.064435731,
-      -3.234673705
+      -2.97693078
      ]
     ]
    },
    "world": {
     "position": [
-     50.095677,
+     46.10399,
      0.0,
-     -3.234674
+     -2.976931
     ],
     "rotation_xyz_deg": [
      0.0,
@@ -1409,7 +1405,7 @@
       0.064435731,
       0.0,
       -0.997921859,
-      50.095677319
+      46.103989883
      ],
      [
       0.0,
@@ -1421,19 +1417,328 @@
       0.997921859,
       0.0,
       0.064435731,
-      -3.234673705
+      -2.97693078
      ]
     ]
    },
    "world_bbox_min": [
-    43.997,
+    40.006,
     -101.541,
-    -48.225
+    -47.967
    ],
    "world_bbox_size": [
     9.003,
     59.183,
     90.186
+   ]
+  },
+  {
+   "key": "base_tower#1",
+   "part": "base_tower",
+   "kind": "part",
+   "path": null,
+   "parent": null,
+   "label_in_monolith": null,
+   "mount": {
+    "host": "base#1",
+    "link": "base_link",
+    "joint": "base_yaw",
+    "frame_in_host": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rotation_xyz_deg": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "source": "lib/mounts.py",
+    "note": "the tower over the base's plate, standing on the plate and the band under it; built in the base's part frame"
+   },
+   "solids": 1,
+   "solid_volume": 197889.032,
+   "rel": {
+    "position": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation_xyz_deg": [
+     -0.0,
+     3.694455,
+     -0.0
+    ],
+    "matrix_3x4": [
+     [
+      0.997921859,
+      0.0,
+      0.064435731,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      -0.064435731,
+      0.0,
+      0.997921859,
+      0.0
+     ]
+    ]
+   },
+   "world": {
+    "position": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "rotation_xyz_deg": [
+     -0.0,
+     3.694455,
+     -0.0
+    ],
+    "matrix_3x4": [
+     [
+      0.997921859,
+      0.0,
+      0.064435731,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      -0.064435731,
+      0.0,
+      0.997921859,
+      0.0
+     ]
+    ]
+   },
+   "world_bbox_min": [
+    -64.952,
+    -33.4,
+    -66.804
+   ],
+   "world_bbox_size": [
+    123.922,
+    28.307,
+    131.756
+   ]
+  },
+  {
+   "key": "base_tower_bolts#1",
+   "part": "base_tower_bolts",
+   "kind": "part",
+   "path": null,
+   "parent": null,
+   "label_in_monolith": null,
+   "mount": {
+    "host": "base_tower#1",
+    "link": "base_link",
+    "joint": "base_yaw",
+    "frame_in_host": {
+     "position": [
+      0.0,
+      -9.992748,
+      0.0
+     ],
+     "rotation_xyz_deg": [
+      90.0,
+      0.0,
+      0.0
+     ]
+    },
+    "source": "lib/mounts.py",
+    "note": "its 7x M4 x bolt_len: heads in the counterbores in the cap's top face, down through the tower and the cut"
+   },
+   "solids": 7,
+   "solid_volume": 3607.385,
+   "rel": {
+    "position": [
+     0.0,
+     -9.992748,
+     0.0
+    ],
+    "rotation_xyz_deg": [
+     90.0,
+     0.0,
+     -3.694455
+    ],
+    "matrix_3x4": [
+     [
+      0.997921859,
+      0.064435731,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0,
+      -9.992748
+     ],
+     [
+      -0.064435731,
+      0.997921859,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "world": {
+    "position": [
+     0.0,
+     -9.992748,
+     0.0
+    ],
+    "rotation_xyz_deg": [
+     90.0,
+     0.0,
+     -3.694455
+    ],
+    "matrix_3x4": [
+     [
+      0.997921859,
+      0.064435731,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0,
+      -9.992748
+     ],
+     [
+      -0.064435731,
+      0.997921859,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "world_bbox_min": [
+    -56.19,
+    -39.993,
+    -57.608
+   ],
+   "world_bbox_size": [
+    85.047,
+    34.0,
+    113.798
+   ]
+  },
+  {
+   "key": "base_tower_nuts#1",
+   "part": "base_tower_nuts",
+   "kind": "part",
+   "path": null,
+   "parent": null,
+   "label_in_monolith": null,
+   "mount": {
+    "host": "base_tower_bolts#1",
+    "link": "base_link",
+    "joint": "base_yaw",
+    "frame_in_host": {
+     "position": [
+      0.0,
+      0.0,
+      26.8
+     ],
+     "rotation_xyz_deg": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "source": "lib/mounts.py",
+    "note": "the bolts' nuts pressed up into the hex pockets under the base's band, the tips flush with their undersides"
+   },
+   "solids": 7,
+   "solid_volume": 669.063,
+   "rel": {
+    "position": [
+     0.0,
+     -36.792748,
+     0.0
+    ],
+    "rotation_xyz_deg": [
+     90.0,
+     0.0,
+     -3.694455
+    ],
+    "matrix_3x4": [
+     [
+      0.997921859,
+      0.064435731,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0,
+      -36.792748
+     ],
+     [
+      -0.064435731,
+      0.997921859,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "world": {
+    "position": [
+     0.0,
+     -36.792748,
+     0.0
+    ],
+    "rotation_xyz_deg": [
+     90.0,
+     0.0,
+     -3.694455
+    ],
+    "matrix_3x4": [
+     [
+      0.997921859,
+      0.064435731,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0,
+      -36.792748
+     ],
+     [
+      -0.064435731,
+      0.997921859,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   "world_bbox_min": [
+    -56.313,
+    -39.993,
+    -57.731
+   ],
+   "world_bbox_size": [
+    85.703,
+    3.2,
+    114.044
    ]
   },
   {
@@ -4225,7 +4530,7 @@
    "parent": null,
    "label_in_monolith": null,
    "mount": {
-    "host": "base#1",
+    "host": "base_tower#1",
     "link": "base_link",
     "joint": "base_yaw",
     "frame_in_host": {
@@ -4241,7 +4546,7 @@
      ]
     },
     "source": "lib/mounts.py",
-    "note": "the base's bore (axis +Y): the upper (coupler-side) 6806, on the lip"
+    "note": "the base's bore, in its tower (axis +Y): the upper (coupler-side) 6806, on the lip"
    },
    "solids": 1,
    "solid_volume": 4750.088,
@@ -4328,7 +4633,7 @@
    "parent": null,
    "label_in_monolith": null,
    "mount": {
-    "host": "base#1",
+    "host": "base_tower#1",
     "link": "base_link",
     "joint": "base_yaw",
     "frame_in_host": {
@@ -4344,7 +4649,7 @@
      ]
     },
     "source": "lib/mounts.py",
-    "note": "the base's bore (axis +Y): the lower (pulley-side) 6806, under the lip"
+    "note": "the base's bore, in its tower (axis +Y): the lower (pulley-side) 6806, under the lip"
    },
    "solids": 1,
    "solid_volume": 4750.088,
@@ -4843,7 +5148,7 @@
    "parent": null,
    "label_in_monolith": null,
    "mount": {
-    "host": "base#1",
+    "host": "base_tower#1",
     "link": "base_link",
     "joint": "base_yaw",
     "frame_in_host": {
@@ -4946,7 +5251,7 @@
    "parent": null,
    "label_in_monolith": null,
    "mount": {
-    "host": "base#1",
+    "host": "base_tower#1",
     "link": "base_link",
     "joint": "base_yaw",
     "frame_in_host": {
@@ -7717,727 +8022,6 @@
     9.119,
     9.001,
     5.259
-   ]
-  },
-  {
-   "key": "ky003_hall_sensor#1",
-   "part": "ky003_hall_sensor",
-   "kind": "part",
-   "path": null,
-   "parent": null,
-   "label_in_monolith": null,
-   "mount": {
-    "host": "base#1",
-    "link": "base_link",
-    "joint": "base_yaw",
-    "frame_in_host": {
-     "position": [
-      -3.01,
-      -37.4,
-      27.0
-     ],
-     "rotation_xyz_deg": [
-      -90.0,
-      0.0,
-      180.0
-     ]
-    },
-    "source": "lib/mounts.py",
-    "note": "the base_yaw home sensor under the 120T, branded face up, its chip under the home magnet's path; the board's header toward -X, into the base's open side"
-   },
-   "solids": 3,
-   "solid_volume": 506.869,
-   "rel": {
-    "position": [
-     -1.26398,
-     -37.4,
-     27.137842
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     -176.305545
-    ],
-    "matrix_3x4": [
-     [
-      -0.997921859,
-      0.064435731,
-      0.0,
-      -1.263980054
-     ],
-     [
-      0.0,
-      -0.0,
-      1.0,
-      -37.4
-     ],
-     [
-      0.064435731,
-      0.997921859,
-      0.0,
-      27.137841742
-     ]
-    ]
-   },
-   "world": {
-    "position": [
-     -1.26398,
-     -37.4,
-     27.137842
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     -176.305545
-    ],
-    "matrix_3x4": [
-     [
-      -0.997921859,
-      0.064435731,
-      0.0,
-      -1.263980054
-     ],
-     [
-      0.0,
-      -0.0,
-      1.0,
-      -37.4
-     ],
-     [
-      0.064435731,
-      0.997921859,
-      0.0,
-      27.137841742
-     ]
-    ]
-   },
-   "world_bbox_min": [
-    -25.897,
-    -40.4,
-    19.653
-   ],
-   "world_bbox_size": [
-    29.276,
-    7.14,
-    16.161
-   ]
-  },
-  {
-   "key": "yaw_home_bracket#1",
-   "part": "yaw_home_bracket",
-   "kind": "part",
-   "path": null,
-   "parent": null,
-   "label_in_monolith": null,
-   "mount": {
-    "host": "base#1",
-    "link": "base_link",
-    "joint": "base_yaw",
-    "frame_in_host": {
-     "position": [
-      0.0,
-      -41.4,
-      0.0
-     ],
-     "rotation_xyz_deg": [
-      -90.0,
-      0.0,
-      0.0
-     ]
-    },
-    "source": "lib/mounts.py",
-    "note": "its printed bracket, its root on the motor plate's underside on the +Z side, the board on its top"
-   },
-   "solids": 1,
-   "solid_volume": 3135.328,
-   "rel": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world_bbox_min": [
-    -21.792,
-    -41.4,
-    17.705
-   ],
-   "world_bbox_size": [
-    45.295,
-    4.0,
-    37.31
-   ]
-  },
-  {
-   "key": "yaw_home_screws#1",
-   "part": "yaw_home_screws",
-   "kind": "part",
-   "path": null,
-   "parent": null,
-   "label_in_monolith": null,
-   "mount": {
-    "host": "base#1",
-    "link": "base_link",
-    "joint": "base_yaw",
-    "frame_in_host": {
-     "position": [
-      0.0,
-      -41.4,
-      0.0
-     ],
-     "rotation_xyz_deg": [
-      -90.0,
-      0.0,
-      0.0
-     ]
-    },
-    "source": "lib/mounts.py",
-    "note": "the bracket's 2 M3: the heads under its root, up through it and the plate into the nuts"
-   },
-   "solids": 2,
-   "solid_volume": 269.849,
-   "rel": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world_bbox_min": [
-    6.427,
-    -44.4,
-    45.681
-   ],
-   "world_bbox_size": [
-    14.481,
-    13.0,
-    6.08
-   ]
-  },
-  {
-   "key": "yaw_home_nuts#1",
-   "part": "yaw_home_nuts",
-   "kind": "part",
-   "path": null,
-   "parent": null,
-   "label_in_monolith": null,
-   "mount": {
-    "host": "base#1",
-    "link": "base_link",
-    "joint": "base_yaw",
-    "frame_in_host": {
-     "position": [
-      0.0,
-      -41.4,
-      0.0
-     ],
-     "rotation_xyz_deg": [
-      -90.0,
-      0.0,
-      0.0
-     ]
-    },
-    "source": "lib/mounts.py",
-    "note": "their 2 nuts in hex pockets in the motor plate's top, flush with it"
-   },
-   "solids": 2,
-   "solid_volume": 91.818,
-   "rel": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world_bbox_min": [
-    6.008,
-    -35.8,
-    45.584
-   ],
-   "world_bbox_size": [
-    15.319,
-    2.4,
-    6.273
-   ]
-  },
-  {
-   "key": "yaw_home_board_screws#1",
-   "part": "yaw_home_board_screws",
-   "kind": "part",
-   "path": null,
-   "parent": null,
-   "label_in_monolith": null,
-   "mount": {
-    "host": "base#1",
-    "link": "base_link",
-    "joint": "base_yaw",
-    "frame_in_host": {
-     "position": [
-      0.0,
-      -41.4,
-      0.0
-     ],
-     "rotation_xyz_deg": [
-      -90.0,
-      0.0,
-      0.0
-     ]
-    },
-    "source": "lib/mounts.py",
-    "note": "the board's 2 M2: the heads on its top, down through the pad and the bracket"
-   },
-   "solids": 2,
-   "solid_volume": 91.733,
-   "rel": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world_bbox_min": [
-    -5.981,
-    -43.8,
-    20.409
-   ],
-   "world_bbox_size": [
-    4.444,
-    10.0,
-    13.779
-   ]
-  },
-  {
-   "key": "yaw_home_board_nuts#1",
-   "part": "yaw_home_board_nuts",
-   "kind": "part",
-   "path": null,
-   "parent": null,
-   "label_in_monolith": null,
-   "mount": {
-    "host": "base#1",
-    "link": "base_link",
-    "joint": "base_yaw",
-    "frame_in_host": {
-     "position": [
-      0.0,
-      -41.4,
-      0.0
-     ],
-     "rotation_xyz_deg": [
-      -90.0,
-      0.0,
-      0.0
-     ]
-    },
-    "source": "lib/mounts.py",
-    "note": "their nuts under the bracket"
-   },
-   "solids": 2,
-   "solid_volume": 34.287,
-   "rel": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world": {
-    "position": [
-     0.0,
-     -41.4,
-     0.0
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     3.694455
-    ],
-    "matrix_3x4": [
-     [
-      0.997921859,
-      -0.064435731,
-      0.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0,
-      -41.4
-     ],
-     [
-      -0.064435731,
-      -0.997921859,
-      0.0,
-      0.0
-     ]
-    ]
-   },
-   "world_bbox_min": [
-    -6.151,
-    -42.0,
-    20.005
-   ],
-   "world_bbox_size": [
-    4.785,
-    1.6,
-    14.588
-   ]
-  },
-  {
-   "key": "yaw_home_magnet#1",
-   "part": "yaw_home_magnet",
-   "kind": "part",
-   "path": null,
-   "parent": null,
-   "label_in_monolith": null,
-   "mount": {
-    "host": "gt2_pulley_120t#1",
-    "link": "shoulder_link",
-    "joint": "base_yaw",
-    "frame_in_host": {
-     "position": [
-      -21.994793,
-      10.2,
-      -15.659792
-     ],
-     "rotation_xyz_deg": [
-      90.0,
-      0.0,
-      0.0
-     ]
-    },
-    "source": "lib/mounts.py",
-    "note": "the home magnet glued onto the 120T's outer face, south pole out: over the KY-003's chip at BASE_YAW_HOME_DEG"
-   },
-   "solids": 1,
-   "solid_volume": 56.549,
-   "rel": {
-    "position": [
-     2.754559,
-     -31.3,
-     -26.859121
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     -131.305545
-    ],
-    "matrix_3x4": [
-     [
-      -0.660074371,
-      0.751200256,
-      0.0,
-      2.754559397
-     ],
-     [
-      0.0,
-      -0.0,
-      1.0,
-      -31.3
-     ],
-     [
-      0.751200256,
-      0.660074371,
-      0.0,
-      -26.859121488
-     ]
-    ]
-   },
-   "world": {
-    "position": [
-     2.754559,
-     -31.3,
-     -26.859121
-    ],
-    "rotation_xyz_deg": [
-     -90.0,
-     0.0,
-     -131.305545
-    ],
-    "matrix_3x4": [
-     [
-      -0.660074371,
-      0.751200256,
-      0.0,
-      2.754559397
-     ],
-     [
-      0.0,
-      -0.0,
-      1.0,
-      -31.3
-     ],
-     [
-      0.751200256,
-      0.660074371,
-      0.0,
-      -26.859121488
-     ]
-    ]
-   },
-   "world_bbox_min": [
-    -0.245,
-    -31.3,
-    -29.859
-   ],
-   "world_bbox_size": [
-    6.0,
-    2.0,
-    6.0
    ]
   },
   {

@@ -102,14 +102,17 @@ holes, the arm - a flat slab - rising off the drive's turning shell - the drive'
 on the arm's centreline, the shell's body inside, its windows under the arm solid as deep as the slab, open above it like the others, the slab's faces
 level end to end -, no sockets, the elbow block's floor), `tests/base/` (`base`: the LEGACY build's
 feature probes, the interface values lib/params.py and lib/datum.py take from it; DEFAULT's walls carrying
-j1_coupler's cone on down onto the foot's flange, its screw holes, its volume / box (`test_foot`); `base_motor_mount`:
+j1_coupler's cone on down onto the foot's flange, its screw holes, its volume / box (`test_foot`); `tower`: the
+stiffened tower and the base in two prints - the tower's, its bolts' and nuts' numbers (no reference), the cut, the
+band post to post (one face a flat), the tie bar and the window, the bolts' holes, counterbores and pockets, the
+clearances to the 120T and the belt; `base_motor_mount`:
 the base's other half - its walls, round end and foot the base's carried on, flush at the joint, its own screw holes -,
 the wiring room, the joint's posts and bolts, both parts' slits, the seat on round holes short of the stock belt's
 centre distance - its pad, its pilot's round hole, the counterbores -, the motor clear of it; `yaw_motor_screws`: the
 base_yaw motor's 4x M3 (no reference) - its numbers, the roll motor's screw in the wrist motor's counterbores through
 the plate and its pad, the heads flush in place; `yaw_idler`: the base_yaw belt's tensioner - the stock belt round it, the band of belts its slot
 takes, the belt frame's points in the base's, its stations, its axle's, nut's and spacer's numbers (no reference), its
-seat on the mount, the kit's fit; `yaw_home`: the base_yaw home sensor - the home angle, the switch's zone between the travel's ends for every A3144 operate point, the layout under the plate, its bracket's, magnet's and fasteners' numbers (no reference), the bracket's slots and holes and the plate's nut pockets, the fit, the magnet on the 120T's face and over the chip at home; `shoulder_home`: the shoulder_pitch home sensor - the home angle, the switch's zone past the lower end for every A3144 operate point and the glued magnet's error, the layout in the coupler's pocket, its tray's, magnet's and fasteners' numbers (no reference), the tray's holes and slots, the fit in the pocket, the magnet on its pillar, over the chip at home and clear of everything still over the travel; `yaw_pulley_screws` / `yaw_pulley_nuts`, purchased parts with no reference: the
+seat on the mount, the kit's fit; `yaw_home`: the base_yaw home sensor - the home angle, the switch's zone between the travel's ends for every A3144 operate point, the layout under the plate, its bracket's, magnet's and fasteners' numbers (no reference), the bracket's slots and holes - modelled, not placed: the base keeps none of its holes; `shoulder_home`: the shoulder_pitch home sensor - the home angle, the switch's zone past the lower end for every A3144 operate point and the glued magnet's error, the layout in the coupler's pocket, its tray's, magnet's and fasteners' numbers (no reference), the tray's holes and slots, the fit in the pocket, the magnet on its pillar, over the chip at home and clear of everything still over the travel; `yaw_pulley_screws` / `yaw_pulley_nuts`, purchased parts with no reference: the
 numbers no reference file holds for them - pieces, volume, bbox - and feature probes; the `j1_coupler` fork's screws and
 nuts and the screws + nuts that hold it on its plate - `fork_{hub,foot,sleeve}_{screws,nuts}`, `coupler_plate_{screws,nuts}`, `test_fork_bolts` - likewise), `tests/yaw_coupler/` (`j1_coupler`: the LEGACY
 build's feature probes, the yoke on the port's housing - its bore, od, pillars, bolt circle; DEFAULT's fork on the

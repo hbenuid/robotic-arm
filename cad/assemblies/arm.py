@@ -13,14 +13,14 @@ small separate print (ACCENT = True), every PURCHASED part (COTS = True - motors
 nuts, the 20T pulleys) is grey and the belts a darker grey, inside the modules too:
 
     arm
-    |- base_link         base, bearing_6806:base_yaw_1 / _2, washer_as6590:base_yaw_1, bearing_axk6590:base_yaw,
+    |- base_link         base, base_tower, base_tower_bolts / _nuts:base_yaw, bearing_6806:base_yaw_1 / _2,
+    |                    washer_as6590:base_yaw_1, bearing_axk6590:base_yaw,
     |                    base_motor_mount, base_motor_mount_screws / _nuts:base_yaw, nema17_48mm:base_yaw,
     |                    mks_servo42d:base_yaw, yaw_motor_screws:base_yaw, gt2_pulley_20t:base_yaw, yaw_belt:base_yaw,
-    |                    gt2_idler_20t / yaw_idler_spacer / _screw / _nut:base_yaw,
-    |                    ky003_hall_sensor / yaw_home_bracket / _screws / _nuts / _board_screws / _board_nuts:base_yaw
+    |                    gt2_idler_20t / yaw_idler_spacer / _screw / _nut:base_yaw
     |- shoulder_link     j1_coupler, j1_coupler_plate, coupler_plate_screws / _nuts:base_yaw, j1_motor_leg,
     |                    washer_as6590:base_yaw_2, gt2_pulley_120t:base_yaw,
-    |                    yaw_pulley_screws / _nuts:base_yaw, yaw_home_magnet:base_yaw,
+    |                    yaw_pulley_screws / _nuts:base_yaw,
     |                    ky003_hall_sensor / shoulder_home_tray / _board_screws / _board_nuts:shoulder_pitch,
     |                    cycloidal_drive (kept whole - see below)
     |- upper_arm_link    j1_link, bearing_6806:elbow_pitch_1 / _2, eg17_g5_gearbox:elbow_pitch,
@@ -91,6 +91,9 @@ MODULE_KEYS = (DRIVE_KEY, ROLL_KEY, WRIST_ROLL_KEY, GRIPPER_KEY)
 # wrist's coupler) are positional (elbow_pitch vs wrist_pitch, in that order).
 OCCURRENCES = [
     ("base",                  None, "base#1"),
+    ("base_tower",            None, "base_tower#1"),               # mounted: the base's tower, printed apart, on its plate ...
+    ("base_tower_bolts",      "base_yaw", "base_tower_bolts#1"),   # ... its 7x M4 down from the cap ...
+    ("base_tower_nuts",       "base_yaw", "base_tower_nuts#1"),    # ... into the nuts pressed into the base under its band
     ("bearing_6806",          "base_yaw_1", "bearing_6806#1"),     # mounted: the base's bearing bore
     ("bearing_6806",          "base_yaw_2", "bearing_6806#2"),
     ("washer_as6590",         "base_yaw_1", "washer_as6590#1"),    # mounted: the thrust bearing in the base's groove ...
@@ -107,12 +110,6 @@ OCCURRENCES = [
     ("yaw_idler_spacer",      "base_yaw", "yaw_idler_spacer#1"),   # ... its spacer, ...
     ("yaw_idler_screw",       "base_yaw", "yaw_idler_screw#1"),    # ... its M5 axle down through the plate's slot ...
     ("yaw_idler_nut",         "base_yaw", "yaw_idler_nut#1"),      # ... into its nut, between the rails under the plate
-    ("ky003_hall_sensor",     "base_yaw", "ky003_hall_sensor#1"),  # mounted: the base_yaw home sensor under the 120T, ...
-    ("yaw_home_bracket",      "base_yaw", "yaw_home_bracket#1"),   # ... on its bracket under the motor plate, ...
-    ("yaw_home_screws",       "base_yaw", "yaw_home_screws#1"),    # ... its 2 M3 up ...
-    ("yaw_home_nuts",         "base_yaw", "yaw_home_nuts#1"),      # ... into their nuts in the plate's top, ...
-    ("yaw_home_board_screws", "base_yaw", "yaw_home_board_screws#1"),   # ... the board's 2 M2 ...
-    ("yaw_home_board_nuts",   "base_yaw", "yaw_home_board_nuts#1"),     # ... into the nuts under the bracket
     ("j1_coupler",            None, "j1_coupler#1"),
     ("j1_coupler_plate",      None, "j1_coupler_plate#1"),   # mounted: the plate under the coupler's cut (its stub, its recess), ...
     ("coupler_plate_screws",  "base_yaw", "coupler_plate_screws#1"),   # ... the coupler held on it by 4x M4 ...
@@ -122,7 +119,6 @@ OCCURRENCES = [
     ("gt2_pulley_120t",       "base_yaw", "gt2_pulley_120t#1"),    # mounted: the base_yaw 120T on the coupler plate's stub end, in the lower base bearing
     ("yaw_pulley_screws",     "base_yaw", "yaw_pulley_screws#1"),  # mounted: the base_yaw 120T's 4x M4 ...
     ("yaw_pulley_nuts",       "base_yaw", "yaw_pulley_nuts#1"),    # ... into the nuts in the coupler plate's hub
-    ("yaw_home_magnet",       "base_yaw", "yaw_home_magnet#1"),    # mounted: the home magnet in the 120T's outer face
     ("fork_hub_screws",       "shoulder_pitch", "fork_hub_screws#1"),      # mounted: the drive's hub to the fork's hub leg, 4x M4 ...
     ("fork_hub_nuts",         "shoulder_pitch", "fork_hub_nuts#1"),        # ... into the nuts captive in the hub
     ("fork_foot_screws",      "shoulder_pitch", "fork_foot_screws#1"),     # mounted: the motor leg's foot to the disc, 2x M4 ...
@@ -200,14 +196,13 @@ MODULES = {"gripper": gripper.gripper, "cycloidal_drive": cycloidal_drive.cycloi
 # drive under elbow_link and the wrist roll drive under wrist_pitch_link although LINKS puts their rotors a link on).
 # Rows are (group label, occurrence keys in document order); tests lock the LINKS mirror.
 GROUPS = [
-    ("base_link",        ("base#1", "bearing_6806#1", "bearing_6806#2", "washer_as6590#1", "bearing_axk6590#1",
+    ("base_link",        ("base#1", "base_tower#1", "base_tower_bolts#1", "base_tower_nuts#1", "bearing_6806#1",
+                          "bearing_6806#2", "washer_as6590#1", "bearing_axk6590#1",
                           "base_motor_mount#1", "base_motor_mount_screws#1", "base_motor_mount_nuts#1",
                           "nema17_48mm#1", "mks_servo42d#1", "yaw_motor_screws#1", "gt2_pulley_20t#3", "yaw_belt#1",
-                          "gt2_idler_20t#2", "yaw_idler_spacer#1", "yaw_idler_screw#1", "yaw_idler_nut#1",
-                          "ky003_hall_sensor#1", "yaw_home_bracket#1", "yaw_home_screws#1", "yaw_home_nuts#1",
-                          "yaw_home_board_screws#1", "yaw_home_board_nuts#1")),
+                          "gt2_idler_20t#2", "yaw_idler_spacer#1", "yaw_idler_screw#1", "yaw_idler_nut#1")),
     ("shoulder_link",    ("j1_coupler#1", "j1_coupler_plate#1", "coupler_plate_screws#1", "coupler_plate_nuts#1", "j1_motor_leg#1",
-                          "washer_as6590#2", "gt2_pulley_120t#1", "yaw_pulley_screws#1", "yaw_pulley_nuts#1", "yaw_home_magnet#1", "fork_hub_screws#1", "fork_hub_nuts#1", "fork_foot_screws#1",
+                          "washer_as6590#2", "gt2_pulley_120t#1", "yaw_pulley_screws#1", "yaw_pulley_nuts#1", "fork_hub_screws#1", "fork_hub_nuts#1", "fork_foot_screws#1",
                           "fork_foot_nuts#1", "fork_sleeve_screws#1", "fork_sleeve_nuts#1", "ky003_hall_sensor#2",
                           "shoulder_home_tray#1", "shoulder_home_board_screws#1", "shoulder_home_board_nuts#1", DRIVE_KEY)),
     ("upper_arm_link",   ("j1_link#1", "bearing_6806#3", "bearing_6806#4", "eg17_g5_gearbox#1", "elbow_gearbox_screws#1",

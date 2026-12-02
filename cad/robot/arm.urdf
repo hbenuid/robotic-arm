@@ -75,9 +75,9 @@
 <robot name="arm">
   <link name="base_link">
     <inertial>
-      <origin xyz="-0.06275 0.000245 0.044293" rpy="0 0 0" />
-      <mass value="1.494681" />
-      <inertia ixx="4.375050e-03" ixy="-1.189362e-05" ixz="-7.565144e-04" iyy="9.146497e-03" iyz="-7.280635e-06" izz="1.054399e-02" />
+      <origin xyz="-0.056595 0.000062 0.046859" rpy="0 0 0" />
+      <mass value="1.69391" />
+      <inertia ixx="4.952269e-03" ixy="3.798704e-06" ixz="-1.052399e-03" iyy="1.017624e-02" iyz="-1.349078e-06" izz="1.167914e-02" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -94,9 +94,9 @@
   </link>
   <link name="shoulder_link">
     <inertial>
-      <origin xyz="0.000219 0.011456 -0.02228" rpy="0 0 0" />
-      <mass value="1.587856" />
-      <inertia ixx="4.499177e-03" ixy="-2.554316e-06" ixz="-2.447892e-06" iyy="3.255159e-03" iyz="-3.930799e-04" izz="2.708632e-03" />
+      <origin xyz="0.00022 0.011466 -0.022256" rpy="0 0 0" />
+      <mass value="1.587432" />
+      <inertia ixx="4.494889e-03" ixy="-2.478412e-06" ixz="-2.262468e-06" iyy="3.251477e-03" iyz="-3.915769e-04" izz="2.708006e-03" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />

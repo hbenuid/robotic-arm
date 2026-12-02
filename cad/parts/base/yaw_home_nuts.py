@@ -1,6 +1,6 @@
 """yaw_home_nuts - purchased (COTS) part: the base_yaw home bracket's 2 M3 hex nuts (ISO 4032), in the motor plate's top.
 
-In the arm: one pattern (yaw_home_nuts#1, a mount on base#1 in the bracket's frame - lib/mounts.py YAW_HOME_MOUNTS):
+Not placed (UNPLACED); as designed, in the arm: one pattern (yaw_home_nuts#1, a mount on base#1 in the bracket's frame):
 each dropped into its hex pocket in the base's motor plate's top (lib/base/body.py build_base, YawHomeParams.nut /
 nut_clear: nut.h deep, flush), its bearing face on the pocket's floor, on the bracket's M3s (yaw_home_screws) up through
 the plate; the pocket holds it from turning, so the screws tighten from under the base. The pockets are reached from
@@ -27,6 +27,8 @@ POINTS = home_screw_points(DEFAULT)
 FLOOR = HOME.bracket_t + DEFAULT.plate.y[1] - DEFAULT.plate.y[0] - HOME.nut.h   # the pockets' floors in the bracket's frame
 
 NAME = pathlib.Path(__file__).stem
+UNPLACED = ("the base_yaw home sensor, off the base while it is printed in two parts (its bracket's root sat where "
+            "the joint's window frame is): it comes back on a new seat (docs/open_issues.md)")
 COTS = True
 MASS_G = YAW_HOME_NUTS_MASS_G   # [ESTIMATE] the modelled steel (lib/params.py)
 PURCHASE_SPEC = f"M{HOME.nut.d:g} hex nut (ISO 4032)"

@@ -240,6 +240,39 @@ def joint_stations(cfg: BaseConfig = DEFAULT) -> dict[str, float]:
             "x_tip": head - j.screw_len}
 
 
+def joint_window(cfg: BaseConfig = DEFAULT) -> list[tuple[float, float]]:
+    """The window through the joint's frames (TowerSplitParams), as (z, y) points round it: window_w wide about the
+    axis, from window_foot over the bottom face up to the tensioner's rails' underside (the plate's underside less
+    YawIdlerParams.rail_h), its four corners chamfered window_chamfer."""
+    sp = cfg.split
+    z, c = sp.window_w / 2.0, sp.window_chamfer
+    y0, y1 = cfg.shell.y0 + sp.window_foot, cfg.plate.y[0] - cfg.idler.rail_h
+    return [(-z + c, y0), (z - c, y0), (z, y0 + c), (z, y1 - c), (z - c, y1), (-z + c, y1), (-z, y1 - c), (-z, y0 + c)]
+
+
+def tower_bolt_points(cfg: BaseConfig = DEFAULT) -> list[tuple[float, float, float]]:
+    """(x, z, deg) of the tower's 7 M4 (TowerSplitParams): bolt_r off the tower's inside lines - on the round half's
+    back flat, on its two diagonal flats diag_shift along them toward the straight sides, on the sides at side_x -,
+    `deg` the outward normal of the flat or side each stands on (in the XZ plane, from +X toward +Z): its nut's pocket
+    puts a flat across it."""
+    sp = cfg.split
+    r, k, c = sp.bolt_r, sp.diag_shift, math.sqrt(0.5)
+    pts = [(-r, 0.0, 180.0)]
+    pts += [((k - r) * c, sz * (r + k) * c, 180.0 - sz * 45.0) for sz in (1.0, -1.0)]
+    pts += [(x, sz * r, sz * 90.0) for x in sp.side_x for sz in (1.0, -1.0)]
+    return pts
+
+
+def tower_bolt_y(cfg: BaseConfig = DEFAULT) -> dict[str, float]:
+    """The tower's bolts' stations along Y: the cut between the two prints (the plate's top), the heads' bearing faces
+    (the counterbores' floors, head_seat under the cap's top face), the nuts' bearing faces (their pockets' roofs) and
+    the tips, flush with the nuts' undersides."""
+    sp = cfg.split
+    head = cfg.cap.top_y - sp.head_seat
+    tip = head - sp.bolt_len
+    return {"y_cut": cfg.plate.y[1], "y_head": head, "y_nut": tip + sp.nut.h, "y_tip": tip}
+
+
 # --- The base_yaw home sensor (YawHomeParams): the KY-003 under the 120T on its bracket under the plate ---------------
 # The module's frame (lib/sensors.py: the board's underside on z = 0, its sensor end at x = 0, the chip toward -X, the
 # header toward +X, the branded face +Z) in the base's: its +Z up the base's +Y, its +X (the header) along the base's

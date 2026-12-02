@@ -20,6 +20,7 @@ from lib.base import (
     joint_bolt_points,
     joint_key_y,
     joint_stations,
+    joint_window,
     motor_face_y,
     motor_holes,
     motor_screw_y,
@@ -98,7 +99,7 @@ def test_the_mount_is_the_bases_other_half():
     assert mount_x1() - S.wall - (c + half) == pytest.approx(MT.room)
     assert CX + outer_r(DEFAULT, PL.y[1]) == pytest.approx(mount_x1())
     assert J.split_x < CX < c - NEMA17_FACE / 2.0                       # the straight sides run on past the joint
-    assert MT.post_t == J.post_t                                         # the posts mirror the base's
+    assert MT.post_t < J.post_t                                          # the mount's 8, its frame clear of the tensioner's rail
 
 
 def test_joint_layout():
@@ -212,15 +213,18 @@ def test_the_parts_meet_at_the_joint(base, mount):
     x_base, x_mount = J.split_x - 0.5, J.split_x + 0.5
     for part, x in ((base, x_base), (mount, x_mount)):
         for sz in (1, -1):
-            assert is_inside(part, x, -70, sz * (W_IN + 0.5)) and not is_inside(part, x, -70, sz * (W_IN - 0.5))   # a post
+            assert is_inside(part, x, -70, sz * (W_IN + 0.5)) and is_inside(part, x, -70, sz * (W_IN - 0.5))   # a post, the frame
+            w = DEFAULT.split.window_w / 2.0
+            assert is_inside(part, x, -70, sz * (w + 0.5)) and not is_inside(part, x, -70, sz * (w - 0.5))   # the window's side
             for y in (S.y0 + F.flare_h + 2.0, -70.0, PL.y[0] - 1.0):      # the walls flush: the same leaning planes
                 ro = outer_r(DEFAULT, y)
                 assert is_inside(part, x, y, sz * (ro - 0.3)) and not is_inside(part, x, y, sz * (ro + 0.3)), (y, sz)
             assert is_inside(part, x, S.y0 + 1.0, sz * (F.r - 0.5)) and not is_inside(part, x, S.y0 + 1.0, sz * (F.r + 0.5))   # the foot
         for z, y in joint_bolt_points():
             assert not is_inside(part, x, y, z + J.bolt_dia / 2.0 - 0.1) and is_inside(part, x, y, z + J.bolt_dia / 2.0 + 0.1)
-    assert not is_inside(base, x_base, -70, 0) and not is_inside(base, x_base, -99, 0)   # the window into the base, full height
-    assert not is_inside(mount, 90, -70, 0) and not is_inside(mount, x_mount, -99, 0)    # the mount's inside, open underneath
+    assert not is_inside(base, x_base, -70, 0) and not is_inside(base, x_base, -95, 0)   # the window into the base
+    assert is_inside(base, x_base, -102, 0) and is_inside(mount, x_mount, -102, 0)       # the frames under it
+    assert not is_inside(mount, 90, -70, 0) and not is_inside(mount, 90, -104, 0)       # the mount's inside, open underneath
     assert not is_inside(mount, ST["x_face"] + 1.0, -70, W_IN + J.bolt_out)                # the posts' faces open to the heads
     r_bore, r_hole = J.head_bore / 2.0, J.bolt_dia / 2.0
     for z, y in joint_bolt_points():                    # each head's counterbore, head_bore wide, its floor at x_head
@@ -230,6 +234,23 @@ def test_the_parts_meet_at_the_joint(base, mount):
         assert not is_inside(mount, x, y, z + r_hole - 0.1) and is_inside(mount, x, y, z + r_hole + 0.1)
     y_plate = (PL.y[0] + PL.y[1]) / 2.0
     assert is_inside(base, J.split_x - 2.0, y_plate, 0) and is_inside(mount, J.split_x + 2.0, y_plate, 0)   # the plate whole: no belt slot
+
+
+@pytest.mark.slow
+def test_the_mount_frame_and_the_rail(mount):
+    """The mount's frame between its posts (DEFAULT.split), as deep as they are - MountParams.post_t, short of the
+    base's 12: deeper it ran into the tensioner's rail -, the base's window through it; the tensioner's joint-side rail
+    carried on to the frame over its length, the two one solid."""
+    _zs, ys = zip(*joint_window(), strict=True)
+    y0, y1, x = min(ys), max(ys), J.split_x + MT.post_t / 2.0
+    assert MT.post_t == 8.0 < J.post_t
+    assert is_inside(mount, x, y0 - 0.5, 0.0) and is_inside(mount, x, y1 + 0.5, 0.0)
+    assert not is_inside(mount, x, y0 + 0.5, 0.0) and not is_inside(mount, x, y1 - 0.5, 0.0)
+    assert not is_inside(mount, ST["x_face"] + 0.3, y0 - 0.5, 0.0)          # the frame ends at the posts' inner face
+    y_rail = PL.y[0] - DEFAULT.idler.rail_h / 2.0
+    for z in (-30.0, 0.0, 30.0):
+        assert all(is_inside(mount, ST["x_face"] + dx, y_rail, z) for dx in (-0.3, 0.3, 0.7))   # frame, fill, rail
+    assert not is_inside(mount, ST["x_face"] + 0.5, y1 - 0.5, 0.0)          # open under the rail
 
 
 @pytest.mark.slow
