@@ -226,7 +226,7 @@ function render(st) {
   $("speed-cap-text").textContent = `≤ ${fmt(st.speed_cap, joint_mode ? 1 : 0)} ${u.spdUnit}`;
   $("speed-range").max = st.speed_cap;
   $("speed-range").step = joint_mode ? 0.1 : 1;
-  if (num("speed-num") > st.speed_cap) setSpeed(st.speed_cap);
+  syncBox(["speed-num", "speed-range"], shownSpeed(st.speed), `${st.active}|${st.mode}`);
   ["goto-btn", "step-minus", "step-plus", "jog-minus", "jog-plus", "run-cw", "run-ccw"].forEach((id) => ($(id).disabled = testing || !st.online));
 
   // setup
@@ -347,7 +347,6 @@ function openTogether() {
     tr.children[3].textContent = m.mode === "joint" && !m.referenced ? "° from zero" : m.unit;
     return tr;
   }));
-  $("together-acc").value = $("acc-num").value;
   say($("together-msg"), "");
   $("together").showModal();
 }
@@ -364,11 +363,8 @@ function renderProfile(st) {
   set("pf-ease", p.ease_s);
   set("pf-rate", p.rate_hz);
   set("pf-follow", p.follow_acc);
-  set("pf-acc", $("acc-num").value);
-  if (![$("ease-num"), $("ease-range")].includes(document.activeElement)) {
-    $("ease-num").value = p.ease_s;
-    $("ease-range").value = p.ease_s;
-  }
+  syncBox(["acc-num", "acc-range", "pf-acc"], p.acc, st.active);
+  syncBox(["ease-num", "ease-range"], p.ease_s, st.active);
   $$("#poll-ms button").forEach((b) => b.classList.toggle("on", Number(b.dataset.ms) === st.poll_ms));
   const m = st.microsteps;
   $("micro-note").textContent = m === null ? "Microsteps: not read yet (16 assumed)." :
@@ -403,49 +399,47 @@ function setStat(id, text, fresh) {
   el.className = fresh ? "" : "stale";
 }
 
-// The Speed box is kept per joint and mode: through a motor switch, a new speed limit, a reference and a page reload
-// (localStorage). A dashboard restart (a new st.run) starts every one at its default again: only the speed limits
-// (Setup) are kept from one run to the next, on the server.
-const SPEEDS = "robotic-arm.speeds";
-const defaultSpeed = (mode, cap) => round(mode === "joint" ? Math.min(5, cap) : Math.min(60, cap), 1);
-
-function keptSpeeds(st) {
-  try {
-    const kept = JSON.parse(localStorage.getItem(SPEEDS) || "null");
-    return kept && kept.run === st.run ? kept.speeds : {};
-  } catch {
-    return {};
-  }
+// Each joint's Speed (one per mode) and smoothing (the board ramp, the S-curve) are the server's: its own, saved for
+// the joint between runs (Bench.speeds, Bench.profile). The boxes show the active motor's; a change goes to the server
+// when it is made, and a box takes the server's value again only when that value (or the motor) changes - never
+// while it is being typed in or dragged.
+function syncBox(ids, value, key) {
+  const els = ids.map((id) => $(id)), tag = `${key}|${value}`;
+  if (els.includes(document.activeElement) || els.every((el) => el.dataset.seen === tag)) return;
+  for (const el of els) { el.value = value; el.dataset.seen = tag; }
 }
 
-function keepSpeed() {
-  const st = S.st, v = num("speed-num");
-  if (!st || !(v > 0)) return;
-  const speeds = keptSpeeds(st);
-  speeds[`${st.joint}|${st.mode}`] = v;
-  try { localStorage.setItem(SPEEDS, JSON.stringify({ run: st.run, speeds })); } catch { /* no storage: not kept */ }
-}
+const shownSpeed = (v) => Math.floor(v * 100 + 1e-6) / 100;   // never above the cap it was held to
 
-// The speed a jog or step of `motor` goes at: the Speed box once the page shows that motor, else that motor's own
-// (a card's Jog picks its motor and starts before the page has caught up).
+// The speed and acc a jog or step of `motor` goes at: the boxes once the page shows that motor; for another (a card's
+// Jog picks its motor and starts before the page has caught up) none, so the server takes that motor's own.
 function speedFor(motor) {
-  const st = S.st, m = st && motor !== st.active ? st.motors.find((x) => x.key === motor) : null;
-  if (!m) return num("speed-num");
-  return Math.min(keptSpeeds(st)[`${m.joint}|${m.mode}`] ?? defaultSpeed(m.mode, m.speed_cap), m.speed_cap);
+  return S.st && motor !== S.st.active ? undefined : num("speed-num");
 }
 
-function setSpeed(v) {
+function accFor(motor) {
+  return S.st && motor !== S.st.active ? undefined : int("acc-num");
+}
+
+async function setSpeed(v) {
   $("speed-range").value = v;
   $("speed-num").value = v;
-  keepSpeed();
+  if (!(v > 0)) return;
+  const r = await api("speed", { speed: v });
+  if (!r.ok) say($("motion-msg"), r.error, false);
+}
+
+async function setAcc(v) {
+  for (const id of ["acc-num", "acc-range", "pf-acc"]) $(id).value = v;
+  const r = await api("profile", { acc: v });
+  if (!r.ok) say($("motion-msg"), r.error, false);
 }
 
 function fillDefaults(st, u) {
   const cap = st.speed_cap, joint = st.mode === "joint";
   const here = st.readout.counts === null ? null : u.pos(st.readout.counts);
   const lo = st.window[0] ?? (here ?? 0) - (joint ? 40 : 360), hi = st.window[1] ?? (here ?? 0) + (joint ? 40 : 360);
-  const speed = defaultSpeed(st.mode, cap);
-  setSpeed(Math.min(keptSpeeds(st)[`${st.joint}|${st.mode}`] ?? speed, cap));
+  const speed = shownSpeed(st.speed);
   $("lim-jspeed").value = st.limits.joint_speed;
   $("lim-brpm").value = st.limits.bench_rpm;
   if (document.activeElement !== $("canid-input")) $("canid-input").value = st.can_id;
@@ -763,7 +757,7 @@ function jogStart(dir, motor = S.activeKey) {
   $(dir > 0 ? "jog-plus" : "jog-minus").classList.add("held");
   const send = async () => {
     if (S.jogDir !== dir) return;
-    const r = await api("jog", { direction: dir, speed: speedFor(motor), acc: int("acc-num"), motor });
+    const r = await api("jog", { direction: dir, speed: speedFor(motor), acc: accFor(motor), motor });
     if (!r.ok && S.jogDir === dir) { say($("motion-msg"), r.error, false); jogStop(true); }
   };
   send();
@@ -784,7 +778,7 @@ function jogStop(release) {
 // Shift + ← / → and the ◀ ▶ buttons jog while held.
 
 function stepBy(dir, motor = S.activeKey) {
-  act("step", { delta: dir * num("step-value"), speed: speedFor(motor), acc: int("acc-num"), motor }, $("motion-msg"),
+  act("step", { delta: dir * num("step-value"), speed: speedFor(motor), acc: accFor(motor), motor }, $("motion-msg"),
     `step ${dir > 0 ? "+" : "−"}${$("step-value").value}`);
 }
 
@@ -854,7 +848,7 @@ function bind() {
     const targets = {};
     for (const input of $("together-rows").querySelectorAll("input")) if (input.value !== "") targets[input.dataset.key] = parseFloat(input.value);
     say($("together-msg"), "starting …");
-    const r = await api("move_together", { targets, speed_pct: num("together-pct"), together: $("together-sync").checked, acc: int("together-acc") });
+    const r = await api("move_together", { targets, speed_pct: num("together-pct"), together: $("together-sync").checked });
     say($("together-msg"), r.ok ? r.message : r.error, r.ok);
     if (r.ok) setTimeout(() => $("together").close(), 600);
   };
@@ -901,10 +895,15 @@ function bind() {
   $("ref-quick-set").onclick = () => act("reference", { deg: num("ref-quick") }, $("motion-msg"), "reference set");
   bindJog("jog-minus", -1);
   bindJog("jog-plus", 1);
-  $("speed-range").oninput = () => { $("speed-num").value = $("speed-range").value; keepSpeed(); };
-  $("speed-num").oninput = () => { $("speed-range").value = $("speed-num").value; keepSpeed(); };
+  // Speed and Board ramp: the other box follows as you drag or type; the motor keeps the value once it is set
+  $("speed-range").oninput = () => ($("speed-num").value = $("speed-range").value);
+  $("speed-num").oninput = () => ($("speed-range").value = $("speed-num").value);
+  $("speed-range").onchange = () => setSpeed(num("speed-range"));
+  $("speed-num").onchange = () => setSpeed(num("speed-num"));
   $("acc-range").oninput = () => ($("acc-num").value = $("acc-range").value);
   $("acc-num").oninput = () => ($("acc-range").value = $("acc-num").value);
+  $("acc-range").onchange = () => setAcc(int("acc-range"));
+  $("acc-num").onchange = () => setAcc(int("acc-num"));
   const move = (extra) => ({ speed: num("speed-num"), acc: int("acc-num"), ...extra });
   $("goto-btn").onclick = () => act("move", move({ value: num("goto-value") }), $("motion-msg"), "moving");
   $("goto-value").addEventListener("keydown", (e) => { if (e.key === "Enter") $("goto-btn").click(); });
@@ -980,7 +979,7 @@ function bind() {
   $("settings-read").onclick = () => readSettings($("settings-msg"));
   $("tune-read").onclick = () => readSettings($("tune-msg"));
 
-  // motion profile (left panel and Tuning tab)
+  // the motor's smoothing (left panel and Tuning tab): its own, kept for its joint
   const sendProfile = (values, okText = "profile set") => act("profile", values, $("motion-msg"), okText);
   $$("#profile-kind button").forEach((b) => (b.onclick = () => sendProfile({ kind: b.dataset.kind }, b.textContent)));
   $("ease-range").oninput = () => ($("ease-num").value = $("ease-range").value);
@@ -990,17 +989,15 @@ function bind() {
     ["pf-rate", "rate_hz", parseFloat], ["pf-follow", "follow_acc", (v) => parseInt(v, 10)]]) {
     $(id).onchange = () => sendProfile({ [key]: parse($(id).value) });
   }
-  $("pf-acc").oninput = () => { $("acc-num").value = $("pf-acc").value; $("acc-range").value = $("pf-acc").value; };
+  $("pf-acc").onchange = () => setAcc(int("pf-acc"));
   const PRESETS = {
-    snappy: { profile: { kind: "board" }, acc: 240 },
+    snappy: { profile: { kind: "board", acc: 240 } },
     balanced: { profile: { kind: "scurve", curve: "smoothstep", ease_s: 0.5, rate_hz: 50, follow_acc: 240 } },
     smooth: { profile: { kind: "scurve", curve: "quintic", ease_s: 1.2, rate_hz: 50, follow_acc: 220 } },
   };
   for (const b of $$("[data-preset]")) {
     b.onclick = () => {
-      const p = PRESETS[b.dataset.preset];
-      if (p.acc !== undefined) { $("acc-num").value = p.acc; $("acc-range").value = p.acc; }
-      sendProfile(p.profile, `${b.textContent} preset`);
+      sendProfile(PRESETS[b.dataset.preset].profile, `${b.textContent} preset`);
     };
   }
 

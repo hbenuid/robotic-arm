@@ -19,11 +19,11 @@ import math
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, fields, replace
+from typing import TYPE_CHECKING, Any
 
-from robotic_arm.config import ENCODER_COUNTS_PER_REV
-from robotic_arm.motor_driver import INT24_MAX, move_to_axis_request
+from robotic_arm.config import DEFAULT_ACC, ENCODER_COUNTS_PER_REV
+from robotic_arm.motor_driver import INT24_MAX, MAX_ACC, move_to_axis_request
 
 if TYPE_CHECKING:
     from robotic_arm.dashboard.bench import Bench
@@ -40,15 +40,48 @@ TABLE_N = 400
 
 @dataclass
 class Profile:
-    """How moves are shaped. kind 'board': the board's own straight ramp (the acc each move carries). kind 'scurve':
-    the dashboard streams the speed along `curve`, reaching full speed in `ease_s`, `rate_hz` updates a second, the
-    board following each with ramp `follow_acc`."""
+    """How a motor's moves are shaped: its smoothing, each motor's own (saved.SavedJoints keeps it per joint). kind
+    'board': the board's own straight ramp, `acc` (the page's Board ramp; a move given an acc of its own takes that).
+    kind 'scurve': the dashboard streams the speed along `curve`, reaching full speed in `ease_s`, `rate_hz` updates a
+    second, the board following each with ramp `follow_acc`."""
 
     kind: str = "board"
     curve: str = "smoothstep"
     ease_s: float = 0.6
     rate_hz: float = 50.0
     follow_acc: int = 240
+    acc: int = DEFAULT_ACC
+
+    def problem(self) -> str | None:
+        """Why the dashboard would refuse this profile, or None."""
+        if self.kind not in ("board", "scurve"):
+            return "the profile is board or scurve"
+        if self.curve not in CURVES:
+            return f"the curve is one of {', '.join(CURVES)}"
+        if not 0.05 <= self.ease_s <= 5:
+            return "ease time 0.05..5 s"
+        if not 5 <= self.rate_hz <= 100:
+            return "update rate 5..100 per second"
+        if not 1 <= self.follow_acc <= MAX_ACC:
+            return f"follow ramp 1..{MAX_ACC}"
+        if not 0 <= self.acc <= MAX_ACC:
+            return f"board ramp 0..{MAX_ACC}"
+        return None
+
+    def with_saved(self, values: dict[str, Any]) -> Profile:
+        """This profile with each of `values` (a saved one's fields) it would take: a value of the wrong kind, or one
+        problem() refuses, is skipped."""
+        p = self
+        for f in fields(self):
+            value, kind = values.get(f.name), type(getattr(self, f.name))
+            if kind is float and type(value) is int:
+                value = float(value)
+            if type(value) is not kind:
+                continue
+            candidate = replace(p, **{f.name: value})
+            if candidate.problem() is None:
+                p = candidate
+        return p
 
 
 @functools.cache

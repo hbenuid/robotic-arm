@@ -445,7 +445,7 @@
 
 <dialog id="together">
   <div class="q-title">Move together</div>
-  <p class="muted small">A target for each motor (leave one blank to keep it still). Every move is checked first: if one is refused, nothing moves.</p>
+  <p class="muted small">A target for each motor (leave one blank to keep it still). Every move is checked first: if one is refused, nothing moves. Each motor moves with its own smoothing.</p>
   <table class="together-table"><tbody id="together-rows"></tbody></table>
   <div class="row tight">
     <span class="rowlabel muted small">Speed</span>
@@ -454,7 +454,6 @@
   </div>
   <div class="row tight">
     <label class="inline small"><input id="together-sync" type="checkbox" checked> arrive together (the faster ones slow down)</label>
-    <span class="muted small">ramp</span><input id="together-acc" type="number" min="0" max="255" value="2" class="num narrow">
   </div>
   <div id="together-msg" class="msg"></div>
   <div class="row between">

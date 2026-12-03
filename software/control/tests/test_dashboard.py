@@ -22,7 +22,8 @@ from robotic_arm.dashboard import saved as saved_module
 from robotic_arm.dashboard.bench import Bench, Refused
 from robotic_arm.dashboard.bus import describe
 from robotic_arm.dashboard.rig import Rig
-from robotic_arm.dashboard.saved import SavedLimits
+from robotic_arm.dashboard.saved import SavedJoints
+from robotic_arm.dashboard.shaping import Profile
 from robotic_arm.fake import FakeBoard, FakeBoards
 from robotic_arm.motor_driver import INT24_MAX, Cmd, MotorDriver
 
@@ -259,23 +260,23 @@ def bench_on(channel: str, joint: str = "elbow_pitch", **kwargs: Any) -> Generat
 
 def test_each_joints_speed_limits_are_saved_and_come_back_on_the_next_run(channel, tmp_path):
     path = tmp_path / "dashboard.json"
-    with bench_on(channel, saved=SavedLimits(path)) as first:
-        assert first.speed_cap() == bench_module.DEFAULT_JOINT_SPEED   # none saved: the default
+    with bench_on(channel, saved=SavedJoints(path)) as first:
+        assert first.speed_cap() == bench_module.DEFAULT_JOINT_SPEED == 50   # none saved: the default
         first.set_speed_limits(joint_speed=200, bench_rpm=300)
-        first.select("wrist_roll", ELBOW)                # another joint: its own limit (none yet: the default) ...
+        first.select("wrist_roll", ELBOW)                # another joint: its own limits (none yet: the defaults)
         assert first.speed_cap() == bench_module.DEFAULT_JOINT_SPEED
-        assert first.limits.bench_rpm == 300             # ... and the card's bench RPM, the wrist having none saved
+        assert first.limits.bench_rpm == 60              # not the elbow's 300: nothing carries over
         first.set_speed_limits(joint_speed=2000)
         first.select("elbow_pitch", ELBOW)               # back: the elbow's own 200
         assert first.speed_cap() == 200
-    assert json.loads(path.read_text()) == {"speed_limits": {
+    assert json.loads(path.read_text()) == {"move_settings": {}, "speed_limits": {
         "elbow_pitch": {"joint_speed": 200.0, "bench_rpm": 300.0},
-        "wrist_roll": {"joint_speed": 2000.0, "bench_rpm": 300.0}}}
-    with bench_on(channel, "wrist_roll", saved=SavedLimits(path)) as again:   # the next run reads the file
+        "wrist_roll": {"joint_speed": 2000.0, "bench_rpm": 60.0}}}
+    with bench_on(channel, "wrist_roll", saved=SavedJoints(path)) as again:   # the next run reads the file
         assert again.speed_cap() == 2000
         again.set_mode("bench")
-        assert again.speed_cap() == 300
-    with bench_on(channel, "wrist_roll", joint_speed=60.0, saved=SavedLimits(path)) as given:
+        assert again.speed_cap() == 60
+    with bench_on(channel, "wrist_roll", joint_speed=60.0, saved=SavedJoints(path)) as given:
         assert given.speed_cap() == 60                   # --max-joint-speed: every joint's start, whatever is saved
     assert server.parse_args([]).max_joint_speed is None
 
@@ -285,27 +286,79 @@ def test_a_saved_speed_limit_is_held_to_the_joints_ceiling_and_a_bad_one_skipped
     path.write_text(json.dumps({"speed_limits": {
         "elbow_pitch": {"joint_speed": 5000, "bench_rpm": 0},           # past the elbow's 266.7 deg/s; not a limit
         "wrist_roll": {"joint_speed": "fast", "bench_rpm": 90}, "shoulder_pitch": 5}}))
-    saved = SavedLimits(path)
+    saved = SavedJoints(path)
     assert saved.problem is None
-    assert saved.get("wrist_roll") == {"bench_rpm": 90.0}
-    assert saved.get("shoulder_pitch") == {}
+    assert saved.limits("wrist_roll") == {"bench_rpm": 90.0}
+    assert saved.limits("shoulder_pitch") == {}
     with bench_on(channel, saved=saved) as b:
         assert b.speed_cap() == pytest.approx(b.joint_speed_ceiling())
         assert b.limits.bench_rpm == 60                  # the default: 0 was skipped
     path.write_text("{not json")
-    broken = SavedLimits(path)
-    assert broken.get("elbow_pitch") == {} and "unreadable" in (broken.problem or "")
-    broken.put("elbow_pitch", 20, 60)                    # the page's next limit writes the file afresh
-    assert SavedLimits(path).get("elbow_pitch") == {"joint_speed": 20.0, "bench_rpm": 60.0}
+    broken = SavedJoints(path)
+    assert broken.limits("elbow_pitch") == {} and "unreadable" in (broken.problem or "")
+    broken.put_limits("elbow_pitch", 20, 60)             # the page's next limit writes the file afresh
+    assert SavedJoints(path).limits("elbow_pitch") == {"joint_speed": 20.0, "bench_rpm": 60.0}
     assert sorted(p.name for p in tmp_path.iterdir()) == ["dashboard.json"]   # the temporary file replaced it
 
 
 def test_a_speed_limit_the_file_cannot_take_still_applies_and_says_so(channel, tmp_path):
     (tmp_path / "blocker").write_text("")                # a file where the settings folder should be
-    with bench_on(channel, saved=SavedLimits(tmp_path / "blocker" / "dashboard.json")) as b:
+    with bench_on(channel, saved=SavedJoints(tmp_path / "blocker" / "dashboard.json")) as b:
         b.set_speed_limits(joint_speed=100)
         assert b.speed_cap() == 100
-        assert any("not saved for the next run" in n["text"] for n in b.notices)
+        b.set_move_speed(20)
+        assert b.move_speed() == 20
+        assert any("Speed limits set, but not saved" in n["text"] for n in b.notices)
+        assert any("Speed and smoothing set, but not saved" in n["text"] for n in b.notices)
+
+
+def test_each_joint_keeps_its_own_speed_and_smoothing_and_gets_them_back_on_the_next_run(channel, tmp_path):
+    path = tmp_path / "dashboard.json"
+    with bench_on(channel, saved=SavedJoints(path)) as first:
+        assert first.move_speed() == bench_module.DEFAULT_SPEED["joint"] and first.profile == Profile()
+        first.set_move_speed(12)
+        first.set_profile(kind="scurve", ease_s=1.0, acc=100)
+        first.set_mode("bench")
+        assert first.move_speed() == bench_module.DEFAULT_SPEED["bench"]   # one Speed per mode
+        first.set_move_speed(40)
+        first.set_mode("joint")
+        first.select("wrist_roll", ELBOW)                # another joint: its own (none yet: the defaults) ...
+        assert first.move_speed() == bench_module.DEFAULT_SPEED["joint"] and first.profile == Profile()
+        first.set_move_speed(30)
+        first.set_profile(acc=200)
+        first.select("elbow_pitch", ELBOW)               # ... and back: the elbow's own
+        assert first.move_speed() == 12
+        assert (first.profile.kind, first.profile.ease_s, first.profile.acc) == ("scurve", 1.0, 100)
+    moves = json.loads(path.read_text())["move_settings"]
+    assert moves["elbow_pitch"] == {"speed": {"joint": 12.0, "bench": 40.0}, "profile": {
+        "kind": "scurve", "curve": "smoothstep", "ease_s": 1.0, "rate_hz": 50.0, "follow_acc": 240, "acc": 100}}
+    assert moves["wrist_roll"]["speed"] == {"joint": 30.0, "bench": 60.0} and moves["wrist_roll"]["profile"]["acc"] == 200
+    with bench_on(channel, saved=SavedJoints(path)) as again:   # the next run: the elbow's back
+        assert again.move_speed() == 12 and again.profile.acc == 100 and again.profile.kind == "scurve"
+        again.set_mode("bench")
+        assert again.move_speed() == 40
+
+
+def test_the_speed_is_held_to_the_cap_and_a_bad_saved_setting_skipped(channel, tmp_path):
+    path = tmp_path / "dashboard.json"
+    path.write_text(json.dumps({"move_settings": {"elbow_pitch": {
+        "speed": {"joint": -1, "bench": 90},
+        "profile": {"kind": "jerky", "curve": 5, "ease_s": 2, "rate_hz": True, "follow_acc": 120.5, "acc": 300}}}}))
+    with bench_on(channel, saved=SavedJoints(path)) as b:
+        assert b.move_speed() == bench_module.DEFAULT_SPEED["joint"]   # -1 skipped
+        assert b.profile == Profile(ease_s=2.0)          # the one good value kept, the rest the defaults
+        b.set_mode("bench")
+        assert b.move_speed() == 60                      # the saved 90, held to the 60 RPM cap
+        b.set_speed_limits(bench_rpm=200)
+        assert b.move_speed() == 90                      # back up to it with the cap
+        b.set_move_speed(1000)
+        assert b.move_speed() == 200                     # held to the cap
+        for bad in (0, float("nan")):
+            with pytest.raises(Refused):
+                b.set_move_speed(bad)
+        with pytest.raises(Refused, match="board ramp"):
+            b.set_profile(acc=256)
+        assert b.profile.acc == bench_module.config.DEFAULT_ACC
 
 
 def test_the_saved_limits_live_in_this_machines_settings_folder(monkeypatch, tmp_path):
@@ -684,7 +737,7 @@ def test_a_stop_purges_the_moves_still_queued(channel):
 
 
 def test_profile_pid_and_sampling_settings(bench, sim):
-    for bad in ({"kind": "jerky"}, {"curve": "cubic"}, {"ease_s": 0}, {"rate_hz": 500}, {"follow_acc": 0}):
+    for bad in ({"kind": "jerky"}, {"curve": "cubic"}, {"ease_s": 0}, {"rate_hz": 500}, {"follow_acc": 0}, {"acc": -1}):
         with pytest.raises(Refused):
             bench.set_profile(**bad)
     bench.set_profile(kind="scurve", curve="quintic", ease_s=1.2)
@@ -931,12 +984,24 @@ def test_a_rig_polls_every_motor_and_switches_the_active_one(rig):
         rig.remove_motor("m1")
 
 
-def test_the_page_gets_the_runs_id_and_each_cards_speed_cap_for_its_speed_boxes(rig):
-    wrist = rig.add_motor("wrist_roll", 6)
-    rig.bench(wrist).set_speed_limits(joint_speed=360)
+def test_the_page_shows_each_motors_own_speed_and_a_move_given_none_goes_at_the_motors_own(rig, sim):
+    wrist = rig.add_motor("wrist_pitch", 5)
+    b = rig.bench(wrist)
+    wait_until(lambda: b.readout.counts is not None and zeroed(b))
+    bench_mode(b)                                        # its cap: 600 RPM
+    server.dispatch(rig, "speed", {"speed": 120, "motor": wrist})
+    server.dispatch(rig, "profile", {"acc": 230, "motor": wrist})
     view = rig.state()
-    assert view["run"] == rig.run                        # the page keeps its Speed boxes for this run only
-    assert [m["speed_cap"] for m in view["motors"]] == [60, 360]   # a card's Jog clamps that motor's own speed
+    assert view["speed"] == bench_module.DEFAULT_SPEED["joint"] and view["profile"]["acc"] == 2   # the elbow's own
+    rig.set_active(wrist)
+    view = rig.state(active=wrist)
+    assert view["speed"] == 120 and view["profile"]["acc"] == 230
+    rig.set_active("m1")
+    server.dispatch(rig, "move", {"value": 90, "motor": wrist})   # a card's: no speed, no acc - the wrist's own
+    f5 = frames(sim, Cmd.MOVE_TO_AXIS, 5)[-1]
+    assert (int.from_bytes(f5[1:3], "big"), f5[3]) == (120, 230)
+    wait_until(lambda: b.readout.status == 1 and b.motion is None, 3.0)
+    assert [m["speed_cap"] for m in rig.state()["motors"]] == [60, 600]
 
 
 def test_the_page_lists_the_motors_by_can_id(rig):
@@ -1050,15 +1115,18 @@ def test_a_move_together_checks_every_target_then_arrives_together(rig, sim):
     wrist = rig.add_motor("wrist_pitch", 5)
     wait_until(lambda: rig.bench(wrist).readout.counts is not None)
     bench_mode_all(rig)
+    rig.bench("m1").set_profile(acc=250)                 # each motor's own board ramp
+    rig.bench(wrist).set_profile(acc=240)
     rig.bench(wrist).set_limit("max", 45.0)
     with pytest.raises(Refused, match="nothing moved"):
-        rig.move_together({"m1": 360, wrist: 90}, 100, 250)   # the wrist's 90 is past its max
+        rig.move_together({"m1": 360, wrist: 90}, 100)   # the wrist's 90 is past its max
     assert frames(sim, Cmd.MOVE_TO_AXIS, 3) == [] and frames(sim, Cmd.MOVE_TO_AXIS, 5) == []
     rig.bench(wrist).set_limits_on(False)
-    rig.move_together({"m1": 360, wrist: 90}, 100, 250)
-    rpm_elbow = int.from_bytes(frames(sim, Cmd.MOVE_TO_AXIS, 3)[-1][1:3], "big")
-    rpm_wrist = int.from_bytes(frames(sim, Cmd.MOVE_TO_AXIS, 5)[-1][1:3], "big")
+    rig.move_together({"m1": 360, wrist: 90}, 100)
+    elbow, wrist_f5 = frames(sim, Cmd.MOVE_TO_AXIS, 3)[-1], frames(sim, Cmd.MOVE_TO_AXIS, 5)[-1]
+    rpm_elbow, rpm_wrist = int.from_bytes(elbow[1:3], "big"), int.from_bytes(wrist_f5[1:3], "big")
     assert (rpm_elbow, rpm_wrist) == (600, 150)           # a quarter of the travel at a quarter of the speed
+    assert (elbow[3], wrist_f5[3]) == (250, 240)
     for key in ("m1", wrist):
         wait_until(lambda key=key: rig.bench(key).readout.status == 1 and rig.bench(key).motion is None, 3.0)
     assert rig.bench("m1").fresh_counts() == 0x4000 and rig.bench(wrist).fresh_counts() == 0x1000

@@ -66,7 +66,7 @@ each comes on later, within a couple of seconds (`--no-scan` skips both; the pag
 hand, and a card you take off stays off until you add it again). Each motor is a card across the top: its position,
 speed and state, and a small jog. Click a card (or press 1-9) to make it the active one, which the panels below
 drive, graph and test. **Move together** gives each motor a target and starts them in the same instant, timed to
-arrive together; if one move is refused, nothing moves. STOP stops them all.
+arrive together, each with its own smoothing; if one move is refused, nothing moves. STOP stops them all.
 
 ```
 cd software/control
@@ -108,11 +108,13 @@ through the joint's gearing (wrist roll 3000 °/s, elbow 266 °/s), and bench mo
 ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead. Each joint's
 limits are saved on this machine when you apply them (`~/.config/robotic-arm/dashboard.json`, `%APPDATA%\robotic-arm\`
 on Windows; `--fake` keeps its own `dashboard-fake.json`): the next run, and a card given that joint, start there. A
-joint with none saved starts at 10 °/s and 60 RPM; `--max-joint-speed` starts every joint's at the speed you give.
+joint with none saved starts at 50 °/s and 60 RPM; `--max-joint-speed` starts every joint's at the speed you give.
 
-**The Speed box** (Motion) is kept per motor and mode: switching motors, applying a speed limit, setting a reference
-and reloading the page leave it where you put it (a lower limit pulls it down to the limit). A restart starts it at
-5 °/s (60 RPM in bench mode, or the limit if that is lower) again, however high the saved limit is.
+**Speed and smoothing are each joint's own**, and nothing carries over from one joint to another: the Speed box
+(Motion; one per mode, never above the limit) and the smoothing (the board ramp, or the S-curve and its settings in
+Tuning; a preset sets the active motor's only). The page shows the active motor's; a card's Jog moves its motor at
+that motor's own. Each change is saved for the joint in the same file, so the next run brings it back; a joint with
+none saved starts at 5 °/s (60 RPM in bench mode) and the board ramp at acc 2.
 
 **Limits** are on by default and start open. Each side is what you set (Here, or typed); × or an empty box opens that
 side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a
@@ -162,7 +164,7 @@ src/robotic_arm/
     bench.py                     one motor: units, limits, the safety rules
     rig.py                       every motor on the page: the active one, STOP all, moves together
     routines.py                  the tests and bring-up checks
-    saved.py                     each joint's speed limits, kept on this machine between runs
+    saved.py                     each joint's speed limits, Speed and smoothing, kept on this machine between runs
     shaping.py                   S-curve moves: the speed streamed to the board as F5 updates
     server.py                    the local HTTP server and the command; finds the CANable
     static/                      the page (HTML, CSS, JS)
