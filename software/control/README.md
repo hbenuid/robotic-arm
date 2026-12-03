@@ -45,8 +45,8 @@ uv sync
 ## Configure the boards and the joint table
 
 Each board, once (on its menu or by command; the list: [`docs/mks_can_protocol.md`](docs/mks_can_protocol.md)
-"Setting up a board"): Mode **SR_vFOC** (base_yaw and shoulder_pitch **SR_CLOSE**), CanRate 500K, current 1600 mA,
-stall protection on, and CanID its joint's row in `config.JOINTS`, 1 (base_yaw) to 6 (wrist_roll). Set the ids with
+"Setting up a board"): Mode **SR_vFOC** (base_yaw and shoulder_pitch **SR_CLOSE**), CanRate 500K, current 1600 mA
+(2000 on base_yaw and shoulder_pitch), stall protection on, and CanID its joint's row in `config.JOINTS`, 1 (base_yaw) to 6 (wrist_roll). Set the ids with
 one new board on the bus at a time: they all ship as id 1.
 
 [`src/robotic_arm/config.py`](src/robotic_arm/config.py):
