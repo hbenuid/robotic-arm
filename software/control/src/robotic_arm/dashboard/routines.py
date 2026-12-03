@@ -360,8 +360,9 @@ def firmware(bench: Bench, r: Routine, _p: dict[str, Any]) -> None:
     r.summary.append(f"board {bench.can_id}: {board}, firmware {v.firmware_text}, "
                      f"{'calibrated' if v.calibrated else 'NOT calibrated'}; "
                      f"{'answers' if newer else 'does not answer'} V1.0.9's 0x38")
-    if mode_name is not None and mode_name != "SR_vFOC":
-        r.summary.append(f"Work mode {mode_name}: the motion commands need a bus mode - set SR_vFOC (Settings)")
+    if mode_name is not None and mode_name.startswith("CR_"):   # a pulse mode; SR_OPEN / SR_CLOSE are bus modes too
+        r.summary.append(f"Work mode {mode_name}: a pulse mode - the motion commands need a bus mode, SR_vFOC (or "
+                         "SR_CLOSE, as on base_yaw and shoulder_pitch) (Settings)")
     bench.add_finding(f"{bench.joint_config.name}: the board at CAN id {bench.can_id} runs firmware {v.firmware_text} "
                       f"({board}, bootloader {v.bootloader_text}){'' if newer else ', no 0x38 reply'}"
                       + ("" if mode_name is None else f", work mode {mode_name}"))

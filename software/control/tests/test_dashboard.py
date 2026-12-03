@@ -850,6 +850,16 @@ def test_the_firmware_check(bench):
     assert "1.0.9" in r.summary[0]
 
 
+def test_the_firmware_check_warns_of_a_pulse_mode_only(bench):
+    bench.write_setting(0x82, 4)                         # SR_CLOSE, as on base_yaw and shoulder_pitch: a bus mode
+    r = run(bench, "firmware")
+    assert r.status == "done", r.error
+    assert not any("Work mode" in s for s in r.summary)
+    bench.write_setting(0x82, 2)                         # CR_vFOC, the factory's: a pulse mode
+    r = run(bench, "firmware")
+    assert any(s.startswith("Work mode CR_vFOC: a pulse mode") for s in r.summary), r.summary
+
+
 def test_calibration_is_refused_in_joint_mode(bench):
     r = run(bench, "calibrate")
     assert r.status == "failed" and "bench mode" in known(r.error)
