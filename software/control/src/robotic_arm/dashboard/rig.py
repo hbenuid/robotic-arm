@@ -20,13 +20,13 @@ from typing import Any
 from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard.bench import (
-    DEFAULT_JOINT_SPEED,
     REPLY_S,
     Bench,
     Notices,
     Refused,
 )
 from robotic_arm.dashboard.bus import BusWorker
+from robotic_arm.dashboard.saved import SavedLimits
 from robotic_arm.motor_driver import Cmd, move_to_axis_request
 
 WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page whether a board answers
@@ -35,12 +35,14 @@ WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page wheth
 class Rig:
     """The motors on the page, listed by CAN id (`ordered`); `active` is the one the panels drive."""
 
-    def __init__(self, can: CANInterface, *, joint_speed: float = DEFAULT_JOINT_SPEED,
-                 priority_estop: bool = False, label: str = ""):
+    def __init__(self, can: CANInterface, *, joint_speed: float | None = None,
+                 priority_estop: bool = False, label: str = "", saved: SavedLimits | None = None):
         self.worker = BusWorker(can)
         self.notices = Notices()
         self.worker.notify = self.notices.add   # the adapter lost and back (bus.py)
         self.joint_speed, self.priority_estop, self.label = joint_speed, priority_estop, label   # each card's start
+        self.saved = saved   # the speed limits the page sets, per joint, kept for the next run (Bench)
+        self.run = f"{time.time():.6f}"   # this run: the page keeps its Speed boxes through a reload, not a restart
         self.motors: dict[str, Bench] = {}
         self.active: str | None = None
         self._next = 1
@@ -84,7 +86,8 @@ class Rig:
             key = f"m{self._next}"
             self._next += 1
             bench = Bench(worker=self.worker, notices=self.notices, joint=joint, can_id=can_id,
-                          joint_speed=self.joint_speed, priority_estop=self.priority_estop, label=self.label)
+                          joint_speed=self.joint_speed, priority_estop=self.priority_estop, label=self.label,
+                          saved=self.saved)
             bench.tagged = True
             self.motors[key] = bench
             self._taken_off.discard(can_id)
@@ -277,4 +280,5 @@ class Rig:
                 samples_after = 0
             motors = [{"key": k, "active": k == key, **self.motors[k].card()} for k in self.ordered()]
             bench = self.motors[key]
-        return {**bench.state(samples_after, log_after, notices_after), "active": key, "motors": motors}
+        return {**bench.state(samples_after, log_after, notices_after), "active": key, "motors": motors,
+                "run": self.run}

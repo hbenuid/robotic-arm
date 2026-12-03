@@ -33,7 +33,9 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   nothing queued before a stop goes out after it.
   Keep it that way. A new motion command goes through `Bench._start_motion`. A new code that moves the motor goes in
   `RAW_REFUSED`. The server binds 127.0.0.1 only, and checks the page's token and the Host header on every API call.
-  It uses the standard library only (`http.server`, no web framework).
+  It uses the standard library only (`http.server`, no web framework). `saved.py` keeps each joint's speed limits
+  between runs, in a file in the machine's settings folder: only `server.main` opens it, and a Bench or Rig without
+  `saved` keeps nothing - a test passes its own `SavedLimits(tmp_path / ...)`, never the real file.
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
   ratios, limits and home angles against `cad/lib/params.py` (`tests/test_config.py` checks the imports). What the
   table must match - the joints, the reductions and which way round `gear_ratio` reads (output turns per motor

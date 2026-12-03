@@ -403,17 +403,49 @@ function setStat(id, text, fresh) {
   el.className = fresh ? "" : "stale";
 }
 
+// The Speed box is kept per joint and mode: through a motor switch, a new speed limit, a reference and a page reload
+// (localStorage). A dashboard restart (a new st.run) starts every one at its default again: only the speed limits
+// (Setup) are kept from one run to the next, on the server.
+const SPEEDS = "robotic-arm.speeds";
+const defaultSpeed = (mode, cap) => round(mode === "joint" ? Math.min(5, cap) : Math.min(60, cap), 1);
+
+function keptSpeeds(st) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SPEEDS) || "null");
+    return kept && kept.run === st.run ? kept.speeds : {};
+  } catch {
+    return {};
+  }
+}
+
+function keepSpeed() {
+  const st = S.st, v = num("speed-num");
+  if (!st || !(v > 0)) return;
+  const speeds = keptSpeeds(st);
+  speeds[`${st.joint}|${st.mode}`] = v;
+  try { localStorage.setItem(SPEEDS, JSON.stringify({ run: st.run, speeds })); } catch { /* no storage: not kept */ }
+}
+
+// The speed a jog or step of `motor` goes at: the Speed box once the page shows that motor, else that motor's own
+// (a card's Jog picks its motor and starts before the page has caught up).
+function speedFor(motor) {
+  const st = S.st, m = st && motor !== st.active ? st.motors.find((x) => x.key === motor) : null;
+  if (!m) return num("speed-num");
+  return Math.min(keptSpeeds(st)[`${m.joint}|${m.mode}`] ?? defaultSpeed(m.mode, m.speed_cap), m.speed_cap);
+}
+
 function setSpeed(v) {
   $("speed-range").value = v;
   $("speed-num").value = v;
+  keepSpeed();
 }
 
 function fillDefaults(st, u) {
   const cap = st.speed_cap, joint = st.mode === "joint";
   const here = st.readout.counts === null ? null : u.pos(st.readout.counts);
   const lo = st.window[0] ?? (here ?? 0) - (joint ? 40 : 360), hi = st.window[1] ?? (here ?? 0) + (joint ? 40 : 360);
-  const speed = joint ? Math.min(5, cap) : Math.min(60, cap);
-  setSpeed(round(speed, 1));
+  const speed = defaultSpeed(st.mode, cap);
+  setSpeed(Math.min(keptSpeeds(st)[`${st.joint}|${st.mode}`] ?? speed, cap));
   $("lim-jspeed").value = st.limits.joint_speed;
   $("lim-brpm").value = st.limits.bench_rpm;
   if (document.activeElement !== $("canid-input")) $("canid-input").value = st.can_id;
@@ -731,7 +763,7 @@ function jogStart(dir, motor = S.activeKey) {
   $(dir > 0 ? "jog-plus" : "jog-minus").classList.add("held");
   const send = async () => {
     if (S.jogDir !== dir) return;
-    const r = await api("jog", { direction: dir, speed: num("speed-num"), acc: int("acc-num"), motor });
+    const r = await api("jog", { direction: dir, speed: speedFor(motor), acc: int("acc-num"), motor });
     if (!r.ok && S.jogDir === dir) { say($("motion-msg"), r.error, false); jogStop(true); }
   };
   send();
@@ -752,7 +784,7 @@ function jogStop(release) {
 // Shift + ← / → and the ◀ ▶ buttons jog while held.
 
 function stepBy(dir, motor = S.activeKey) {
-  act("step", { delta: dir * num("step-value"), speed: num("speed-num"), acc: int("acc-num"), motor }, $("motion-msg"),
+  act("step", { delta: dir * num("step-value"), speed: speedFor(motor), acc: int("acc-num"), motor }, $("motion-msg"),
     `step ${dir > 0 ? "+" : "−"}${$("step-value").value}`);
 }
 
@@ -869,8 +901,8 @@ function bind() {
   $("ref-quick-set").onclick = () => act("reference", { deg: num("ref-quick") }, $("motion-msg"), "reference set");
   bindJog("jog-minus", -1);
   bindJog("jog-plus", 1);
-  $("speed-range").oninput = () => ($("speed-num").value = $("speed-range").value);
-  $("speed-num").oninput = () => ($("speed-range").value = $("speed-num").value);
+  $("speed-range").oninput = () => { $("speed-num").value = $("speed-range").value; keepSpeed(); };
+  $("speed-num").oninput = () => { $("speed-range").value = $("speed-num").value; keepSpeed(); };
   $("acc-range").oninput = () => ($("acc-num").value = $("acc-range").value);
   $("acc-num").oninput = () => ($("acc-range").value = $("acc-num").value);
   const move = (extra) => ({ speed: num("speed-num"), acc: int("acc-num"), ...extra });

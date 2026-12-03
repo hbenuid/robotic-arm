@@ -102,10 +102,16 @@ It has two modes. **Joint mode** works in joint degrees through the joint's rati
 reference (the joint angle at the encoder's zero: home the joint, or tell the page where it is) the angles are the
 joint's; without it they count from the encoder's zero. **Bench mode** works in degrees and RPM of the motor's shaft.
 
-**Speed limit** (the Setup tab), one per motor and mode. Joint mode's starts at 10 °/s (`--max-joint-speed` starts it
-elsewhere), and goes back there when the card changes joint; the page sets it up to the motor's 1000 RPM through the
-joint's gearing (wrist roll 3000 °/s, elbow 266 °/s). Bench mode's starts at 60 RPM and goes up to 1000 RPM. 1000
-RPM is the ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead.
+**Speed limit** (the Setup tab), one per motor and mode. The page sets joint mode's up to the motor's 1000 RPM
+through the joint's gearing (wrist roll 3000 °/s, elbow 266 °/s), and bench mode's up to 1000 RPM. 1000 RPM is the
+ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead. Each joint's
+limits are saved on this machine when you apply them (`~/.config/robotic-arm/dashboard.json`, `%APPDATA%\robotic-arm\`
+on Windows; `--fake` keeps its own `dashboard-fake.json`): the next run, and a card given that joint, start there. A
+joint with none saved starts at 10 °/s and 60 RPM; `--max-joint-speed` starts every joint's at the speed you give.
+
+**The Speed box** (Motion) is kept per motor and mode: switching motors, applying a speed limit, setting a reference
+and reloading the page leave it where you put it (a lower limit pulls it down to the limit). A restart starts it at
+5 °/s (60 RPM in bench mode, or the limit if that is lower) again, however high the saved limit is.
 
 **Limits** are on by default and start open. Each side is what you set (Here, or typed); × or an empty box opens that
 side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a
@@ -155,6 +161,7 @@ src/robotic_arm/
     bench.py                     one motor: units, limits, the safety rules
     rig.py                       every motor on the page: the active one, STOP all, moves together
     routines.py                  the tests and bring-up checks
+    saved.py                     each joint's speed limits, kept on this machine between runs
     shaping.py                   S-curve moves: the speed streamed to the board as F5 updates
     server.py                    the local HTTP server and the command; finds the CANable
     static/                      the page (HTML, CSS, JS)
