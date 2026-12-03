@@ -111,7 +111,7 @@ class Arm:
         """0xF7 to every mapped board, all sent before any reply is awaited; returns which confirmed (status 1).
 
         `priority`: motor_driver.emergency_stop_request (V1.0.9's immediate form; the plain form is the default
-        while the boards' firmware is unknown). A send that fails (python-can raising) is reported False and does not
+        while two of the arm's boards run older firmware). A send that fails (python-can raising) is reported False and does not
         keep the stop from the boards after it.
         """
         request = emergency_stop_request(priority)

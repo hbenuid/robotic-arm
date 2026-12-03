@@ -11,8 +11,9 @@ schematic `Hardware/MKS SERVO42D_CAN V1.0_003 Schematic.pdf`. Fetch one with
 The pin labels are only in the manual's pictures (p. 11 the board's connectors, p. 18 the motor's, p. 20-22 CAN and
 the limit switch).
 
-**Which firmware the arm's boards run is not known yet** (`cad/docs/open_issues.md`). Read it with `0x40` (the
-dashboard's firmware check, or its raw command box) or on the board's About menu. Where the manual's version notes
+**The arm's boards run two firmware versions**: V1.0.9, and V1.0.6 on shoulder_pitch and elbow_pitch
+(`cad/docs/open_issues.md`). Read it with `0x40` (the dashboard's firmware check, or its raw command box) or on the
+board's About menu. Where the manual's version notes
 date a command, the "since" column says so. Older firmware may not have a command, or may answer it differently.
 The code takes either reply where the manual shows a difference (`0x3B`, `0x40`), leaves the newer byte out unless
 asked (`0x90`'s hm_mode, `0x91`'s mode), and sends the plain emergency stop unless asked for V1.0.9's immediate one.
@@ -52,11 +53,12 @@ Once per board, on its menu or by command:
 
 | setting | value | command | note |
 |---|---|---|---|
-| Mode | **SR_vFOC** | `82 05` | bus control, up to 3000 RPM. The factory default is CR_vFOC, a pulse mode, in which the motion commands below are not valid (Parts 9-11) |
+| Mode | **SR_vFOC**; base_yaw and shoulder_pitch **SR_CLOSE** | `82 05` / `82 04` | bus control, both: vFOC up to 3000 RPM, CLOSE up to 1500 (speed, below). SR_CLOSE on the base and the shoulder is the user's choice; the holding current counts there, not in vFOC. The factory default is CR_vFOC, a pulse mode, in which the motion commands below are not valid (Parts 9-11) |
 | CanRate | 500K | `8A 02` | the factory default; `config.CAN_BITRATE` |
 | CanID | its joint's row in `config.JOINTS` (1 base_yaw … 6 wrist_roll) | `8B` + uint16 | only one new board on the bus at a time while setting it. The board answers on the new id at once: the arm's elbow board (V1.0.6) sent no `8B` reply on its old id (whether one comes on the new id is unchecked), the wrist_roll board (V1.0.9) answered it, so the dashboard confirms the change by `40` on the new id |
-| Ma | the motor's rated current | `83` + uint16 mA | SERVO42D: 0-3000 mA, default 1600; the manual advises against the board's maximum |
-| Protect | to decide on the arm | `88 00/01` | stall protection, default off; `3E` reads it, `3D` releases it |
+| Ma | 1600 mA on every board | `83` + uint16 mA | SERVO42D: 0-3000 mA, default 1600; the manual advises against the board's maximum |
+| Holding current | 50 % on every board | `9B 04` | 0-8 = 10-90 %; counts in the OPEN and CLOSE modes only (5.2.4): on the arm, base_yaw and shoulder_pitch |
+| Protect | on, on every board | `88 01` | stall protection, default off; `3E` reads it, `3D` releases it |
 | MPlyer | Enable | `89 01` | the default: internal 256 microstep interpolation |
 | Heartbeat | to decide on the arm | `98` + uint32 ms | default 0 (off): the board stops when no command reaches it in time |
 | Homing | hm_mode 0 (origin switch) | `90` | each joint's KY-003 home switch (`cad/robot/AGENTS.md` home angles); trigger level and direction to set on the arm |

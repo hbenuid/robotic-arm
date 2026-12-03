@@ -136,8 +136,8 @@ Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" hol
   rules for every folder; each folder's own AGENTS.md (`parts/`, `assemblies/`, `robot/`, `lib/`, `tests/`, `tools/`,
   `reference/`, `vendor/`) loads when you work there.
 - What the software has to match — the joints and links, the reductions (and which way round `config.py`'s
-  `gear_ratio` reads), the home angles, which motor sits on which joint — is `cad/robot/AGENTS.md`; which CAN id
-  drives which joint, each joint's encoder sign and the boards' firmware are unconfirmed (`cad/docs/open_issues.md`).
+  `gear_ratio` reads), the home angles, which motor sits on which joint — is `cad/robot/AGENTS.md`; each joint's
+  encoder sign is unconfirmed and two boards run older firmware (`cad/docs/open_issues.md`).
 
 ## Docs
 - The agent instructions are `AGENTS.md` files — this one, and one per folder that has rules of its own. Claude Code
