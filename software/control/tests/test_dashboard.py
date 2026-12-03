@@ -7,7 +7,9 @@ import http.client
 import json
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager
+from typing import Any
 
 import can
 import pytest
@@ -16,9 +18,11 @@ from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import bench as bench_module
 from robotic_arm.dashboard import bus as bus_module
 from robotic_arm.dashboard import routines, server
+from robotic_arm.dashboard import saved as saved_module
 from robotic_arm.dashboard.bench import Bench, Refused
 from robotic_arm.dashboard.bus import describe
 from robotic_arm.dashboard.rig import Rig
+from robotic_arm.dashboard.saved import SavedLimits
 from robotic_arm.fake import FakeBoard, FakeBoards
 from robotic_arm.motor_driver import INT24_MAX, Cmd, MotorDriver
 
@@ -239,6 +243,79 @@ def test_the_page_raises_the_joint_speed_limit_past_its_start_to_the_motors_ceil
     bench.set_speed_limits(joint_speed=2000)
     bench.select("wrist_roll", ELBOW)                    # the same joint: kept
     assert bench.speed_cap() == 2000
+
+
+@contextmanager
+def bench_on(channel: str, joint: str = "elbow_pitch", **kwargs: Any) -> Generator[Bench]:
+    """A bench on its own bus, closed after: one dashboard run."""
+    can = CANInterface(channel, "virtual", bitrate=None)
+    b = Bench(can, joint=joint, **kwargs)
+    try:
+        yield b
+    finally:
+        b.close()
+        can.close()
+
+
+def test_each_joints_speed_limits_are_saved_and_come_back_on_the_next_run(channel, tmp_path):
+    path = tmp_path / "dashboard.json"
+    with bench_on(channel, saved=SavedLimits(path)) as first:
+        assert first.speed_cap() == bench_module.DEFAULT_JOINT_SPEED   # none saved: the default
+        first.set_speed_limits(joint_speed=200, bench_rpm=300)
+        first.select("wrist_roll", ELBOW)                # another joint: its own limit (none yet: the default) ...
+        assert first.speed_cap() == bench_module.DEFAULT_JOINT_SPEED
+        assert first.limits.bench_rpm == 300             # ... and the card's bench RPM, the wrist having none saved
+        first.set_speed_limits(joint_speed=2000)
+        first.select("elbow_pitch", ELBOW)               # back: the elbow's own 200
+        assert first.speed_cap() == 200
+    assert json.loads(path.read_text()) == {"speed_limits": {
+        "elbow_pitch": {"joint_speed": 200.0, "bench_rpm": 300.0},
+        "wrist_roll": {"joint_speed": 2000.0, "bench_rpm": 300.0}}}
+    with bench_on(channel, "wrist_roll", saved=SavedLimits(path)) as again:   # the next run reads the file
+        assert again.speed_cap() == 2000
+        again.set_mode("bench")
+        assert again.speed_cap() == 300
+    with bench_on(channel, "wrist_roll", joint_speed=60.0, saved=SavedLimits(path)) as given:
+        assert given.speed_cap() == 60                   # --max-joint-speed: every joint's start, whatever is saved
+    assert server.parse_args([]).max_joint_speed is None
+
+
+def test_a_saved_speed_limit_is_held_to_the_joints_ceiling_and_a_bad_one_skipped(channel, tmp_path):
+    path = tmp_path / "dashboard.json"
+    path.write_text(json.dumps({"speed_limits": {
+        "elbow_pitch": {"joint_speed": 5000, "bench_rpm": 0},           # past the elbow's 266.7 deg/s; not a limit
+        "wrist_roll": {"joint_speed": "fast", "bench_rpm": 90}, "shoulder_pitch": 5}}))
+    saved = SavedLimits(path)
+    assert saved.problem is None
+    assert saved.get("wrist_roll") == {"bench_rpm": 90.0}
+    assert saved.get("shoulder_pitch") == {}
+    with bench_on(channel, saved=saved) as b:
+        assert b.speed_cap() == pytest.approx(b.joint_speed_ceiling())
+        assert b.limits.bench_rpm == 60                  # the default: 0 was skipped
+    path.write_text("{not json")
+    broken = SavedLimits(path)
+    assert broken.get("elbow_pitch") == {} and "unreadable" in (broken.problem or "")
+    broken.put("elbow_pitch", 20, 60)                    # the page's next limit writes the file afresh
+    assert SavedLimits(path).get("elbow_pitch") == {"joint_speed": 20.0, "bench_rpm": 60.0}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["dashboard.json"]   # the temporary file replaced it
+
+
+def test_a_speed_limit_the_file_cannot_take_still_applies_and_says_so(channel, tmp_path):
+    (tmp_path / "blocker").write_text("")                # a file where the settings folder should be
+    with bench_on(channel, saved=SavedLimits(tmp_path / "blocker" / "dashboard.json")) as b:
+        b.set_speed_limits(joint_speed=100)
+        assert b.speed_cap() == 100
+        assert any("not saved for the next run" in n["text"] for n in b.notices)
+
+
+def test_the_saved_limits_live_in_this_machines_settings_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(saved_module.sys, "platform", "linux")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert saved_module.default_path() == tmp_path / "robotic-arm" / "dashboard.json"
+    assert saved_module.default_path(fake=True) == tmp_path / "robotic-arm" / "dashboard-fake.json"
+    monkeypatch.setattr(saved_module.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    assert saved_module.default_path() == tmp_path / "roaming" / "robotic-arm" / "dashboard.json"
 
 
 def test_a_constant_speed_run_is_bench_modes_only_and_stops_at_a_limit(bench, sim):
@@ -842,6 +919,14 @@ def test_a_rig_polls_every_motor_and_switches_the_active_one(rig):
     assert rig.active == "m1" and rig.worker.poll_ids == [3]
     with pytest.raises(Refused, match="last motor"):
         rig.remove_motor("m1")
+
+
+def test_the_page_gets_the_runs_id_and_each_cards_speed_cap_for_its_speed_boxes(rig):
+    wrist = rig.add_motor("wrist_roll", 6)
+    rig.bench(wrist).set_speed_limits(joint_speed=360)
+    view = rig.state()
+    assert view["run"] == rig.run                        # the page keeps its Speed boxes for this run only
+    assert [m["speed_cap"] for m in view["motors"]] == [60, 360]   # a card's Jog clamps that motor's own speed
 
 
 def test_the_page_lists_the_motors_by_can_id(rig):

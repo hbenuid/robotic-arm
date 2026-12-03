@@ -1,10 +1,11 @@
 """The dashboard's model of the board under test: its joint, the units of each mode, the limits, the safety rules.
 
 Two modes. **Joint mode**: joint degrees through the joint's gear ratio and sign (config.JOINTS), at no more than the
-page's speed limit - it starts at `start_joint_speed` deg/s and the page sets it, up to BENCH_RPM_CEILING of the
-motor through the joint's gearing (joint_speed_ceiling). With a reference (the joint angle at the encoder's zero:
-homing, or the user saying where the joint is) the angles are the joint's; without one they count from the encoder's
-zero. **Bench mode**: degrees and RPM of the motor's own shaft, at no more than the page's RPM limit (up to
+page's speed limit - it starts at `start_joint_speed` deg/s when that is given (--max-joint-speed), else at the
+limit last set for the joint (saved.SavedLimits, kept on this machine between runs), else DEFAULT_JOINT_SPEED, and
+the page sets it, up to BENCH_RPM_CEILING of the motor through the joint's gearing (joint_speed_ceiling). With a
+reference (the joint angle at the encoder's zero: homing, or the user saying where the joint is) the angles are the
+joint's; without one they count from the encoder's zero. **Bench mode**: degrees and RPM of the motor's own shaft, at no more than the page's RPM limit (up to
 BENCH_RPM_CEILING).
 
 **Limits** (the user's choice: one switch, on by default): while on, every move and jog stays between a min and a max.
@@ -52,6 +53,7 @@ from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.config import ENCODER_COUNTS_PER_REV, JointConfig
 from robotic_arm.dashboard.bus import BusWorker
+from robotic_arm.dashboard.saved import SavedLimits
 from robotic_arm.dashboard.shaping import CURVES, Profile, Shaper
 from robotic_arm.joint import Joint
 from robotic_arm.motor_driver import (
@@ -85,7 +87,7 @@ STOP_CHECK_S = 0.5        # a board still running this long after a stop's ramp 
 ZERO_WINDOW_S = 10.0      # a board that just came on gets Set zero for up to this long (the module's notes) ...
 ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
 BENCH_RPM_CEILING = 1000  # the manual: no immediate stop (F7, acc 0) above 1000 RPM - the fastest either mode goes
-DEFAULT_JOINT_SPEED = 10.0   # joint mode's speed limit at the start, deg/s (the page raises it)
+DEFAULT_JOINT_SPEED = 10.0   # joint mode's speed limit at the start with none saved for the joint, deg/s
 MOTOR_DEG_PER_COUNT = 360.0 / ENCODER_COUNTS_PER_REV
 # F4 / F5 take a position as int24: a move, step or jog reaches no further than this from the encoder's zero (a speed
 # run, F6, has no such end - 0x31's count is int48). A jog this close to the end (its minimum lead) is at it.
@@ -185,18 +187,22 @@ class Bench:
     routines and the bus thread all call in.
 
     Alone it runs its own bus thread on `can`; on a Rig it shares the rig's `worker` and `notices` with the others.
+    `saved` keeps the speed limits the page sets, per joint, for the next run; `joint_speed` (deg/s), when given, is
+    every joint's start instead of the saved one.
     """
 
     def __init__(self, can: CANInterface | None = None, *, joint: str = config.JOINTS[0].name,
-                 can_id: int | None = None, joint_speed: float = DEFAULT_JOINT_SPEED,
+                 can_id: int | None = None, joint_speed: float | None = None,
                  priority_estop: bool = False, checksum: Checksum = Checksum.SUM8, label: str = "",
-                 worker: BusWorker | None = None, notices: Notices | None = None):
-        if not joint_speed > 0:
+                 worker: BusWorker | None = None, notices: Notices | None = None, saved: SavedLimits | None = None):
+        if joint_speed is not None and not joint_speed > 0:
             raise ValueError("joint_speed must be > 0")
         if (can is None) == (worker is None):
             raise ValueError("a Bench takes either a CAN bus (its own bus thread) or a shared worker")
         self.label = label
-        self.start_joint_speed = float(joint_speed)   # joint mode's speed limit at the start and on a new joint
+        # joint mode's speed limit at the start and on a new joint (None: the joint's saved one, else the default)
+        self.start_joint_speed = None if joint_speed is None else float(joint_speed)
+        self.saved = saved
         self.priority_estop = priority_estop
         self._owns_worker = worker is None
         if worker is None:
@@ -215,7 +221,7 @@ class Bench:
         self.sign = self.joint_config.sign
         self.zero_deg: float | None = None
         self.reference = "not set"
-        self.limits = Limits(min(self.start_joint_speed, self.joint_speed_ceiling()))
+        self.limits = replace(Limits(0.0), **self._start_speed_limits())
         self.readout = Readout()
         self.samples: collections.deque[tuple] = collections.deque(maxlen=SAMPLES_MAX)
         self.sample_seq = 0
@@ -295,7 +301,7 @@ class Bench:
                 "unit": "°" if self.mode == "joint" else "° motor", "referenced": self.zero_deg is not None,
                 "speed": None if r.speed_rpm is None else (self.joint().rpm_to_dps(r.speed_rpm) if self.mode == "joint"
                                                             else r.speed_rpm),
-                "speed_unit": "°/s" if self.mode == "joint" else "RPM",
+                "speed_unit": "°/s" if self.mode == "joint" else "RPM", "speed_cap": self.speed_cap(),
                 "enabled": r.enabled if fresh.get("enabled") else None,
                 "moving": self._moving(), "stalled": bool(r.stalled), "motion": self.motion,
                 "switch_on": None if r.io is None or not fresh.get("io") else (r.io & 1) == 0,
@@ -402,6 +408,17 @@ class Bench:
                 return min(self.limits.bench_rpm, BENCH_RPM_CEILING)
             return min(self.limits.joint_speed, self.joint_speed_ceiling())
 
+    def _start_speed_limits(self) -> dict[str, float]:
+        """The speed limits a card starts with, and gets on a new joint: joint_speed is start_joint_speed when given
+        (--max-joint-speed), else the joint's saved one, else DEFAULT_JOINT_SPEED - never past the joint's ceiling;
+        bench_rpm is the joint's saved one, if any (else the card keeps its own)."""
+        saved = self.saved.get(self.joint_config.name) if self.saved is not None else {}
+        speed = self.start_joint_speed or saved.get("joint_speed") or DEFAULT_JOINT_SPEED
+        limits = {"joint_speed": min(speed, self.joint_speed_ceiling())}
+        if "bench_rpm" in saved:
+            limits["bench_rpm"] = min(saved["bench_rpm"], BENCH_RPM_CEILING)
+        return limits
+
     def joint_speed_ceiling(self) -> float:
         """The fastest joint speed limit the page may set, deg/s: BENCH_RPM_CEILING of the motor through the joint's
         gearing (the wrist roll's 2:1 3000 deg/s, the elbow's 22.5:1 266.7)."""
@@ -490,8 +507,7 @@ class Bench:
                 self.limits = replace(self.limits, on=True, count_lo=None, count_hi=None)
                 self.microsteps = None
             if new_joint:   # another gearing: a speed set for the last joint may be far too fast for this one
-                self.limits = replace(self.limits,
-                                      joint_speed=min(self.start_joint_speed, self.joint_speed_ceiling()))
+                self.limits = replace(self.limits, **self._start_speed_limits())
             self.worker.driver(can_id)
             self._apply_poll()
         self.notice(f"Board: {cfg.name} at CAN id {can_id} (0x{can_id:02X})")
@@ -508,7 +524,7 @@ class Bench:
 
     def set_speed_limits(self, joint_speed: float | None = None, bench_rpm: float | None = None) -> None:
         """The speed caps: joint mode's deg/s (up to joint_speed_ceiling), bench mode's RPM (up to
-        BENCH_RPM_CEILING)."""
+        BENCH_RPM_CEILING). Both are saved for the joint (`saved`): the next run starts there."""
         with self._lock:
             new = self.limits
             if joint_speed is not None:
@@ -522,6 +538,12 @@ class Bench:
                     raise Refused(f"bench speed limit 1..{BENCH_RPM_CEILING} RPM")
                 new = replace(new, bench_rpm=float(bench_rpm))
             self.limits = new
+            joint = self.joint_config.name
+        if self.saved is not None:
+            try:
+                self.saved.put(joint, new.joint_speed, new.bench_rpm)
+            except OSError as e:
+                self.notice(f"Speed limits set, but not saved for the next run: {e}", "warn")
 
     def set_profile(self, **values: Any) -> None:
         """How moves are shaped (shaping.Profile): kind 'board' or 'scurve', curve, ease_s, rate_hz, follow_acc. It
