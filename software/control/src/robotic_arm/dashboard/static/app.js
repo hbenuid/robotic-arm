@@ -20,6 +20,7 @@ const S = {
   st: null, samples: [], sampleSeq: 0, logSeq: 0, noticeSeq: 0,
   logPaused: false, graphPaused: false, graphSpan: 30, speedSrc: "encoder", showCmd: true, pidLoop: "vfoc",
   context: null, jogDir: 0, jogTimer: null, activeKey: null, cards: {}, jogMotor: null,
+  jogKey: null, keyHeld: null,   // the number key whose jog runs; the one held while its joint is being picked
   routineKey: null, routineTable: null, questionKey: null, findings: null, filled: false,
 };
 
@@ -750,21 +751,23 @@ function addLog(entries) {
 // --- jog, stop ------------------------------------------------------------------------------------------------------
 
 function jogStart(dir, motor = S.activeKey) {
-  if (S.jogDir === dir) return;
+  if (S.jogDir === dir && S.jogMotor === motor) return;
   jogStop(true);
   S.jogDir = dir;
   S.jogMotor = motor;
   $(dir > 0 ? "jog-plus" : "jog-minus").classList.add("held");
+  const mine = () => S.jogDir === dir && S.jogMotor === motor;   // not a later jog, of this motor or another
   const send = async () => {
-    if (S.jogDir !== dir) return;
+    if (!mine()) return;
     const r = await api("jog", { direction: dir, speed: speedFor(motor), acc: accFor(motor), motor });
-    if (!r.ok && S.jogDir === dir) { say($("motion-msg"), r.error, false); jogStop(true); }
+    if (!r.ok && mine()) { say($("motion-msg"), r.error, false); jogStop(true); }
   };
   send();
   S.jogTimer = setInterval(send, 100);
 }
 
 function jogStop(release) {
+  S.jogKey = null;
   if (!S.jogDir) return;
   clearInterval(S.jogTimer);
   S.jogTimer = null;
@@ -776,6 +779,26 @@ function jogStop(release) {
 
 // Step and jog never share an input: ← / → (and the Step row's − / +) step by the Step amount, once per press;
 // Shift + ← / → and the ◀ ▶ buttons jog while held.
+
+// The number row jogs each joint while held, two keys a joint in config.JOINTS' order, − then +: 1 2 base_yaw, 3 4
+// shoulder_pitch, 5 6 elbow_pitch, 7 8 forearm_roll, 9 0 wrist_pitch, - = wrist_roll (the user's layout). By the key's
+// place (KeyboardEvent.code), whatever the keyboard's layout or Shift. The page switches to the joint first, as a
+// card's Jog does, and the jog goes at that joint's own Speed and smoothing.
+const JOG_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0",
+  "Minus", "Equal"];
+
+async function keyJog(code) {
+  const i = JOG_KEYS.indexOf(code), st = S.st;
+  const joint = st && st.joints[Math.floor(i / 2)];
+  if (!joint) return;
+  const m = st.motors.find((x) => x.joint === joint.name);
+  if (!m) { say($("motion-msg"), `${joint.name} is not on the page`, false); return; }
+  S.keyHeld = code;
+  if (m.key !== S.activeKey && !(await selectMotor(m.key))) return;
+  if (S.keyHeld !== code) return;   // let go while the joint was being picked: no jog (nothing would end it)
+  jogStart(i % 2 ? 1 : -1, m.key);
+  S.jogKey = code;
+}
 
 function stepBy(dir, motor = S.activeKey) {
   act("step", { delta: dir * num("step-value"), speed: speedFor(motor), acc: accFor(motor), motor }, $("motion-msg"),
@@ -861,9 +884,9 @@ function bind() {
       halt();
       return;
     }
-    if (/^[1-9]$/.test(e.key) && !e.repeat && !document.querySelector("dialog[open]")) {
-      const m = S.st && S.st.motors[Number(e.key) - 1];
-      if (m) { e.preventDefault(); jogEnd(); selectMotor(m.key); }
+    if (JOG_KEYS.includes(e.code) && !(e.metaKey || e.ctrlKey || e.altKey) && !document.querySelector("dialog[open]")) {
+      e.preventDefault();   // the browser's own shortcuts (Cmd + - / = zoom) have a modifier and stay theirs
+      if (!e.repeat && e.code !== S.jogKey) keyJog(e.code);
       return;
     }
     const dir = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -877,6 +900,8 @@ function bind() {
   });
   document.addEventListener("keyup", (e) => {
     if (e.key === " " && !typing(e)) e.preventDefault();
+    if (e.code === S.keyHeld) S.keyHeld = null;
+    if (e.code === S.jogKey) { jogEnd(); return; }   // letting go of a joint's number key ends its jog
     // letting go of the arrow or of Shift ends a keyboard jog
     if ((e.key === "ArrowRight" && S.jogDir > 0) || (e.key === "ArrowLeft" && S.jogDir < 0) || (e.key === "Shift" && S.jogDir)) jogEnd();
   });

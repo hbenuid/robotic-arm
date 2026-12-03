@@ -64,8 +64,11 @@ A page in your browser for driving and testing the boards on the bus, served fro
 `--joint`'s board and adds every other board whose CAN id is a joint's in `config.JOINTS`, at the start and, as
 each comes on later, within a couple of seconds (`--no-scan` skips both; the page's **Add a motor** card adds one by
 hand, and a card you take off stays off until you add it again). Each motor is a card across the top: its position,
-speed and state, and a small jog. Click a card (or press 1-9) to make it the active one, which the panels below
-drive, graph and test. **Move together** gives each motor a target and starts them in the same instant, timed to
+speed and state, and a small jog. Click a card to make it the active one, which the panels below drive, graph and
+test. The number row jogs each joint while held, − then +: **1 2** base_yaw, **3 4** shoulder_pitch, **5 6**
+elbow_pitch, **7 8** forearm_roll, **9 0** wrist_pitch, **- =** wrist_roll; the page switches to the joint, which jogs
+at its own Speed and smoothing (with Cmd, Ctrl or Alt held the keys stay the browser's; a browser extension that
+takes the digit keys, Vimium say, needs the page excluded). **Move together** gives each motor a target and starts them in the same instant, timed to
 arrive together, each with its own smoothing; if one move is refused, nothing moves. STOP stops them all.
 
 ```
