@@ -66,9 +66,10 @@ each comes on later, within a couple of seconds (`--no-scan` skips both; the pag
 hand, and a card you take off stays off until you add it again). Each motor is a card across the top: its position,
 speed and state, and a small jog. Click a card to make it the active one, which the panels below drive, graph and
 test. The number row jogs each joint while held, − then +: **1 2** base_yaw, **3 4** shoulder_pitch, **5 6**
-elbow_pitch, **7 8** forearm_roll, **9 0** wrist_pitch, **- =** wrist_roll; the page switches to the joint, which jogs
-at its own Speed and smoothing (with Cmd, Ctrl or Alt held the keys stay the browser's; a browser extension that
-takes the digit keys, Vimium say, needs the page excluded). **Move together** gives each motor a target and starts them in the same instant, timed to
+elbow_pitch, **7 8** forearm_roll, **9 0** wrist_pitch, **- =** wrist_roll. Hold several to jog several joints at
+once, each at its own Speed and smoothing; the page stays on the motor it shows (with Cmd, Ctrl or Alt held the keys
+stay the browser's; a browser extension that takes the digit keys, Vimium say, needs the page excluded; a keyboard
+may not report more than a few keys held at once). **Move together** gives each motor a target and starts them in the same instant, timed to
 arrive together, each with its own smoothing; if one move is refused, nothing moves. STOP stops them all.
 
 ```

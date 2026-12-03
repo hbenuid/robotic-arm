@@ -19,8 +19,7 @@ const TESTS = {
 const S = {
   st: null, samples: [], sampleSeq: 0, logSeq: 0, noticeSeq: 0,
   logPaused: false, graphPaused: false, graphSpan: 30, speedSrc: "encoder", showCmd: true, pidLoop: "vfoc",
-  context: null, jogDir: 0, jogTimer: null, activeKey: null, cards: {}, jogMotor: null,
-  jogKey: null, keyHeld: null,   // the number key whose jog runs; the one held while its joint is being picked
+  context: null, jogs: {}, activeKey: null, cards: {},   // jogs: motor key -> its running jog (jogStart)
   routineKey: null, routineTable: null, questionKey: null, findings: null, filled: false,
 };
 
@@ -89,7 +88,7 @@ async function poll() {
   } catch (e) {
     $("conn").textContent = `no answer: ${e.message}`;
     $("online-dot").classList.remove("on");
-    if (S.jogDir) jogStop(false);
+    jogStop(false);
   }
   setTimeout(poll, 100);
 }
@@ -224,6 +223,7 @@ function render(st) {
   const busy = testing ? `test: ${st.routine.title}` : st.motion || (moving ? r.status_name : null);
   $("motion-state").textContent = busy || "idle";
   $("motion-state").className = `pill ${busy ? "busy" : ""}`;
+  showJogs();
   $("speed-cap-text").textContent = `≤ ${fmt(st.speed_cap, joint_mode ? 1 : 0)} ${u.spdUnit}`;
   $("speed-range").max = st.speed_cap;
   $("speed-range").step = joint_mode ? 0.1 : 1;
@@ -327,7 +327,7 @@ function bindCard(card, key) {
       // a click let go while the motor was being picked: no jog (started now, nothing would ever end it)
       if (held) jogStart(dir, key);   // this card's motor, whatever the page still shows
     });
-    const letGo = () => { held = false; b.classList.remove("held"); jogEnd(); };
+    const letGo = () => { held = false; b.classList.remove("held"); jogEndPointer(key); };
     b.addEventListener("pointerup", letGo);
     b.addEventListener("pointercancel", letGo);
     b.addEventListener("lostpointercapture", letGo);   // the release went elsewhere (the card moved, say)
@@ -750,54 +750,76 @@ function addLog(entries) {
 
 // --- jog, stop ------------------------------------------------------------------------------------------------------
 
-function jogStart(dir, motor = S.activeKey) {
-  if (S.jogDir === dir && S.jogMotor === motor) return;
-  jogStop(true);
-  S.jogDir = dir;
-  S.jogMotor = motor;
-  $(dir > 0 ? "jog-plus" : "jog-minus").classList.add("held");
-  const mine = () => S.jogDir === dir && S.jogMotor === motor;   // not a later jog, of this motor or another
+// Jogs run per motor, several at once (the number keys hold one per joint): S.jogs maps a motor's key to its jog,
+// {dir, by, timer}, `by` being what holds it - a number key's code, "arrow" (Shift + ← / →) or "pointer" (a button) -
+// so letting go of that ends that jog and no other. Each sends its own keep-alives; the server runs each motor's jog
+// on its own (Bench.jog) and stops one whose keep-alives stop.
+function jogStart(dir, motor = S.activeKey, by = "pointer") {
+  const running = S.jogs[motor];
+  if (running && running.dir === dir) { running.by = by; return; }
+  jogStop(true, motor);
+  const jog = { dir, by, timer: null };
+  S.jogs[motor] = jog;
+  showJogs();
+  const mine = () => S.jogs[motor] === jog;   // not a later jog of this motor
   const send = async () => {
     if (!mine()) return;
     const r = await api("jog", { direction: dir, speed: speedFor(motor), acc: accFor(motor), motor });
-    if (!r.ok && mine()) { say($("motion-msg"), r.error, false); jogStop(true); }
+    if (!r.ok && mine()) { say($("motion-msg"), r.error, false); jogStop(true, motor); }
   };
   send();
-  S.jogTimer = setInterval(send, 100);
+  jog.timer = setInterval(send, 100);
 }
 
-function jogStop(release) {
-  S.jogKey = null;
-  if (!S.jogDir) return;
-  clearInterval(S.jogTimer);
-  S.jogTimer = null;
-  S.jogDir = 0;
-  $("jog-plus").classList.remove("held");
-  $("jog-minus").classList.remove("held");
-  if (release) api("jog_release", { motor: S.jogMotor });
+// Stop the keep-alives of `motor`'s jog - of every motor's when none is given - and, with `release`, ease it out.
+function jogStop(release, motor) {
+  for (const m of motor === undefined ? Object.keys(S.jogs) : [motor]) {
+    const jog = S.jogs[m];
+    if (!jog) continue;
+    clearInterval(jog.timer);
+    delete S.jogs[m];
+    if (release) api("jog_release", { motor: m });
+  }
+  showJogs();
+}
+
+function jogEnd(motor) {   // lost focus, a hidden tab: every jog
+  jogStop(true, motor);
+}
+
+function jogEndPointer(motor) {   // a released button: its motor's jog, unless a key holds that one now
+  const jog = S.jogs[motor];
+  if (jog && jog.by === "pointer") jogStop(true, motor);
+}
+
+function jogEndBy(by, dir = 0) {   // a released key: the jogs it holds (an arrow: only the jog its way)
+  for (const [m, jog] of Object.entries(S.jogs)) if (jog.by === by && (!dir || jog.dir === dir)) jogStop(true, m);
+}
+
+function showJogs() {   // the panel's ◀ ▶ light for the shown motor's jog
+  const jog = S.jogs[S.activeKey];
+  $("jog-plus").classList.toggle("held", !!jog && jog.dir > 0);
+  $("jog-minus").classList.toggle("held", !!jog && jog.dir < 0);
 }
 
 // Step and jog never share an input: ← / → (and the Step row's − / +) step by the Step amount, once per press;
 // Shift + ← / → and the ◀ ▶ buttons jog while held.
 
 // The number row jogs each joint while held, two keys a joint in config.JOINTS' order, − then +: 1 2 base_yaw, 3 4
-// shoulder_pitch, 5 6 elbow_pitch, 7 8 forearm_roll, 9 0 wrist_pitch, - = wrist_roll (the user's layout). By the key's
-// place (KeyboardEvent.code), whatever the keyboard's layout or Shift. The page switches to the joint first, as a
-// card's Jog does, and the jog goes at that joint's own Speed and smoothing.
+// shoulder_pitch, 5 6 elbow_pitch, 7 8 forearm_roll, 9 0 wrist_pitch, - = wrist_roll (the user's layout), several
+// joints at once. By the key's place (KeyboardEvent.code), whatever the keyboard's layout or Shift. The page stays on
+// the motor it shows (the user's choice), and each jog goes at its joint's own Speed and smoothing. A joint's second
+// key pressed while its first is held turns it round; letting go of the key that set its way ends it.
 const JOG_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0",
   "Minus", "Equal"];
 
-async function keyJog(code) {
+function keyJog(code) {
   const i = JOG_KEYS.indexOf(code), st = S.st;
   const joint = st && st.joints[Math.floor(i / 2)];
   if (!joint) return;
   const m = st.motors.find((x) => x.joint === joint.name);
   if (!m) { say($("motion-msg"), `${joint.name} is not on the page`, false); return; }
-  S.keyHeld = code;
-  if (m.key !== S.activeKey && !(await selectMotor(m.key))) return;
-  if (S.keyHeld !== code) return;   // let go while the joint was being picked: no jog (nothing would end it)
-  jogStart(i % 2 ? 1 : -1, m.key);
-  S.jogKey = code;
+  jogStart(i % 2 ? 1 : -1, m.key, code);
 }
 
 function stepBy(dir, motor = S.activeKey) {
@@ -805,16 +827,19 @@ function stepBy(dir, motor = S.activeKey) {
     `step ${dir > 0 ? "+" : "−"}${$("step-value").value}`);
 }
 
-function jogEnd() {   // a released key or button, lost focus, STOP: end the jog
-  jogStop(true);
-}
-
 function bindJog(id, dir) {
   const el = $(id);
-  el.addEventListener("pointerdown", (e) => { if (!el.disabled) { el.setPointerCapture(e.pointerId); jogStart(dir); } });
-  el.addEventListener("pointerup", jogEnd);
-  el.addEventListener("pointercancel", jogEnd);
-  el.addEventListener("lostpointercapture", jogEnd);   // the release went elsewhere
+  let motor = null;   // the motor this press jogs: the page may switch to another while it is held
+  const letGo = () => { if (motor !== null) { jogEndPointer(motor); motor = null; } };
+  el.addEventListener("pointerdown", (e) => {
+    if (el.disabled) return;
+    el.setPointerCapture(e.pointerId);
+    motor = S.activeKey;
+    jogStart(dir, motor);
+  });
+  el.addEventListener("pointerup", letGo);
+  el.addEventListener("pointercancel", letGo);
+  el.addEventListener("lostpointercapture", letGo);   // the release went elsewhere
 }
 
 function nudgeSpeed(d) {
@@ -886,26 +911,26 @@ function bind() {
     }
     if (JOG_KEYS.includes(e.code) && !(e.metaKey || e.ctrlKey || e.altKey) && !document.querySelector("dialog[open]")) {
       e.preventDefault();   // the browser's own shortcuts (Cmd + - / = zoom) have a modifier and stay theirs
-      if (!e.repeat && e.code !== S.jogKey) keyJog(e.code);
+      if (!e.repeat) keyJog(e.code);
       return;
     }
     const dir = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (dir) {
       e.preventDefault();
       if (e.repeat || $(dir > 0 ? "jog-plus" : "jog-minus").disabled) return;   // one press, one step
-      if (e.shiftKey) jogStart(dir); else stepBy(dir);
+      if (e.shiftKey) jogStart(dir, S.activeKey, "arrow"); else stepBy(dir);
       return;
     }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); nudgeSpeed(e.key === "ArrowUp" ? 1 : -1); }
   });
   document.addEventListener("keyup", (e) => {
     if (e.key === " " && !typing(e)) e.preventDefault();
-    if (e.code === S.keyHeld) S.keyHeld = null;
-    if (e.code === S.jogKey) { jogEnd(); return; }   // letting go of a joint's number key ends its jog
-    // letting go of the arrow or of Shift ends a keyboard jog
-    if ((e.key === "ArrowRight" && S.jogDir > 0) || (e.key === "ArrowLeft" && S.jogDir < 0) || (e.key === "Shift" && S.jogDir)) jogEnd();
+    if (JOG_KEYS.includes(e.code)) { jogEndBy(e.code); return; }   // a joint's number key: the jog it holds
+    // letting go of the arrow, or of Shift, ends the arrows' jog
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") jogEndBy("arrow", e.key === "ArrowRight" ? 1 : -1);
+    if (e.key === "Shift") jogEndBy("arrow");
   });
-  window.addEventListener("blur", jogEnd);
+  window.addEventListener("blur", () => jogEnd());   // every jog: no key-up comes while the page is not in front
   document.addEventListener("visibilitychange", () => { if (document.hidden) jogEnd(); });
   $("question").addEventListener("cancel", (e) => { e.preventDefault(); halt(); });   // Esc in the dialog is STOP too
 
@@ -951,7 +976,7 @@ function bind() {
   $("lim-arm").onclick = () => act("arm_limits", {}, $("motion-msg"), "limits set to the arm's range");
   $("run-cw").onclick = () => act("run", { cw: true, rpm: num("run-rpm"), acc: int("acc-num") }, $("motion-msg"), "running CW");
   $("run-ccw").onclick = () => act("run", { cw: false, rpm: num("run-rpm"), acc: int("acc-num") }, $("motion-msg"), "running CCW");
-  $("soft-stop").onclick = () => { jogStop(false); act("stop", {}, $("motion-msg"), "stopping"); };
+  $("soft-stop").onclick = () => { jogStop(false, S.activeKey); act("stop", {}, $("motion-msg"), "stopping"); };   // the shown motor's
 
   for (const b of $$("#graph-window button")) {
     b.onclick = () => { S.graphSpan = Number(b.dataset.s); $$("#graph-window button").forEach((x) => x.classList.toggle("on", x === b)); };
