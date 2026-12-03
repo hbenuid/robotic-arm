@@ -12,8 +12,10 @@ face under the plate, 4 round holes through both for the motor's M3s (parts/base
 in counterbores in the plate's top, the pilot's round hole; no rim round the motor's face: the screws hold it) and the
 base_yaw belt's tensioner (lib/base/params.py YawIdlerParams): the idler's
 axle's slot through the plate across the belt, and under the plate two rails either side of its nut's slot - the nut
-bears up on the plate's underside between them and slides with the axle (lib/base/body.py _idler_seat). Open
-underneath, and open toward the base: the window between the two parts' posts takes the cables into the base. Two
+bears up on the plate's underside between them and slides with the axle (lib/base/body.py _idler_seat), the rail on
+the joint's side carried on into the frame between the posts. Open underneath, and open toward the base through the
+window in the frame (as deep as the posts; the base's the same, lib/base/params.py TowerSplitParams), which takes the
+cables into the base. Two
 posts at the joint face (post_t deep, from the window out to the walls, full height below the plate) facing the
 base's, with 2 M4 clearance holes each along X: 4x M4 SHCS (base_motor_mount_screws), their heads in round
 counterbores in the posts' inner faces inside the mount (JointParams.head_bore / head_seat, printed on their side) -

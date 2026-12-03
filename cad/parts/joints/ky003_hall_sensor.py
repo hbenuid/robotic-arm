@@ -4,9 +4,8 @@ The joints' endstop / home sensor: the A3144 switches when a magnet's SOUTH pole
 board carries its pull-up, a status LED and the 3-pin header (-, +, S) - S reads low while the magnet is there. The
 chip is rated 4.5..24 V: run it at 5 V. Each joint's is designed on its own (docs/open_issues.md, the home sensors).
 
-In the arm: x6 - base_yaw's (ky003_hall_sensor#1, a mount on base#1 - lib/mounts.py YAW_HOME_MOUNTS): on its
-bracket under the base's motor plate (yaw_home_bracket), its chip under the 120T's home magnet (yaw_home_magnet);
-shoulder_pitch's (ky003_hall_sensor#2, a mount on j1_coupler#1 - SHOULDER_HOME_MOUNTS): on its tray in the coupler's
+In the arm: x5 (base_yaw's, on its bracket under the base's motor plate - yaw_home_bracket -, is not placed while the
+base is printed in two parts: lib/base/params.py YawHomeParams) - shoulder_pitch's (ky003_hall_sensor#2, a mount on j1_coupler#1 - SHOULDER_HOME_MOUNTS): on its tray in the coupler's
 pocket under the drive's turning shell (shoulder_home_tray), its chip under the magnet glued on a pillar of the shell
 (shoulder_home_magnet); elbow_pitch's (ky003_hall_sensor#3, a mount on j1_link#1 - ELBOW_HOME_MOUNTS): on its clip
 over the upper arm's slab end (elbow_home_clip), its chip under the magnet glued on the elbow 90T's outer face

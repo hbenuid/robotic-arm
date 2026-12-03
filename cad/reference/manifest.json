@@ -37,13 +37,13 @@
     72.1,
     200.0
    ],
-   "bytes": 855636,
+   "bytes": 880514,
    "file": "native/base_motor_mount.step",
    "kind": "native",
    "origin": "native",
    "product": "base_motor_mount - the base_yaw motor's MOUNT: the base's other half, bolted to the base's end across the plane",
-   "sha256": "63bcdce78d9fd1f8149c94b11067a5bb09180aa4298dc3a0df9208353809eb7d",
-   "solid_volume": 295869.914,
+   "sha256": "bc2f3a54a1f5b9c59589ebc466a195ce98e812dbda801db14c7bcd7bc55afd6b",
+   "solid_volume": 306908.252,
    "solids": 1,
    "source": "lib/base/body.py:build_motor_mount(DEFAULT)",
    "units": "mm"
@@ -79,15 +79,15 @@
    "bbox_size": [
     90.167,
     58.1,
-    16.0
+    20.0
    ],
-   "bytes": 129113,
+   "bytes": 129189,
    "file": "native/base_motor_mount_screws.step",
    "kind": "cots",
    "origin": "native",
    "product": "base_motor_mount_screws - purchased (COTS) part: the base motor mount's 4 M4 socket head cap screws (ISO 4762).",
-   "sha256": "a1f369ffcfb5c2f2343fa8fac31fa0b96ddd378765430ba69cbc7d0dc3841d52",
-   "solid_volume": 1156.584,
+   "sha256": "e702bd71d1575ae16cc07b03f3f44ffa7f194aa52ed9cfb575434145e290e4b3",
+   "solid_volume": 1357.646,
    "solids": 4,
    "source": "parts/base/base_motor_mount_screws.py:_envelope()",
    "units": "mm"

@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from lib.base import DEFAULT, LEGACY, flare_points, foot_holes, inner_r, mount_inner_half, outer_r
+from lib.base import DEFAULT, LEGACY, flare_points, foot_holes, inner_r, mount_inner_half, outer_r, slit_band
 from lib.base.params import BASE_DRAFT, BASE_R
 from lib.reference import solid_volume
 from lib.yaw_coupler import DEFAULT as COUPLER
@@ -17,7 +17,7 @@ from tests import built
 from tests.helpers import is_inside
 
 S, C, P, F, J = DEFAULT.shell, DEFAULT.cap, DEFAULT.plate, DEFAULT.foot, DEFAULT.joint
-VOLUME = 409228.6          # mm^3, measured on the build, faceted, its slits cut, the home bracket's 2 M3 holes and nut pockets, the plate's curved slot filled, the joint's nut pockets 7.15, the joint's 2 keys (the SolidWorks base: 286169.1, cut at the joint 235439.1)
+VOLUME = 337223.5          # mm^3, measured on the build, faceted, its slits cut, the plate's curved slot filled, the joint's nut pockets 7.15, the joint's 2 keys - the base under the cut at the plate's top (TowerSplitParams: the tower its own print; 496301.5 in one piece), the band, the frame round the window, the tower bolts' holes and nut pockets, no home bracket holes (the SolidWorks base: 286169.1, cut at the joint 235439.1)
 
 
 def test_legacy_stands_straight_without_a_foot():
@@ -70,32 +70,39 @@ def base():
     return built.part("base")
 
 
+@pytest.fixture(scope="module")
+def tower():
+    return built.part("base_tower")   # over the cut at the plate's top (DEFAULT.split)
+
+
 @pytest.mark.slow
 def test_the_build(base):
     assert base.is_valid and len(base.solids()) == 1
     assert solid_volume(base) == pytest.approx(VOLUME, abs=0.5)
     bb = base.bounding_box()
     assert tuple(bb.min) == pytest.approx((-F.r, S.y0, -F.r), abs=1e-6)
-    assert tuple(bb.max) == pytest.approx((J.split_x + DEFAULT.key.depth, C.ring_top_y, F.r), abs=1e-6)   # the joint's keys
+    assert tuple(bb.max) == pytest.approx((J.split_x + DEFAULT.key.depth, P.y[1], F.r), abs=1e-6)   # the joint's keys; the tower over the cut
 
 
 @pytest.mark.slow
-def test_the_walls_lean_inside_and_out(base):
+def test_the_walls_lean_inside_and_out(base, tower):
     """On the faceted end's -X flat (half a pitch off z = 0: between two slits) and on a side (z +): the wall's outside
-    on the frustum, its inside `wall` in, below the plate and above it (under the cap's chamfer); the top face's edge
-    flush under the coupler's rim; the cap a full disc, the walls open over the plate."""
+    on the frustum, below the plate and above it, its inside `wall` in under the tower's step (over it the tower's
+    inside: tests/base/test_tower.py); the top face's edge flush under the coupler's rim; the cap a full disc, the
+    tower open over the plate."""
     zf = DEFAULT.slits.pitch / 2.0
     for y in (S.y0 + F.flare_h + 2.0, -70.0, P.y[0] - 1.0, -30.0):
-        ro, ri = outer_r(DEFAULT, y), inner_r(DEFAULT, y)
-        assert is_inside(base, -(ro - 0.3), y, zf) and not is_inside(base, -(ro + 0.3), y, zf), y
-        assert is_inside(base, -(ri + 0.3), y, zf) and not is_inside(base, -(ri - 0.3), y, zf), y
+        ro, ri, part = outer_r(DEFAULT, y), inner_r(DEFAULT, y), base if y < P.y[1] else tower
+        assert is_inside(part, -(ro - 0.3), y, zf) and not is_inside(part, -(ro + 0.3), y, zf), y
+        if y < slit_band(DEFAULT)[1]:
+            assert is_inside(part, -(ri + 0.3), y, zf) and not is_inside(part, -(ri - 0.3), y, zf), y
     for y in (S.y0 + F.flare_h + 2.0, -70.0):
         ro = outer_r(DEFAULT, y)
         assert is_inside(base, 15.0, y, ro - 0.3) and not is_inside(base, 15.0, y, ro + 0.3), y   # between two slits
-    assert is_inside(base, -(S.r - 0.3), C.top_y - 0.3, 0.0) and not is_inside(base, -(S.r + 0.3), C.top_y - 0.3, 0.0)
+    assert is_inside(tower, -(S.r - 0.3), C.top_y - 0.3, 10.0) and not is_inside(tower, -(S.r + 0.3), C.top_y - 0.3, 10.0)
     # the cap a full disc over the open +X side (the leaning _d keeps _d's cylinder): the groove's floor, the top face
-    assert is_inside(base, 40.0, C.groove_y0 - 0.5, 0.0) and is_inside(base, 50.0, C.top_y - 0.3, 0.0)
-    assert not is_inside(base, 40.0, P.y[1] + 5.0, 0.0)                                       # open over the plate
+    assert is_inside(tower, 40.0, C.groove_y0 - 0.5, 0.0) and is_inside(tower, 50.0, C.top_y - 0.3, 0.0)
+    assert not is_inside(tower, 40.0, P.y[1] + 5.0, 0.0)                                      # open over the plate
 
 
 @pytest.mark.slow

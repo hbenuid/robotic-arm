@@ -67,6 +67,11 @@ def base():
     return built.part("base")
 
 
+@pytest.fixture(scope="module")
+def tower():
+    return built.part("base_tower")
+
+
 @pytest.mark.slow
 def test_legacy_features(legacy):
     leg = legacy
@@ -115,7 +120,8 @@ def test_default_plate_rises_with_the_belt():
 def test_default_bore_takes_the_6806_pair():
     b = DEFAULT.bore
     assert replace(DEFAULT, shell=LEGACY.shell, bore=LEGACY.bore, cap=LEGACY.cap, motor=LEGACY.motor, plate=LEGACY.plate,
-                   joint=None, mount=None, key=None, foot=None, idler=None, slits=None, home=None) == LEGACY
+                   tower=None, joint=None, mount=None, key=None, foot=None, idler=None, slits=None, home=None,
+                   split=None) == LEGACY
     assert (b.upper_dia, b.lower_dia, b.lip_dia) == (FOREARM.boss.seat_dia, FOREARM.boss.seat_dia, FOREARM.boss.lip_dia)
     assert b.upper_dia > BEARING_6806_OD and LEGACY.bore.lower_dia - BEARING_6806_OD > 1.0   # the SolidWorks lower seat: 1.4 over
     c = DEFAULT.cap
@@ -125,31 +131,36 @@ def test_default_bore_takes_the_6806_pair():
 
 def test_default_ring_centres_the_thrust_bearing():
     """The seat ring inside the thrust bearing's bore (the SolidWorks Ø65.1 was over it), the groove round the stack;
-    the boss under the cap ends flush with the lower 6806 (the SolidWorks one ran 1 on, over the 120T's web)."""
+    the boss under the cap ends flush with the lower 6806 (the SolidWorks one ran 1 on, over the 120T's web); the cap's
+    underside lower (tests/base/test_tower.py)."""
     ring, groove = DEFAULT.cap.groove_r
-    assert DEFAULT.cap == replace(LEGACY.cap, groove_r=(ring, LEGACY.cap.groove_r[1]), boss_y0=DEFAULT.cap.boss_y0)
+    assert DEFAULT.cap == replace(LEGACY.cap, groove_r=(ring, LEGACY.cap.groove_r[1]), boss_y0=DEFAULT.cap.boss_y0,
+                                  underside_y=DEFAULT.cap.underside_y)
     assert DEFAULT.cap.boss_y0 == pytest.approx(DEFAULT.bore.lip_y[0] - BEARING_6806_WIDTH) == pytest.approx(LEGACY.cap.boss_y0 + 1.0)
     assert THRUST_BORE / 2.0 - ring == pytest.approx(RING_CLEAR) and LEGACY.cap.groove_r[0] > THRUST_BORE / 2.0
     assert groove > THRUST_OD / 2.0
 
 
 @pytest.mark.slow
-def test_default_changes_the_bore_and_the_ring_and_ends_at_the_joint(base, legacy):
+def test_default_changes_the_bore_and_the_ring_and_ends_at_the_joint(base, tower, legacy):
+    """The bore and the ring - in the tower, the base's second print over the cut at the plate's top (DEFAULT.split) -,
+    the plate in the base."""
     assert base.is_valid and len(base.solids()) == 1
     foot = DEFAULT.foot.r
     assert tuple(base.bounding_box().min) == pytest.approx((-foot, DEFAULT.shell.y0, -foot), abs=1e-6)   # deeper, on the foot
     lmax = legacy.bounding_box().max
     x_keys = DEFAULT.joint.split_x + DEFAULT.key.depth                       # the lobe is the mount's; the joint's keys stand past the face
-    assert tuple(base.bounding_box().max) == pytest.approx((x_keys, lmax.Y, foot), abs=1e-6)
-    assert is_inside(base, 0, -10, 21.15) and not is_inside(legacy, 0, -10, 21.15)   # the upper seat Ø42.4 -> Ø42.2
-    assert is_inside(base, 0, -18, 21.5) and not is_inside(legacy, 0, -18, 21.5)     # the lower seat Ø43.4 -> Ø42.2
-    assert not is_inside(base, 0, -13.8, 17) and is_inside(legacy, 0, -13.8, 17)     # the lip Ø31.73 -> Ø37.65
-    assert is_inside(base, 0, -13.8, 19) and not is_inside(base, 0, -10, 21.05)
-    assert not is_inside(base, 0, -7, 32.45) and is_inside(legacy, 0, -7, 32.45)     # the ring Ø65.1 -> Ø64.8
-    assert is_inside(base, 0, -7, 32.3)
+    assert tuple(base.bounding_box().max) == pytest.approx((x_keys, DEFAULT.plate.y[1], foot), abs=1e-6)
+    assert tower.bounding_box().max.Y == pytest.approx(lmax.Y, abs=1e-6)          # the tower up to the ring's top
+    assert is_inside(tower, 0, -10, 21.15) and not is_inside(legacy, 0, -10, 21.15)   # the upper seat Ø42.4 -> Ø42.2
+    assert is_inside(tower, 0, -18, 21.5) and not is_inside(legacy, 0, -18, 21.5)     # the lower seat Ø43.4 -> Ø42.2
+    assert not is_inside(tower, 0, -13.8, 17) and is_inside(legacy, 0, -13.8, 17)     # the lip Ø31.73 -> Ø37.65
+    assert is_inside(tower, 0, -13.8, 19) and not is_inside(tower, 0, -10, 21.05)
+    assert not is_inside(tower, 0, -7, 32.45) and is_inside(legacy, 0, -7, 32.45)     # the ring Ø65.1 -> Ø64.8
+    assert is_inside(tower, 0, -7, 32.3)
     y_plate, y_legacy = (sum(c.plate.y) / 2.0 for c in (DEFAULT, LEGACY))           # the plate YAW_HUB_CUT higher
     assert is_inside(base, 52, y_plate, 30) and is_inside(legacy, 52, y_legacy, 30)    # the plate's neck as before
     assert is_inside(base, 54, y_plate, 0) and not is_inside(legacy, 54, y_legacy, 0)  # its belt slot is the mount's
-    for deg in (0.0, 40.0, -40.0):                                                     # the curved slot filled
+    for deg in (0.0,):                                       # the curved slot filled (at +/-40 the plate is gone: the band)
         x, z = (LEGACY.plate.arc_slot_r * f(math.radians(deg)) for f in (math.cos, math.sin))
         assert is_inside(base, x, y_plate, z) and not is_inside(legacy, x, y_legacy, z)

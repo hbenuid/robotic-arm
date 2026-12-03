@@ -57,6 +57,9 @@ MULTI_BODY = {
     # the base motor mount's M4 screws + nuts (lib/mounts.py BASE_MOUNTS)
     "base_motor_mount_screws": 4,
     "base_motor_mount_nuts": 4,
+    # the base's tower's M4 bolts + nuts (lib/mounts.py BASE_TOWER_MOUNTS)
+    "base_tower_bolts": 7,
+    "base_tower_nuts": 7,
     # the elbow, wrist and base_yaw motors' M3 screws (lib/mounts.py MOTOR_SCREW_MOUNTS), the roll motor's (its drive's row)
     "elbow_motor_screws": 4,
     "elbow_gearbox_screws": 4,
@@ -84,7 +87,7 @@ MULTI_BODY = {
     "wrist_back_magnets": 8,
     # the KY-003 hall module: the board, the chip (body + leads), the header (housing + pins) - one piece to buy
     "ky003_hall_sensor": 3,
-    # the base_yaw home sensor's bracket's fasteners (lib/mounts.py YAW_HOME_MOUNTS): its M3s and their nuts, the board's M2s
+    # the base_yaw home sensor's bracket's fasteners (modelled, not placed): its M3s and their nuts, the board's M2s
     "yaw_home_screws": 2,
     "yaw_home_nuts": 2,
     "yaw_home_board_screws": 2,

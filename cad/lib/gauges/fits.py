@@ -80,14 +80,14 @@ GAUGES = (
     # --- bearings: an outer race into a printed seat
     Gauge("seat90", "seats", "Ø90 seats: the 6814s' outer races, the thrust washers and cage", "Ø90 SEAT", "ring_seats", (
         Use(_D.housing.output_bearing_seat_dia, "the 6814 seats: cycloidal_shell_ring, j1_link (press)"),
-        Use(2.0 * BASE.cap.groove_r[1], "the thrust groove's outer wall: base (AXK / AS 6590)"),
+        Use(2.0 * BASE.cap.groove_r[1], "the thrust groove's outer wall: base_tower (AXK / AS 6590)"),
         Use(YAW_COUPLER.hub.recess_dia, "the upper thrust washer's recess: j1_coupler_plate")),
         (("band", 3.0),), note="3 mm seat over a 1 mm lip, 3 mm wall.", **BIG),
     Gauge("seat42", "seats", "Ø42 seats: the 6806s' outer races", "6806 SEAT", "seat_strip", (
         Use(UPPER_ARM.elbow.bore_dia, "j1_link's upper elbow seat (line to line)"),
         Use(_ROLL.bearing_od + _ROLL.seat_add, "forearm_roll_block's tower (press)"),
         Use(_WROLL.bearing_od + _WROLL.seat_add, "wrist_link's tower (press)"),
-        Use(BASE.bore.upper_dia, "base (press)"),
+        Use(BASE.bore.upper_dia, "base_tower (press)"),
         Use(UPPER_ARM.elbow.seat_dia, "j1_link's lower elbow seat (press)"),
         Use(FOREARM.boss.seat_dia, "j2_link's wrist boss (press)")),
         (("band", 5.0),), note="5 mm seat (the bearing is 7) over a 1 mm lip: push it back out from below."),
@@ -104,7 +104,7 @@ GAUGES = (
         Use(_D.output_hub.od, "the output hub's grip, the sleeve's last 10 mm (firm press, 0.20: measured)")),
         (("band", 4.0),), note="A 4 mm band, 3 mm wall; the bearing goes down over it.", **BIG),
     Gauge("boss65", "journals", "Ø64.8 ring: the thrust washers' and cage's bore", "THRUST BORE", "ring_bosses", (
-        Use(2.0 * BASE.cap.groove_r[0], "the base's seat ring (clearance)"),),
+        Use(2.0 * BASE.cap.groove_r[0], "base_tower's seat ring (clearance)"),),
         (("band", 3.4),), note="A band as tall as the base's ring.", **BIG),
     Gauge("boss30", "journals", "Ø30 journals: the 6806s' inner races", "6806 BORE", "peg_strip", (
         Use(_ROLL.neck_dia, "forearm_roll_pulley's neck: the bearing slides over"),
@@ -166,8 +166,8 @@ GAUGES = (
         Use(M3_CLEAR, "every other M3")),
         (("depth", 4.0),), note="The same holes printed sideways."),
     Gauge("m4", "screws", "M4 clearance holes", "M4 HOLE", "hole_strip", (
-        Use(M4_CLEAR_UPRIGHT, "upright at 0.20: the housing, coupler-plate, motor-leg foot, gearbox and flange screws "
-                              "(snug, 0.20: measured)"),
+        Use(M4_CLEAR_UPRIGHT, "upright at 0.20: the housing, coupler-plate, motor-leg foot, gearbox and flange screws, "
+                              "the base's tower bolts through base_tower and the base (snug, 0.20: measured)"),
         Use(PULLEY.hole_dia, "gt2_pulley_90t, gt2_pulley_120t (snug, 0.16: measured)"),
         Use(_ROLL.clamp_bolt_dia, "forearm_roll_pulley (0.16), forearm_roll_shaft and j2_wall_bracket (0.20): the rotor clamp"),
         Use(_WROLL.bolt_dia, "wrist_roll_pulley (0.16), wrist_roll_shaft and gripper_j3_connector (0.20): the rotor's M4s")),
@@ -190,6 +190,7 @@ GAUGES = (
         Use(_D.housing.bolt_counterbore_dia, "cycloidal_shell_ring (housing bolts)"),
         Use(FORK_COUNTERBORE, "j1_coupler, j1_motor_leg (fork bolts, plate screws)"),
         Use(BASE.joint.head_bore, "base_motor_mount's posts (the joint's screws, printed on their side)"),
+        Use(BASE.split.head_bore, "base_tower's cap (the tower bolts, upright)"),
         Use(PULLEY.counterbore[0], "gt2_pulley_90t, gt2_pulley_120t (snug, 0.16: measured)"),
         Use(UPPER_ARM.arm.seat_pocket_dia, "j1_link's web (gearbox screws)"),
         Use(_ROLL.clamp_screw.head_dia + 2.0 * _ROLL.clamp_head_clear, "j2_wall_bracket (the rotor clamp's heads)"),
@@ -207,7 +208,6 @@ GAUGES = (
         note="A corner along the strip, an M2 hole under each."),
     Gauge("m3hex", "nuts", "M3 nut hex pockets", "M3 NUT", "hole_strip", (
         Use(_GC.nut_af, "gripper_cage's back plate"),
-        Use(BASE.home.nut.af + BASE.home.nut_clear, "base_motor_mount's plate: the home bracket's nuts (drop in)"),
         Use(GRIPPER.jaw.nut_af, "gripper_jaw (pressed)")),
         (("depth", _GC.nut_h), ("width", 6.8), ("shape", "hex"), ("floor", 1.6), ("under", M3_CLEAR)),
         note="A corner along the strip, an M3 hole under each."),
@@ -218,6 +218,7 @@ GAUGES = (
         Use(_HUB_NUT_AF, "j1_coupler_plate: the 120T's and the plate screws' nuts (press, upright, 0.20: "
                                     "measured)"),
         Use(BASE.joint.nut_pocket_af, "the base's posts (press)"),
+        Use(BASE.split.nut_pocket_af, "the base under its band: the tower bolts' nuts (press, upright, 0.20: measured)"),
         Use(_ROLL.clamp_nut_af, "forearm_roll_shaft: the clamp's nuts (press, upright, 0.20: measured)"),
         Use(WRIST.connector.nut_af, "gripper_j3_connector: the wrist roll rotor's nuts (press, upright, 0.20)"),
         Use(_D.housing.bolt_nut_pocket_af, "j1_link's housing nuts, the output hub (captive)")),

@@ -97,11 +97,10 @@ mount, where the stock belt puts the idler on the belt's open run (lib/base/layo
 its lower face level with the belt, each other part's +Z down the base's -Y - the spacer's land under the idler, its
 riser on the mount's plate, the screw's head on the idler, the nut on the plate's underside between its rails
 (lib/params.py YAW_IDLER_*). The forearm roll's tensioner is a row of its module (assemblies/forearm_roll_drive.py).
-The base_yaw HOME SENSOR (YAW_HOME_MOUNTS; lib/base/params.py YawHomeParams): the KY-003 (ky003_hall_sensor) on its
-printed bracket under the base's motor plate, its chip under the 120T's outer face, the bracket's M3s, their nuts
-in the plate's top and the board's M2s and nuts - all in the base's part frame, the bracket and its fasteners in the
-bracket's (lib/base/layout.py home_bracket_frame()) - and the home magnet glued onto the 120T's face, hosted on
-the 120T (so in shoulder_link), over the chip at BASE_YAW_HOME_DEG (lib/params.py).
+The base_yaw HOME SENSOR (lib/base/params.py YawHomeParams) has no rows: with the base in two prints it is modelled,
+not placed (its KY-003, bracket, fasteners and magnet: UNPLACED; docs/open_issues.md).
+The base's TOWER (BASE_TOWER_MOUNTS; lib/base/params.py TowerSplitParams): the base's own second print over its plate,
+at identity on base#1, and the 7 M4 that hold it down, their nuts in the base under its band.
 The shoulder_pitch HOME SENSOR (SHOULDER_HOME_MOUNTS; lib/yaw_coupler/params.py HomeTrayParams): the KY-003 on its
 printed tray in j1_coupler's pocket over the hub, under the drive's turning shell, the board's M2s and nuts - in the
 coupler's part frame, the tray in its own (lib/yaw_coupler/layout.py home_tray_frame()), the fasteners in the KY-003's -
@@ -128,10 +127,9 @@ the nuts in the tongue's top face.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
-from lib.base.layout import home_bracket_frame, home_sensor_frame, joint_stations, yaw_belt_frame, yaw_idler_xz
+from lib.base.layout import joint_stations, tower_bolt_y, yaw_belt_frame, yaw_idler_xz
 from lib.base.params import DEFAULT as _BASE
 from lib.bearings import THRUST_WASHER_WIDTH
 from lib.forearm import (
@@ -173,8 +171,6 @@ from lib.params import (
     YAW_MOTOR_SCREW_Y,
 )
 from lib.pulley.params import YAW as _YAW_PULLEY
-from lib.pulley.params import YAW_MAGNET_DEG, YAW_MAGNET_R
-from lib.sensors import HOME_MAGNET_T
 from lib.upper_arm.layout import elbow_idler_x, elbow_idler_z
 from lib.upper_arm.layout import home_clip_frame as elbow_home_clip_frame
 from lib.upper_arm.layout import home_magnet_frame as elbow_home_magnet_frame
@@ -280,6 +276,20 @@ BASE_MOUNTS: tuple[Mount, ...] = (
           ((0.0, 0.0, round(_JOINT["x_head"] - _JOINT["x_nut_face"], 6)), (0.0, 0.0, 0.0)),
           "the screws' nuts in the base posts' hex pockets, their outer faces flush with the posts' back faces, a corner up"),
 )
+# The base's tower, a print of its own on the base (lib/base/params.py TowerSplitParams), and the 7x M4 that hold it: the
+# tower in the base's part frame; the bolts' +Z down the base's -Y from the heads on the floors of the cap's
+# counterbores (the pattern's (x, y) = the base's (x, z)); the nuts on the bolts, their bearing faces nut.h over the tips.
+_TOWER = tower_bolt_y(_BASE)
+BASE_TOWER_MOUNTS: tuple[Mount, ...] = (
+    Mount("base_tower#1", "base_tower", "base#1", "base_link", "base_yaw", ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+          "the tower over the base's plate, standing on the plate and the band under it; built in the base's part frame"),
+    Mount("base_tower_bolts#1", "base_tower_bolts", "base_tower#1", "base_link", "base_yaw",
+          ((0.0, round(_TOWER["y_head"], 6), 0.0), (90.0, 0.0, 0.0)),
+          "its 7x M4 x bolt_len: heads in the counterbores in the cap's top face, down through the tower and the cut"),
+    Mount("base_tower_nuts#1", "base_tower_nuts", "base_tower_bolts#1", "base_link", "base_yaw",
+          ((0.0, 0.0, round(_TOWER["y_head"] - _TOWER["y_nut"], 6)), (0.0, 0.0, 0.0)),
+          "the bolts' nuts pressed up into the hex pockets under the base's band, the tips flush with their undersides"),
+)
 MOTOR_MOUNTS: tuple[Mount, ...] = (
     Mount("nema17_48mm#1", MOTOR_48, "base_motor_mount#1", "base_link", "base_yaw",
           (BASE_MOTOR_PATTERN_CENTRE, (-90.0, 0.0, 270.0)),
@@ -358,8 +368,8 @@ def _bearing_pair(key_n: int, host: str, link: str, joint: str, lip: tuple, at: 
 
 
 BEARING_MOUNTS: tuple[Mount, ...] = (
-    *_bearing_pair(1, "base#1", "base_link", "base_yaw", _BASE.bore.lip_y, (0.0, None, 0.0), (-90.0, 0.0, 0.0),
-                   "the base's bore (axis +Y)"),
+    *_bearing_pair(1, "base_tower#1", "base_link", "base_yaw", _BASE.bore.lip_y, (0.0, None, 0.0), (-90.0, 0.0, 0.0),
+                   "the base's bore, in its tower (axis +Y)"),
     *_bearing_pair(3, "j1_link#1", "upper_arm_link", "elbow_pitch", tuple(y + J1_ARM_SLIDE for y in _UPPER_ARM.elbow.lip_y),
                    (_UPPER_ARM.slab.elbow_x, None, 0.0), (-90.0, 0.0, 0.0), "j1_link's elbow bore (axis +Y; slid with the elbow end)"),
     *_bearing_pair(5, "j2_link#1", "forearm_link", "wrist_pitch", _FOREARM.boss.lip_z, (_FOREARM.web.wrist_x, 0.0, None),
@@ -369,9 +379,9 @@ BEARING_MOUNTS: tuple[Mount, ...] = (
 _UP = (-90.0, 0.0, 0.0)
 _GROOVE_FLOOR = _BASE.cap.groove_y0
 THRUST_MOUNTS: tuple[Mount, ...] = (
-    Mount("washer_as6590#1", THRUST_WASHER, "base#1", "base_link", "base_yaw", ((0.0, _GROOVE_FLOOR, 0.0), _UP),
+    Mount("washer_as6590#1", THRUST_WASHER, "base_tower#1", "base_link", "base_yaw", ((0.0, _GROOVE_FLOOR, 0.0), _UP),
           "the thrust bearing's lower washer, on the floor of the base's groove"),
-    Mount("bearing_axk6590#1", THRUST_CAGE, "base#1", "base_link", "base_yaw", ((0.0, round(_GROOVE_FLOOR + THRUST_WASHER_WIDTH, 6), 0.0), _UP),
+    Mount("bearing_axk6590#1", THRUST_CAGE, "base_tower#1", "base_link", "base_yaw", ((0.0, round(_GROOVE_FLOOR + THRUST_WASHER_WIDTH, 6), 0.0), _UP),
           "the needle cage on the lower washer, round the base's seat ring"),
     Mount("washer_as6590#2", THRUST_WASHER, "j1_coupler#1", "shoulder_link", "base_yaw",
           ((0.0, round(_YAW_COUPLER.hub.recess_y1 - THRUST_WASHER_WIDTH, 6), 0.0), _UP),
@@ -557,33 +567,6 @@ WRIST_IDLER_MOUNTS: tuple[Mount, ...] = (
           ((_W_IDLER_X, _W_IDLER_Y, _FOREARM.idler.nut_floor), (0.0, 0.0, 0.0)),
           "its nut on the floor of its channel down from the web's top face, its flats across j2_link's x"),
 )
-# The base_yaw home sensor (lib/base/params.py YawHomeParams), in the base's part frame: the KY-003 on its bracket under
-# the motor plate (home_sensor_frame(): its chip's centre under the home magnet's path), the bracket and its fasteners
-# in the bracket's frame (home_bracket_frame(): z = 0 on its underside, +Z up the base's +Y); the magnet glued onto the
-# 120T's outer face, in the pulley's own frame - at its spot (lib/pulley/params.py YAW_MAGNET_*), the disc between the
-# face (face_y) and its south pole's face HOME_MAGNET_T out from it, its +Z toward the face (-Y) - so it turns with
-# shoulder_link.
-_HOME_FRAME = home_bracket_frame(_BASE)
-_MAGNET_XZ = (round(YAW_MAGNET_R * math.cos(math.radians(YAW_MAGNET_DEG)), 6),
-              round(YAW_MAGNET_R * math.sin(math.radians(YAW_MAGNET_DEG)), 6))
-YAW_HOME_MOUNTS: tuple[Mount, ...] = (
-    Mount("ky003_hall_sensor#1", "ky003_hall_sensor", "base#1", "base_link", "base_yaw", home_sensor_frame(_BASE),
-          "the base_yaw home sensor under the 120T, branded face up, its chip under the home magnet's path; the board's "
-          "header toward -X, into the base's open side"),
-    Mount("yaw_home_bracket#1", "yaw_home_bracket", "base#1", "base_link", "base_yaw", _HOME_FRAME,
-          "its printed bracket, its root on the motor plate's underside on the +Z side, the board on its top"),
-    Mount("yaw_home_screws#1", "yaw_home_screws", "base#1", "base_link", "base_yaw", _HOME_FRAME,
-          "the bracket's 2 M3: the heads under its root, up through it and the plate into the nuts"),
-    Mount("yaw_home_nuts#1", "yaw_home_nuts", "base#1", "base_link", "base_yaw", _HOME_FRAME,
-          "their 2 nuts in hex pockets in the motor plate's top, flush with it"),
-    Mount("yaw_home_board_screws#1", "yaw_home_board_screws", "base#1", "base_link", "base_yaw", _HOME_FRAME,
-          "the board's 2 M2: the heads on its top, down through the pad and the bracket"),
-    Mount("yaw_home_board_nuts#1", "yaw_home_board_nuts", "base#1", "base_link", "base_yaw", _HOME_FRAME,
-          "their nuts under the bracket"),
-    Mount("yaw_home_magnet#1", "yaw_home_magnet", "gt2_pulley_120t#1", "shoulder_link", "base_yaw",
-          ((_MAGNET_XZ[0], round(_YAW_PULLEY.face_y + HOME_MAGNET_T, 6), _MAGNET_XZ[1]), (90.0, 0.0, 0.0)),
-          "the home magnet glued onto the 120T's outer face, south pole out: over the KY-003's chip at BASE_YAW_HOME_DEG"),
-)
 # The shoulder_pitch home sensor (lib/yaw_coupler/params.py HomeTrayParams), in j1_coupler's part frame: the KY-003 on
 # its tray in the pocket over the hub (home_sensor_frame(): its branded face toward the drive's axis, its hall element on
 # the line through the magnet at SHOULDER_PITCH_HOME_DEG), the tray in its own frame (home_tray_frame(): z = 0 on the
@@ -643,9 +626,9 @@ WRIST_HOME_MOUNTS: tuple[Mount, ...] = (
           wrist_home_magnet_frame(_FOREARM),
           "the home magnet glued onto the wrist 90T's outer face, south pole out: over the KY-003's chip at WRIST_PITCH_HOME_DEG"),
 )
-MOUNTS: tuple[Mount, ...] = (BASE_MOUNTS + YOKE_MOUNTS + SPLIT_MOUNTS + FOREARM_SPLIT_MOUNTS + FORK_MOUNTS + MOTOR_MOUNTS + MOTOR_PULLEY_MOUNTS + MOTOR_SCREW_MOUNTS + BEARING_MOUNTS
+MOUNTS: tuple[Mount, ...] = (BASE_MOUNTS + BASE_TOWER_MOUNTS + YOKE_MOUNTS + SPLIT_MOUNTS + FOREARM_SPLIT_MOUNTS + FORK_MOUNTS + MOTOR_MOUNTS + MOTOR_PULLEY_MOUNTS + MOTOR_SCREW_MOUNTS + BEARING_MOUNTS
                              + THRUST_MOUNTS + PULLEY_MOUNTS + FLANGE_MOUNTS + FASTENER_MOUNTS + BELT_MOUNTS + IDLER_MOUNTS + YAW_IDLER_MOUNTS
-                             + WRIST_IDLER_MOUNTS + YAW_HOME_MOUNTS + SHOULDER_HOME_MOUNTS + ELBOW_HOME_MOUNTS + WRIST_HOME_MOUNTS)
+                             + WRIST_IDLER_MOUNTS + SHOULDER_HOME_MOUNTS + ELBOW_HOME_MOUNTS + WRIST_HOME_MOUNTS)
 BY_KEY: dict[str, Mount] = {m.key: m for m in MOUNTS}
 
 
