@@ -1,10 +1,10 @@
 """Several motors on one CAN bus: the dashboard's Rig.
 
-One BusWorker polls every board, and each motor is a Bench sharing it - its own joint, units, limits, profile,
-reference and tests. One motor is active: the page's panels drive and graph it, and it is polled fastest (the others
-every BACKGROUND_FAST_S). STOP stops them all, ahead of everything queued. A move together checks every motor's
+One BusWorker polls every board, and each motor is a Bench sharing it - its own joint, units, limits, Speed and
+smoothing, reference and tests. One motor is active: the page's panels drive and graph it, and it is polled fastest (the
+others every BACKGROUND_FAST_S). STOP stops them all, ahead of everything queued. A move together checks every motor's
 target first - one refused and nothing moves - then sends the F5s back to back, each motor's speed scaled so they all
-arrive at the same time; if a board does not take its move, every motor is stopped.
+arrive at the same time, each with its own smoothing; if a board does not take its move, every motor is stopped.
 
 The watch (`watch`, the dashboard starts it unless --no-scan) adds a board that comes on after the start: every
 WATCH_S it asks each config.JOINTS id not on the page for 0x40 and adds the joint whose board answers. A motor taken
@@ -26,7 +26,7 @@ from robotic_arm.dashboard.bench import (
     Refused,
 )
 from robotic_arm.dashboard.bus import BusWorker
-from robotic_arm.dashboard.saved import SavedLimits
+from robotic_arm.dashboard.saved import SavedJoints
 from robotic_arm.motor_driver import Cmd, move_to_axis_request
 
 WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page whether a board answers
@@ -36,13 +36,12 @@ class Rig:
     """The motors on the page, listed by CAN id (`ordered`); `active` is the one the panels drive."""
 
     def __init__(self, can: CANInterface, *, joint_speed: float | None = None,
-                 priority_estop: bool = False, label: str = "", saved: SavedLimits | None = None):
+                 priority_estop: bool = False, label: str = "", saved: SavedJoints | None = None):
         self.worker = BusWorker(can)
         self.notices = Notices()
         self.worker.notify = self.notices.add   # the adapter lost and back (bus.py)
         self.joint_speed, self.priority_estop, self.label = joint_speed, priority_estop, label   # each card's start
-        self.saved = saved   # the speed limits the page sets, per joint, kept for the next run (Bench)
-        self.run = f"{time.time():.6f}"   # this run: the page keeps its Speed boxes through a reload, not a restart
+        self.saved = saved   # what the page sets for each joint, kept for the next run (Bench)
         self.motors: dict[str, Bench] = {}
         self.active: str | None = None
         self._next = 1
@@ -199,9 +198,10 @@ class Rig:
             got[by_id[reply.can_id]] = reply.status == 1
         return {key: got.get(key) for key in motors}
 
-    def move_together(self, targets: dict[str, float], speed_pct: float, acc: int, *, together: bool = True) -> dict[str, Any]:
+    def move_together(self, targets: dict[str, float], speed_pct: float, *, together: bool = True) -> dict[str, Any]:
         """Move each motor `key` to its target (its mode's unit) at `speed_pct` % of its speed cap - scaled down so they
-        all arrive together, with `together`. Every move is checked before any is sent."""
+        all arrive together, with `together` - each with its own smoothing (its board ramp or S-curve). Every move is
+        checked before any is sent."""
         if not targets:
             raise Refused("no targets")
         if not 0 < speed_pct <= 100:
@@ -228,7 +228,7 @@ class Rig:
         checked = []
         for key, bench, value, _, speed in moving:
             try:
-                counts, rpm = bench.check(value, speed, acc)
+                counts, rpm = bench.check(value, speed, bench.profile.acc)
             except Refused as e:
                 raise Refused(f"{bench.joint_config.name}: {e} - nothing moved") from e
             checked.append((key, bench, counts, rpm))
@@ -238,7 +238,7 @@ class Rig:
             with bench._lock:
                 bench._stop_shaper()
                 shaped = bench.profile.kind == "scurve"
-                ramp = bench.profile.follow_acc if shaped else acc
+                ramp = bench.profile.follow_acc if shaped else bench.profile.acc
                 bench.motion, bench._motion_since, bench._last_acc = "move", time.monotonic(), ramp
                 bench._window_stop = False
                 start = bench.readout.counts
@@ -280,5 +280,4 @@ class Rig:
                 samples_after = 0
             motors = [{"key": k, "active": k == key, **self.motors[k].card()} for k in self.ordered()]
             bench = self.motors[key]
-        return {**bench.state(samples_after, log_after, notices_after), "active": key, "motors": motors,
-                "run": self.run}
+        return {**bench.state(samples_after, log_after, notices_after), "active": key, "motors": motors}

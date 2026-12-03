@@ -53,6 +53,13 @@ def _int(value: Any) -> int:
     return int(value, 0) if isinstance(value, str) else int(value)
 
 
+def _speed_acc(bench: Any, b: dict[str, Any]) -> tuple[float, int]:
+    """A move's or jog's speed and acc: the page's, else the motor's own (its Speed for the mode, its board ramp) - a
+    card's Jog on a motor the page is not showing sends neither."""
+    speed = bench.move_speed() if b.get("speed") in (None, "") else float(b["speed"])
+    return speed, bench.profile.acc if b.get("acc") in (None, "") else _int(b["acc"])
+
+
 def dispatch(rig: Rig, action: str, b: dict[str, Any]) -> dict[str, Any]:
     """Run one page action - on motor b["motor"], or the active one; returns what the page shows. Raises Refused for a
     command the dashboard will not send."""
@@ -82,8 +89,7 @@ def dispatch(rig: Rig, action: str, b: dict[str, Any]) -> dict[str, Any]:
             return {"message": f"added {len(added)} motor(s)" if added else "no new boards with a joint's CAN id"}
         case "move_together":
             targets = {str(k): float(v) for k, v in dict(b["targets"]).items() if v not in (None, "")}
-            return rig.move_together(targets, float(b.get("speed_pct", 50)), _int(b.get("acc", 2)),
-                                     together=bool(b.get("together", True)))
+            return rig.move_together(targets, float(b.get("speed_pct", 50)), together=bool(b.get("together", True)))
     return dispatch_motor(rig, rig.bench(b.get("motor") or None), action, b)
 
 
@@ -100,8 +106,10 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
             bench.set_mode(str(b["mode"]))
         case "speed_limits":
             bench.set_speed_limits(*(None if b.get(k) in (None, "") else float(b[k]) for k in ("joint_speed", "bench_rpm")))
+        case "speed":
+            bench.set_move_speed(float(b["speed"]))
         case "profile":
-            bench.set_profile(**{k: b.get(k) for k in ("kind", "curve", "ease_s", "rate_hz", "follow_acc")})
+            bench.set_profile(**{k: b.get(k) for k in ("kind", "curve", "ease_s", "rate_hz", "follow_acc", "acc")})
         case "poll_period":
             bench.set_poll_period(_int(b["ms"]))
         case "pid":
@@ -123,15 +131,15 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
         case "clear_reference":
             bench.clear_reference()
         case "move":
-            bench.move_to(float(b["value"]), float(b["speed"]), _int(b["acc"]))
+            bench.move_to(float(b["value"]), *_speed_acc(bench, b))
         case "step":
-            bench.move_by(float(b["delta"]), float(b["speed"]), _int(b["acc"]))
+            bench.move_by(float(b["delta"]), *_speed_acc(bench, b))
         case "jog":
-            return {"message": bench.jog(_int(b["direction"]), float(b["speed"]), _int(b["acc"]))}
+            return {"message": bench.jog(_int(b["direction"]), *_speed_acc(bench, b))}
         case "jog_release":
             bench.jog_release()
         case "run":
-            bench.run(bool(b["cw"]), float(b["rpm"]), _int(b["acc"]))
+            bench.run(bool(b["cw"]), float(b["rpm"]), _speed_acc(bench, b)[1])
         case "set_zero":
             bench.set_zero()
         case "release_stall":
@@ -340,10 +348,10 @@ def main(argv: list[str] | None = None) -> None:
     except Exception as e:  # noqa: BLE001 - serial, python-can or OS: any failure to open ends the run
         sys.exit(f"Failed to open the CAN bus: {e}")
     label = f"{args.channel} ({args.interface}{f', {bitrate} bps' if bitrate else ''})" + (" - SIMULATED" if fake else "")
-    limits = saved.SavedLimits(saved.default_path(fake=args.fake))
-    if limits.problem:
-        print(f"Saved speed limits not read: {limits.problem}. The page's next limit writes the file afresh.")
-    rig = Rig(can, joint_speed=args.max_joint_speed, priority_estop=args.priority_estop, label=label, saved=limits)
+    joints = saved.SavedJoints(saved.default_path(fake=args.fake))
+    if joints.problem:
+        print(f"Saved joint settings not read: {joints.problem}. The page's next change writes the file afresh.")
+    rig = Rig(can, joint_speed=args.max_joint_speed, priority_estop=args.priority_estop, label=label, saved=joints)
     first = next(j for j in config.JOINTS if j.name == args.joint)
     rig.add_motor(args.joint, args.can_id or first.can_id or 1)
     try:
