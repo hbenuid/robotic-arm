@@ -19,7 +19,7 @@ const TESTS = {
 const S = {
   st: null, samples: [], sampleSeq: 0, logSeq: 0, noticeSeq: 0,
   logPaused: false, graphPaused: false, graphSpan: 30, speedSrc: "encoder", showCmd: true, pidLoop: "vfoc",
-  context: null, jogs: {}, activeKey: null, cards: {},   // jogs: motor key -> its running jog (jogStart)
+  context: null, jogs: {}, activeKey: null, cards: {}, sensorRows: {},   // jogs: motor key -> its running jog (jogStart)
   routineKey: null, routineTable: null, questionKey: null, findings: null, filled: false,
 };
 
@@ -128,6 +128,12 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
 const active = (r) => r && ["running", "waiting"].includes(r.status);
 
+// The home switch (the joint's KY-003 on IN_1): what it means, and the level the board reads. It pulls IN_1 low while
+// it sees the magnet.
+function homeWords(on) {
+  return on ? ["magnet", "IN_1 low"] : ["clear", "IN_1 high"];
+}
+
 function chip(id, text, cls = "") {
   const el = $(id);
   const small = el.classList.contains("small-chip");
@@ -194,8 +200,9 @@ function render(st) {
   const moving = MOVING.has(r.status);
   chip("chip-status", r.status === null || stale("status") ? "state ?" : moving ? r.status_name : "stopped", moving ? "busy" : "");
   const in1 = r.io === null || stale("io") ? null : r.io & 1;
-  chip("chip-switch", in1 === null ? "switch ?" : in1 ? "switch off" : "switch ON", in1 === 0 ? "ok" : "");
-  chip("io-big", in1 === null ? "switch ?" : in1 ? "switch off" : "switch ON", in1 === 0 ? "ok" : "");
+  const home = in1 === null ? "home sensor ?" : `home: ${homeWords(in1 === 0).join(" · ")}`;
+  chip("chip-switch", home, in1 === 0 ? "ok" : "");
+  chip("io-big", home, in1 === 0 ? "ok" : "");
   chip("chip-stall", r.stalled === null || stale("stalled") ? "stall ?" : r.stalled ? "STALLED" : "no stall", r.stalled ? "err" : "");
   chip("chip-ref", !joint_mode ? "bench: encoder zero" : noRef ? "no reference" : st.reference.startsWith("homed") ? "homed" : "reference set",
     !joint_mode ? "" : noRef ? "warn" : "ok");
@@ -259,6 +266,7 @@ function render(st) {
 
   renderRoutine(st);
   renderMotors(st);
+  renderSensors(st);
   if (!S.graphPaused) drawGraph(st, u);
 }
 
@@ -279,6 +287,8 @@ function renderMotors(st) {
       card.innerHTML = `<div class="mc-head"><span class="mc-num"></span><span class="dot"></span><span class="mc-name"></span>` +
         `<span class="mc-id"></span><button class="mc-x" title="Take this motor off the page">×</button></div>` +
         `<div class="mc-value"><span class="v"></span><span class="u"></span></div><div class="mc-sub"></div>` +
+        `<div class="mc-home" title="Home sensor: the KY-003 on this board's IN_1, lit while it sees the magnet">` +
+        `<span class="led"></span><span class="mh-text"></span><span class="mh-raw"></span></div>` +
         `<div class="mc-jog"><button data-dir="-1" title="Jog while held">◀ Jog</button><button data-dir="1" title="Jog while held">Jog ▶</button></div>`;
       S.cards[m.key] = card;
       bindCard(card, m.key);
@@ -297,9 +307,57 @@ function renderMotors(st) {
     const power = m.enabled === null ? "?" : m.enabled ? `<span class="on">on</span>` : "off";
     card.querySelector(".mc-sub").innerHTML = `id ${m.can_id} · ${m.speed === null ? "—" : fmt(m.speed, m.mode === "joint" ? 1 : 0)} ${m.speed_unit} · ${power} · ${state}` +
       (m.limits_on ? "" : ` · <span class="bad">limits off</span>`);
+    const home = card.querySelector(".mc-home");
+    const [word, raw] = m.switch_on === null ? ["?", ""] : homeWords(m.switch_on);
+    home.classList.toggle("on", m.switch_on === true);
+    home.querySelector(".mh-text").textContent = `home: ${word}`;
+    home.querySelector(".mh-raw").textContent = raw;
   });
   $("halt").textContent = st.motors.length > 1 ? "STOP ALL" : "STOP";
   $("together-open").disabled = st.motors.length < 2;
+}
+
+// --- the Sensors tab: every joint's home sensor -------------------------------------------------------------------
+
+function renderSensors(st) {
+  const body = $("sensor-table").tBodies[0];
+  const rows = [];   // in the joints' order; a joint with no motor on the page gets a row saying so
+  for (const j of st.joints) {
+    const motors = st.motors.filter((m) => m.joint === j.name);
+    if (motors.length) motors.forEach((m) => rows.push({ key: m.key, m }));
+    else rows.push({ key: `none:${j.name}`, joint: j });
+  }
+  const keys = rows.map((r) => r.key);
+  for (const key of Object.keys(S.sensorRows)) {
+    if (!keys.includes(key)) { S.sensorRows[key].remove(); delete S.sensorRows[key]; }
+  }
+  rows.forEach((row, i) => {
+    let tr = S.sensorRows[row.key];
+    if (!tr) {
+      tr = document.createElement("tr");
+      tr.innerHTML = `<td><div class="sj-name"></div><div class="sub sj-id"></div></td>` +
+        `<td><div class="sensor"><span class="led"></span><span class="s-text"></span></div><div class="sub s-raw"></div></td>` +
+        `<td><div class="s-on"></div><div class="sub s-unit"></div></td><td><div class="s-off"></div><div class="sub s-unit"></div></td>` +
+        `<td class="s-n"></td>`;
+      S.sensorRows[row.key] = tr;
+    }
+    if (body.children[i] !== tr) body.insertBefore(tr, body.children[i] || null);
+    const m = row.m;
+    tr.querySelector(".sj-name").textContent = m ? m.joint : row.joint.name;
+    tr.querySelector(".sj-id").textContent = m ? `id ${m.can_id}` : row.joint.can_id ? `id ${row.joint.can_id}` : "";
+    const on = m ? m.switch_on : null;
+    tr.querySelector(".sensor").classList.toggle("on", on === true);
+    tr.querySelector(".s-text").textContent = !m ? "no board" : !m.online ? "offline" :
+      on === null ? "no reading" : homeWords(on)[0];
+    tr.querySelector(".s-raw").textContent = on === null ? "" : homeWords(on)[1];
+    // the angles in the motor's own unit: the joint's angle, or from the encoder's zero (no reference), or the shaft's
+    const angle = (v) => (v === null || v === undefined ? "—" : `${fmt(v, 1)}°`);
+    const unit = !m ? "" : m.mode !== "joint" ? "motor" : m.referenced ? "" : "from zero";
+    tr.querySelector(".s-on").textContent = m ? angle(m.switch_on_at) : "";
+    tr.querySelector(".s-off").textContent = m ? angle(m.switch_off_at) : "";
+    for (const el of tr.querySelectorAll(".s-unit")) el.textContent = unit;
+    tr.querySelector(".s-n").textContent = m ? m.switch_changes : "";
+  });
 }
 
 async function selectMotor(key) {
@@ -1025,6 +1083,7 @@ function bind() {
     try { await navigator.clipboard.writeText($("findings").value); toast("Findings copied"); } catch { $("findings").select(); }
   };
   $("findings-clear").onclick = () => api("clear_findings");
+  $("sensors-clear").onclick = () => S.st && S.st.motors.forEach((m) => api("clear_switch_log", { motor: m.key }));
 
   $("settings-read").onclick = () => readSettings($("settings-msg"));
   $("tune-read").onclick = () => readSettings($("tune-msg"));

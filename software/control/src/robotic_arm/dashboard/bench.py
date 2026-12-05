@@ -21,6 +21,10 @@ they stay with the physical position through a change of mode, sign or reference
 and homing or a power loss (the zero moves by an unknown amount) clears them. Switched off, nothing limits the
 position: only the speed cap and STOP remain.
 
+**The home switch** (the joint's KY-003 on IN_1, low while it sees the magnet) is read at a pace of its own, IO_S on
+the active motor and BACKGROUND_IO_S on the others, so the page shows the magnet passing; `switch` (SwitchLog) counts
+its changes and keeps the encoder's count at its last turn on and off, which follow the zero as the limits do.
+
 The safety rules, all on the bus thread's tick so they hold whatever the page does:
 - STOP (halt) sends F7 and an immediate F5 stop (and an F6 stop after a speed run) ahead of everything queued.
 - A jog aims JOG_LEAD_S of travel ahead (never past a limit) and the page's keep-alives move that target on; it stops
@@ -105,8 +109,11 @@ MOTION_CODES = (Cmd.MOVE_RELATIVE_AXIS, Cmd.MOVE_TO_AXIS, Cmd.SPEED)   # what a 
 BACKGROUND_FAST_S = 0.05  # an inactive motor's encoder / speed / status polling (the active one: 20 ms or set)
 BACKGROUND_SLOW_S = 1.0
 FAST_POLL = (Cmd.READ_ENCODER, Cmd.READ_SPEED, Cmd.READ_STATUS)
-SLOW_POLL = (Cmd.READ_ENABLED, Cmd.READ_STALL, Cmd.READ_IO, Cmd.READ_POWER, Cmd.READ_ANGLE_ERROR,
-             Cmd.READ_HOME_STATUS)
+SLOW_POLL = (Cmd.READ_ENABLED, Cmd.READ_STALL, Cmd.READ_POWER, Cmd.READ_ANGLE_ERROR, Cmd.READ_HOME_STATUS)
+IO_POLL = (Cmd.READ_IO,)  # the home switch (IN_1), at a pace of its own: the page shows the magnet passing
+IO_S = 0.1                # the active motor's
+BACKGROUND_IO_S = 0.25    # an inactive one's
+SWITCH_GAP_S = 1.0        # IN_1 reads further apart (a test polling other reads): a change between them has no angle
 SAMPLES_MAX = 120_000     # about 40 min of positions at the 20 ms poll
 RECORD_MAX = 2_000_000
 # Codes the raw box refuses: they move the motor past every check here. The motion panel and the tests send them.
@@ -166,6 +173,41 @@ class Readout:
     version: str | None = None
     cmd_rpm: float | None = None      # a shaped move's commanded speed, RPM signed with the encoder's count
     updated: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class SwitchLog:
+    """The home switch (IN_1, the joint's KY-003) as the reads saw it change: how often, and the encoder's count at
+    its last turn on and off - halfway between the read before the change and the read that saw it (None: not seen,
+    or no fresh encoder reading at both). Counted from the encoder's zero, so the angles follow mode, sign and
+    reference; 0x92 shifts them with the zero, and homing or a power loss clears them, as it does the limits."""
+
+    in1: int | None = None          # IN_1's level at the last read: 0 low (the magnet over the chip), 1 high
+    read_t: float = 0.0             # time.monotonic() of that read
+    read_counts: int | None = None  # the encoder then (None: no fresh reading)
+    on_counts: int | None = None
+    off_counts: int | None = None
+    changes: int = 0
+
+    def read(self, in1: int, now: float, counts: int | None) -> None:
+        if self.in1 is not None and in1 != self.in1:
+            self.changes += 1
+            before = None if now - self.read_t > SWITCH_GAP_S else self.read_counts
+            edge = None if counts is None or before is None else round((counts + before) / 2)
+            if in1 == 0:
+                self.on_counts = edge
+            else:
+                self.off_counts = edge
+        self.in1, self.read_t, self.read_counts = in1, now, counts
+
+    def shift(self, by: int) -> None:
+        """The encoder's zero moved `by` counts (0x92 at that count)."""
+        self.on_counts, self.off_counts, self.read_counts = (
+            None if c is None else c - by for c in (self.on_counts, self.off_counts, self.read_counts))
+
+    def forget_counts(self) -> None:
+        """The encoder's zero moved by an unknown amount: the angles are lost (the count of changes stays)."""
+        self.on_counts = self.off_counts = self.read_counts = None
 
 
 SAMPLE_FIELDS = ("t", "counts", "speed_rpm", "status", "milliamps", "angle_error", "io", "cmd_rpm")
@@ -231,6 +273,7 @@ class Bench:
         self.limits = replace(Limits(0.0), **self._start_speed_limits())
         self.speeds, self.profile = self._start_moves()   # the joint's Speed per mode and its smoothing
         self.readout = Readout()
+        self.switch = SwitchLog()
         self.samples: collections.deque[tuple] = collections.deque(maxlen=SAMPLES_MAX)
         self.sample_seq = 0
         self._recording: list[tuple] | None = None
@@ -285,12 +328,16 @@ class Bench:
         return self._notices.since(0)
 
     def _apply_poll(self) -> None:
-        """Poll the board: the current profile, or - an inactive motor on a Rig, at the default profile - slower."""
+        """Poll the board: the current profile, or - an inactive motor on a Rig, at the default profile - slower.
+        The default profile reads the home switch at a pace of its own (IO_POLL); a test's profile names its reads."""
         fast, slow, fast_s = self._poll_profile
-        if self._background and self._poll_profile == (FAST_POLL, SLOW_POLL, self._fast_s):
-            self.worker.set_poll(self.can_id, fast, slow, BACKGROUND_FAST_S, BACKGROUND_SLOW_S)
-        else:
+        if self._poll_profile != (FAST_POLL, SLOW_POLL, self._fast_s):
             self.worker.set_poll(self.can_id, fast, slow, fast_s)
+        elif self._background:
+            self.worker.set_poll(self.can_id, fast, slow, BACKGROUND_FAST_S, BACKGROUND_SLOW_S, IO_POLL,
+                                 BACKGROUND_IO_S)
+        else:
+            self.worker.set_poll(self.can_id, fast, slow, fast_s, mid=IO_POLL, mid_s=IO_S)
 
     def set_background(self, background: bool) -> None:
         with self._lock:
@@ -312,6 +359,9 @@ class Bench:
                 "enabled": r.enabled if fresh.get("enabled") else None,
                 "moving": self._moving(), "stalled": bool(r.stalled), "motion": self.motion,
                 "switch_on": None if r.io is None or not fresh.get("io") else (r.io & 1) == 0,
+                "switch_changes": self.switch.changes,
+                "switch_on_at": None if self.switch.on_counts is None else self.to_value(self.switch.on_counts),
+                "switch_off_at": None if self.switch.off_counts is None else self.to_value(self.switch.off_counts),
                 "limits_on": self.limits.on,
                 "testing": self.routine is not None and self.routine.active,
             }
@@ -539,6 +589,7 @@ class Bench:
             if changed:
                 self.zero_deg, self.reference = None, "not set"
                 self.readout = Readout()
+                self.switch = SwitchLog()
                 self.limits = replace(self.limits, on=True, count_lo=None, count_hi=None)
                 self.microsteps = None
             if new_joint:   # its own speeds and smoothing: the last joint's may be far too fast for this one's gearing
@@ -736,6 +787,12 @@ class Bench:
         with self._lock:
             self.zero_deg, self.reference = None, "not set"
 
+    def clear_switch_log(self) -> None:
+        """The page's Clear: the home switch's count of changes and its last on / off angles start again."""
+        with self._lock:
+            s = self.switch
+            s.changes, s.on_counts, s.off_counts = 0, None, None
+
     def homed(self) -> None:
         """Homing succeeded: the encoder's zero is the switch's edge - joint mode's reference is the joint's home_deg
         there - and your limits, counted from the old zero, are cleared."""
@@ -745,6 +802,7 @@ class Bench:
                 self.reference = f"homed: the switch's edge is home_deg {self.joint_config.home_deg:g} deg"
             self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
             self._clear_user_limits("homing moved the encoder's zero")
+            self.switch.forget_counts()
 
     # --- bus replies and the safety tick (bus thread) -----------------------------------------------------------------
 
@@ -770,6 +828,7 @@ class Bench:
                 r.stalled, r.updated["stalled"] = d[1] == 1, now
             elif code == Cmd.READ_IO and len(d) >= 2:
                 r.io, r.updated["io"] = d[1], now
+                self.switch.read(d[1] & 1, now, None if self._stale("counts", 0.2) else r.counts)
             elif code == Cmd.READ_POWER and (p := decode_power(reply)) is not None:
                 r.millivolts, r.milliamps, r.updated["power"] = p.millivolts, p.milliamps, now
             elif code == Cmd.READ_ANGLE_ERROR and len(d) >= 5:
@@ -848,6 +907,8 @@ class Bench:
                     self.notice("The board was silent and came back: if it lost power its encoder's zero moved, so "
                                 "the reference is cleared - home it or set it again", "warn")
                 self._clear_user_limits("the board was silent and came back (its encoder's zero may have moved)")
+                self.switch.forget_counts()
+                self.switch.in1 = None   # its first read after the silence is no change seen
                 self._offline_since = None
                 self._zero_pending = True
             self._online = online
@@ -1120,6 +1181,7 @@ class Bench:
             lim = self.limits
             self.limits = replace(lim, count_lo=None if lim.count_lo is None else lim.count_lo - shift,
                                   count_hi=None if lim.count_hi is None else lim.count_hi - shift)
+            self.switch.shift(shift)
             if deg is not None:
                 self.zero_deg = deg
                 self.reference = f"kept through set zero: the encoder's zero is {deg:g} deg"
@@ -1174,6 +1236,7 @@ class Bench:
             self.zero_deg, self.reference = None, "not set"
             self.notice("The reference is cleared: a late Set zero moved the encoder's zero - set it again", "warn")
         self._clear_user_limits("a late Set zero moved the encoder's zero")
+        self.switch.forget_counts()
 
     def release_stall(self) -> None:
         self._status_command(bytes([Cmd.RELEASE_STALL]), "release stall")

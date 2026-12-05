@@ -881,6 +881,74 @@ def test_homing_references_joint_mode_and_the_switch_zone_finds_home(bench):
     assert any("home_deg" in line for line in r.summary)
 
 
+def test_the_home_switch_is_read_at_its_own_pace(bench):
+    plan = bench.worker._plans[ELBOW]
+    assert plan.mid == bench_module.IO_POLL and plan.mid_s == bench_module.IO_S and Cmd.READ_IO not in plan.slow
+    bench.set_background(True)                           # a Rig's inactive motor: slower, still on its own
+    assert plan.mid == bench_module.IO_POLL and plan.mid_s == bench_module.BACKGROUND_IO_S
+    with bench.poll_profile((Cmd.READ_ENCODER,), (Cmd.READ_STATUS,), 0.005):
+        assert plan.mid == ()                            # a test's profile names every read it wants
+    assert plan.mid == bench_module.IO_POLL
+
+
+def move_with_the_page_on(bench: Bench, value: float, speed: float, timeout: float = 8.0) -> None:
+    """A move to `value`, pinging as the page does (past 2 s of silence the bench stops it) until it ends."""
+    bench.move_to(value, speed, 250)
+    deadline = time.monotonic() + timeout
+    while bench.motion is not None:
+        bench.touch()
+        assert time.monotonic() < deadline, f"the move to {value} still running"
+        time.sleep(0.02)
+
+
+def test_the_home_switchs_changes_are_counted_with_the_joints_angle_at_each(bench):
+    bench.set_reference(0.0)                             # the fake's zone: home_deg (-41) on down 20 deg
+    bench.enable(True)
+    wait_until(lambda: bench.card()["switch_on"] is False)
+    assert bench.card()["switch_changes"] == 0 and bench.card()["switch_on_at"] is None
+    move_with_the_page_on(bench, -50, 20)
+    wait_until(lambda: bench.card()["switch_on"] is True)
+    on_at = known(bench.card()["switch_on_at"])
+    assert on_at == pytest.approx(-41, abs=1.5)          # half a read's travel: 20 deg/s, read every 0.1 s
+    move_with_the_page_on(bench, -30, 20)
+    wait_until(lambda: bench.card()["switch_on"] is False)
+    card = bench.card()
+    assert known(card["switch_off_at"]) == pytest.approx(-41, abs=1.5) and card["switch_changes"] == 2
+    bench.set_zero()                                     # the encoder's zero moves: the angles stay on the joint
+    assert bench.card()["switch_on_at"] == pytest.approx(on_at)
+    bench.clear_switch_log()
+    card = bench.card()
+    assert (card["switch_changes"], card["switch_on_at"], card["switch_off_at"]) == (0, None, None)
+    move_with_the_page_on(bench, -50, 20)
+    wait_until(lambda: bench.card()["switch_on"] is True)
+    bench.homed()                                        # the zero moved by an unknown amount: the angles go
+    card = bench.card()
+    assert (card["switch_changes"], card["switch_on_at"]) == (1, None)
+
+
+def test_a_switch_change_with_no_reading_either_side_has_no_angle():
+    s = bench_module.SwitchLog()
+    s.read(1, 0.0, 100)                                  # the first read: no change seen
+    s.read(0, 0.1, 300)
+    assert (s.changes, s.on_counts) == (1, 200)          # halfway between the two reads
+    s.read(1, 0.2 + bench_module.SWITCH_GAP_S, 500)      # a test polled other reads meanwhile: where is unknown
+    assert (s.changes, s.off_counts) == (2, None)
+    s.read(0, 1.5, None)                                 # no fresh encoder reading
+    assert (s.changes, s.on_counts) == (3, None)
+    s.read(1, 1.6, 900)
+    s.shift(100)                                         # 0x92 at count 100
+    assert s.off_counts is None and s.read_counts == 800
+
+
+def test_a_board_back_from_silence_forgets_its_switch_angles(bench, sim):
+    bench.switch.on_counts = 123
+    sim.boards[ELBOW].respond = False
+    wait_until(lambda: not bench._online, 2.5)
+    sim.boards[ELBOW].respond = True
+    wait_until(lambda: bench._online, 2.0)
+    assert bench.switch.on_counts is None
+
+
 def test_a_step_is_measured(bench):
     bench_mode(bench)
     r = run(bench, "step", step=90, speed=600, acc=250, duration=0.6)
@@ -982,6 +1050,14 @@ def test_a_rig_polls_every_motor_and_switches_the_active_one(rig):
     assert rig.active == "m1" and rig.worker.poll_ids == [3]
     with pytest.raises(Refused, match="last motor"):
         rig.remove_motor("m1")
+
+
+def test_every_card_shows_its_home_switch_and_the_page_clears_one(rig):
+    wrist = rig.add_motor("wrist_pitch", 5)
+    wait_until(lambda: all(m["switch_on"] is False for m in rig.state()["motors"]))   # both outside their zones
+    rig.bench("m1").switch.changes, rig.bench(wrist).switch.changes = 2, 4
+    server.dispatch(rig, "clear_switch_log", {"motor": wrist})
+    assert [m["switch_changes"] for m in rig.state()["motors"]] == [2, 0]   # that motor's only
 
 
 def test_the_page_shows_each_motors_own_speed_and_a_move_given_none_goes_at_the_motors_own(rig, sim):
