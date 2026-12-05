@@ -94,9 +94,9 @@
   </link>
   <link name="shoulder_link">
     <inertial>
-      <origin xyz="0.00022 0.011466 -0.022256" rpy="0 0 0" />
-      <mass value="1.587432" />
-      <inertia ixx="4.494889e-03" ixy="-2.478412e-06" ixz="-2.262468e-06" iyy="3.251477e-03" iyz="-3.915769e-04" izz="2.708006e-03" />
+      <origin xyz="0.00022 0.011465 -0.022254" rpy="0 0 0" />
+      <mass value="1.587564" />
+      <inertia ixx="4.495036e-03" ixy="-2.479902e-06" ixz="-2.261089e-06" iyy="3.251662e-03" iyz="-3.915439e-04" izz="2.708093e-03" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />

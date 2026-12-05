@@ -12,7 +12,7 @@
   `tests/cycloidal/test_port.py` proves the port reproduces them in `LEGACY_CONFIG`: identical face sets; identical
   tessellations and the exact analytic volume for every part but the two spline discs, which match the reference's
   lobe spline instead (`spline_deviation`). A part `DEFAULT_CONFIG` has moved away from its export (the discs' bearing
-  lips, §1.2; the bolt count, §5.2; the gear size and the pillar tips, §5.4; the turning shell, §5.5) declares
+  lips and output-pin holes, §1.2–1.3; the bolt count, §5.2; the gear size and the pillar tips, §5.4; the turning shell, §5.5) declares
   `REFERENCE_BUILD`, its
   `LEGACY_CONFIG` build, and the test compares that. `LEGACY_CONFIG` is `DriveConfig()`, the classes' defaults, so a
   value measured on a print (a grip, a relief, a fit) replaces its field in `DEFAULT_CONFIG` and the class default
@@ -62,27 +62,33 @@ otherwise (the ring pins' and the output pins' lead-ins at both ends, the plates
 | Bearing lip | 1.00 (`bearing_lip`; the port's 0), hole Ø32 (`bearing_lip_dia`) | captures the 6003: the disc that much thicker on its outer face, lobes included (`total_thickness`), the lip there over the bearing's outer race only - past its seal (`BearingParams.ecc_seal_dia`), inside the largest shoulder on its outer ring (`ecc_shoulder_max_dia`). Disc 1's faces the motor plate, disc 2's the hub (the ends' mirror). The bearing presses in from the inner face onto the lip; in the drive the shaft's bridge flange (§1.4) stops it going back that way, so a disc can only creep toward its plate, against the press, 3 mm at most |
 | Lobe chamfer | 1.00 × 45° both faces (`lobe_chamfer`) | assembly lead-in, hides elephant foot; symmetric; costs ~20 % lobe contact length |
 | Inter-disc spacer | 2.00 (`inter_disc_spacer`) | |
-| Output pin holes | 4 × Ø7.4 on Ø60 | §1.3 |
+| Output pin holes | 4 × Ø7.3 on Ø60 (the port's 7.4) | §1.3 |
 
 ### 1.3 Output stage (`cfg.disc`, `cfg.output_hub`)
 
 | Parameter | Value | Notes |
 |---|---|---|
 | Output pins | 4 at 90° (`output_pin_count`) | 4 × 45 mm h6 dowels (`output_pin_dia`, `output_pin_length`) on Ø60 (`output_pin_circle_dia`) |
-| Disc pin hole Ø | 7.40 (`output_pin_hole_dia`) | 4 + 2 × 1.5 ecc + 0.4 clearance |
+| Disc pin hole Ø | 7.30 (`output_pin_hole_dia`; the port's 7.40) | 4 + 2 × 1.5 ecc + 0.3 clearance |
 | Hub pin holes | Ø4.20 × 10 blind (`output_pin_dia` − `ring_pin_press_sub`, from the flange's inner face to the pins' ends, `lib/cycloidal/layout.py output_pin_ends`; the port's 19, to `z_bearing_top` − `output_hub_pin_ceiling`), each with the ring pins' lead-in at its mouth - the pins' two ends mirror | greased sliding fit through the discs; the pins stop the discs turning, so the ring - the shell - turns (§5.5) |
 | Motor plate pin holes | Ø4.20 × 5 blind from the plate's inner face (`ShellParams.output_pin_plate_depth`), each with the ring pins' lead-in at its mouth (§5.5) | the hub and the plate are both held, so the pins run from one to the other - 5 in the plate, the 30 between the plates, 10 in the hub - held at both ends and captured between the two holes' floors. The port's pins hung from the hub and stopped short of its plate, which the hub turned against; hung from the hub, a pin bends under disc 1 by about the whole backlash below, held at both ends an order of magnitude less |
 
-Clearances: pin-hole inner edge 26.30 vs bore radius 17.55 → **8.75 mm wall**; pin-hole outer edge
-33.70 vs lobe valley 46.5 (~45.5 past the lobe chamfer) → **~12 mm wall**.
+Clearances: pin-hole inner edge 26.35 vs bore radius 17.55 → **8.80 mm wall**; pin-hole outer edge
+33.65 vs lobe valley 46.5 (~45.5 past the lobe chamfer) → **~12 mm wall**.
 
 **Backlash:** the ring-pin mesh is a zero-clearance theoretical epitrochoid, so the output-pin holes are
-the dominant designed source: slack = hole_r − pin_r − e = 3.70 − 2.00 − 1.50 = **0.20 mm radial**, i.e.
-**≈ ±0.38° at the 30 mm pin circle** (was ±0.95° at Ø8.0, ±0.57° at Ø7.6). **7.4 mm is the practical
-floor:** below ~7.2 the four rigid pins over-constrain against printed-hole position error across two
-prints and the disc binds after shrink. Going lower means attacking the secondary sources (4.20 hub
-fit, 6003 radial clearance, the 35.10 bore) or bushings/rollers on the pins — a redesign. Guarded by
-`test_output_hole_backlash_budget` (`tests/cycloidal/test_disc.py`).
+the dominant designed source: slack = hole_r − pin_r − e = 3.65 − 2.00 − 1.50 = **0.15 mm radial** as drawn.
+The pin whose offset (e) lies most nearly along the turn takes it up first: the disc turns 0.15 mm at the 30 mm
+pin circle where one pin's offset lies along the turn, 0.20 mm where the offset is 45° between two pins (4 times
+per motor turn) - **±0.27–0.37° at the shell** (× 20/21; the port's 7.4: ±0.36–0.49°, was ±0.95° at Ø8.0). PETG
+holes print 0.1–0.2 under and these get no offset (§6), so the print's are 7.1–7.2: **±0.09–0.25°**. **7.3 mm is
+the floor until the printed holes are measured:** at 7.0 (pin + 2 e) the pins have no slack left, and the four rigid
+pins over-constrain against printed-hole position error across two prints - a drawn 7.2 could print at 7.0. A disc
+that binds is drilled to 7.3 (a standard drill), both discs clamped concentric on a Ø35 plug through their seats,
+so their holes match (they sit at the same disc-local places on both). Going lower means attacking the secondary
+sources (4.20 hub fit, 6003 radial clearance, the 35.10 bore) or bushings/rollers on the pins — a redesign. Guarded
+by `test_output_hole_backlash_budget` (`tests/cycloidal/test_disc.py`); the print's check is in
+`docs/open_issues.md`.
 
 ### 1.4 Eccentric shaft (`cfg.shaft`, `parts/cycloidal/cycloidal_eccentric_shaft.py`)
 
@@ -316,7 +322,7 @@ tight. Never design a hole smaller than its steel part.
 | 6814 inner race → hub / sleeve | +0.55 interference (measured, 0.20) | `output_hub.od` 70.55; `ShellParams.sleeve_od` 70 | the hub's grip and the sleeve's last `out_width` (press); the sleeve behind it slides |
 | Ring & output pin holes | +0.20 → Ø4.20 | `ring_pin_press_sub` −0.20 | slip-press as printed, blind (the shell ring, the body, the hub); the ring pins' with a lead-in at the mouth (§5.5) |
 | Disc centre bore | +0.10 → 35.10 | `center_bore_dia` | 6003 OD |
-| Disc output-pin holes | nominal 7.4, no offset | `output_pin_hole_dia` | shrink *reduces* backlash (§1.3) |
+| Disc output-pin holes | nominal 7.3, no offset | `output_pin_hole_dia` | shrink *reduces* backlash: 7.1–7.2 printed (§1.3) |
 | Motor-shaft D-bore | +0.075 on the radius and the flat → Ø5.15, 4.65 flat-to-round (measured, 0.20) | `d_bore_clearance_add`, `shaft.d_bore_flat` | snug on the real 4.5 shaft (the port's +0.065 → 5.13, on a 4.75 shaft) |
 | Support-pin bore | +0.075 on the radius → Ø5.15 | `dowel_bore_clearance_add` | firm press |
 | Mating surfaces | +0.15 | `mating_surface_add` | pilot recess 22.30 |
@@ -332,7 +338,7 @@ first (`tools/export_gauges.py`: every fit in this table at steps round its valu
 
 Motor 0.45 Nm × 21 = 9.45 Nm theoretical; 55–65 % efficiency (printed, no pin bearings) →
 **5.2–6.1 Nm practical**, ~1.3–1.5 kg at 400 mm including the arm; 200–500 rpm in → 9.5–24 rpm out, the shell
-turning with the motor; not backdrivable; backlash ≈ ±0.38° (§1.3). The Ø100 ring-pin circle (§5.4) puts ~8 % more force on each ring pin
+turning with the motor; not backdrivable; backlash ±0.27–0.37° as drawn, ±0.09–0.25° as printed (§1.3). The Ø100 ring-pin circle (§5.4) puts ~8 % more force on each ring pin
 than the port's Ø108 for the same torque (54 / 50). **Torque budget warning:** short of this arm even at
 its ~355 mm reach to the wrist centre (the arm stretched out horizontally weighs more on the shoulder than this) —
 a lightweight demonstrator; a balance spring, NEMA 23 or a higher ratio for heavier payloads (`docs/open_issues.md`).
