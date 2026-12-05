@@ -89,11 +89,16 @@ uv run dashboard --fake                             # simulated boards that move
 It shows the board's readouts live (position, speed, status, enable, stall, the home switch on IN_1, voltage,
 current, angle error), with position and speed graphed, and every CAN frame in a log. From it you can:
 
-- watch every joint's home sensor (the **Sensors** tab): each KY-003 on its board's IN_1, lit while it sees the
-  magnet (`magnet` / `IN_1 low`, else `clear` / `IN_1 high`); where the joint was when it last switched on and off,
-  to within half a read's travel; and how many times it has switched since Clear all - a count that climbs while
-  the joint stands still points at a loose wire. IN_1 is read 10 times a second on the active motor and 4 on the
-  others. The angles are in the motor's own unit, and follow Set zero; homing or a power loss clears them;
+- home any joint and watch every joint's home sensor (the **Homing** tab). Each joint's − / + buttons centre-home
+  it (below), turning toward that side to find its switch: the first click arms the button for 3 s, the second
+  starts it, so a stray click alone never moves the arm. Several joints may home at once; STOP stops them all. One
+  Find / Measure pair (10 / 4 °/s) serves every joint, held to each joint's own speed limit; a motor in bench mode
+  goes to joint mode first. Each row shows the joint's homing as it runs, homed or not, or why it failed; its KY-003
+  on its board's IN_1, lit while it sees the magnet (`magnet` / `IN_1 low`, else `clear` / `IN_1 high`); where the
+  joint was when it last switched on and off, to within half a read's travel; and how many times it has switched
+  since Clear counts - a count that climbs while the joint stands still points at a loose wire. IN_1 is read 10
+  times a second on the active motor and 4 on the others. The angles are in the motor's own unit, and follow Set
+  zero; homing or a power loss clears them;
 - enable or disable the motor; step it with ← / → (or the Step buttons: one press, one step of the Step amount);
   jog it with Shift + ← / → (or the ◀ Jog ▶ buttons: it moves while held and stops when you let go); change the
   speed with ↑ / ↓, go to an angle, set the ramp;
@@ -159,6 +164,11 @@ on, so a crashed dashboard leaves at most that much travel. Every ramped stop is
 after its ramp should have ended gets STOP (the arm's V1.0.6 elbow board sometimes answers a ramped stop and runs on
 slowly), and an S-curve move or jog ends with the immediate stop, from its crawl. Any motion or test stops if the page
 goes quiet for 2 s (tab closed, laptop asleep). The constant-speed run is bench mode's only, and it stops at a limit.
+Every move to a position is checked where it comes to rest: more than 1° of the joint from its target means the
+board's target coordinate has drifted from what it reads (the shoulder's V1.0.6 board: 8.37°, after jogs and STOPs),
+so every move - the limits too - would land that far off. The page warns, the card and the Homing tab say "off
+target", and that joint's moves, jogs and homing wait for Set zero (it does not move the motor; the Homing tab's row
+has the button) or the board's own homing.
 A board that goes silent and comes back loses its reference and your limits, in case it lost power. The raw command
 box refuses the commands that move the motor, and the factory reset: its button sits folded away under Danger on the
 Advanced tab. Ctrl+C in the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.

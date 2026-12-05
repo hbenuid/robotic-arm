@@ -13,7 +13,7 @@ import build123d as bd
 
 from lib.datum import to_location
 from lib.fasteners import M4_CLEAR_FINE
-from lib.geom import box, cylinder, faceted_end, single_solid, slot_y
+from lib.geom import box, cylinder, faceted_end, post_bridges, proud_prism, room_outline, single_solid, slot_y
 from lib.pulley.teeth import gt2_ring
 from lib.style import EDGE_CHAMFER, SIDES
 from lib.units import NUDGE
@@ -156,7 +156,8 @@ def back_magnet(x: float, y: float, depth: float, cfg: WristConfig = DEFAULT):
 
 def back_magnet_depths(cfg: WristConfig = DEFAULT) -> tuple[float, float]:
     """The outer faces' depths in from the rear plane of each pair's two magnets: the frame's, pressed to the bottom of
-    its pocket in the step's floor, and the panel's, pressed to the bottom of its pocket in the panel's inner face."""
+    its pocket in the step's floor, and the panel's, pressed to the bottom of its pocket in a post under the plate (whose
+    foot is on the step's floor, where the panel's inner face lay before it stood proud)."""
     b = cfg.roll.back
     return b.t + b.pocket_depth - b.magnet_t, b.t - b.pocket_depth
 
@@ -175,18 +176,18 @@ def _notches(cfg: WristConfig):
 
 
 def back_grill_field(cfg: WristConfig = DEFAULT) -> tuple[float, float]:
-    """The back panel's grill field (WristBackPanelParams grill_clear), in module (x, y): (flats, edge) - an octagon about
-    R' with its corners grill_clear inside the ring rim's inner edge, and its edge toward the motor (y) grill_clear short
-    of the cable's notch."""
+    """The back panel's grill field (WristBackPanelParams grill_inset / grill_clear), in module (x, y): (flats, edge) -
+    an octagon about R' with its corners grill_inset inside the bay's bore, and its edge toward the motor (y) grill_clear
+    short of the cable's notch."""
     d, b, s = cfg.roll, cfg.roll.back, toward_motor(cfg)
-    corner = d.bay_r - b.rim_clear - b.rim_w - b.grill_clear
+    corner = d.bay_r - b.grill_inset
     return corner * math.cos(math.pi / SIDES), s * (d.bay_r - b.notch_reach - b.grill_clear)
 
 
 def back_grill(cfg: WristConfig = DEFAULT):
     """What the back panel's grill takes away (WristBackPanelParams grill_*, lib/style.py GRILL_SLOT / GRILL_PITCH):
     straight slots along y, one on R', clipped to the field (back_grill_field) and cut through along R' - as the panel's
-    notches are, so the field keeps grill_clear off the ring rim at every depth."""
+    notches are, so the field keeps its inset off the bay's bore at every depth."""
     b, s = cfg.roll.back, toward_motor(cfg)
     flats, edge = back_grill_field(cfg)
     field = faceted_end(flats) & bd.Pos(0.0, edge - s * FAR / 2.0) * bd.Rectangle(4 * FAR, FAR)
@@ -258,19 +259,43 @@ def build_frame(cfg: WristConfig = DEFAULT):
     return single_solid(body)
 
 
+def _rear_face(solid, cfg: WristConfig = DEFAULT):
+    """`solid`'s planar face on the rear plane, facing out of it."""
+    (px, py, pz), (nx, ny, nz) = rear_plane(cfg)
+    faces = [f for f in solid.faces() if f.geom_type == bd.GeomType.PLANE
+             and f.normal_at().dot(bd.Vector(nx, ny, nz)) > 0.999
+             and abs((f.center() - bd.Vector(px, py, pz)).dot(bd.Vector(nx, ny, nz))) < 1e-6]
+    if len(faces) != 1:
+        raise ValueError(f"expected one face on the rear plane, got {len(faces)}")
+    return faces[0]
+
+
 def build_back_panel(cfg: WristConfig = DEFAULT):
-    """The back panel (wrist_back_panel) in the module frame: the step's plate - back.t in from the rear plane over the
-    tower, from its far side to gap short of the board's window, side_clear off the plate's free face, its outline the
-    frame's (chamfered with it) -, its locating rim (a ring inside the bay's bore, rim_h in from its inner face), the
-    magnets' pockets in its inner face, its notches over the bay (the cable's, the board's near plug's), the grill's slots
-    through it over the bay (back_grill)."""
-    d, b, s = cfg.roll, cfg.roll.back, toward_motor(cfg)
+    """The back panel (wrist_back_panel) in the module frame: the part in the step - back.t in from the rear plane over
+    the tower, from its far side to gap short of the board's window, side_clear off the plate's free face, its outline
+    the frame's (chamfered with it) -, the plate standing proud out of the rear plane over it, its outer outline chamfered
+    as tall as it stands (proud_prism: one 45 deg face carrying the frame's outline chamfer on out); behind the plate the
+    room carried proud deep, closed by the skirt (skirt_w wide where the plate leans in over its top), the posts round the
+    magnets' pockets standing on the step's floor, the pockets where they were with the panel flush; its notches over the
+    bay (the cable's, the board's near plug's), the grill's slots through it over the bay (back_grill). No locating rim."""
+    b, s = cfg.roll.back, toward_motor(cfg)
+    point, (nx, ny, nz) = rear_plane(cfg)
     w0, w1, _, _ = board_window(cfg)
     w_near = w0 if s > 0 else w1
-    body = _panel_region(cfg, w_near - s * b.gap, b.side_clear)
-    r_out = d.bay_r - b.rim_clear
-    ring = cylinder(r_out, 2.0 * FAR, z0=-FAR) - cylinder(r_out - b.rim_w, 2.0 * FAR + 2.0, z0=-FAR - 1.0)
-    body = body + (ring & _rear_slab(cfg, b.t - NUDGE, b.t + b.rim_h))
+    step = _panel_region(cfg, w_near - s * b.gap, b.side_clear)
+    face = _rear_face(step, cfg)
+    into = 0.5                                                   # the prism's start behind the rear plane (proud_prism)
+    prism = bd.extrude(face.moved(bd.Location((-nx * into, -ny * into, -nz * into))), amount=b.proud + into, dir=(nx, ny, nz))
+    body = step + proud_prism(prism, (nx, ny, nz), b.proud, into)
+    depth = b.t - b.proud                                        # the plate's inner face, in from the rear plane
+    outline = room_outline(body, point, (nx, ny, nz), (depth, b.t - NUDGE), b.skirt_w)   # off the chamfer, the plate's facets, the skirt
+    room = bd.extrude(outline.moved(bd.Location((-nx * depth, -ny * depth, -nz * depth))), amount=b.proud + NUDGE, dir=(-nx, -ny, -nz))
+    post_r, sink = b.pocket_dia / 2.0 + b.skirt_w, depth - NUDGE
+    for x, y in b.magnet_points:
+        room = room - _on_rear(x, y, post_r, sink, b.proud + 2 * NUDGE, cfg)
+        for strip in post_bridges(outline, back_point(x, y, 0.0, cfg), post_r, b.post_join):
+            room = room - bd.extrude(strip.moved(bd.Location((-nx * sink, -ny * sink, -nz * sink))), amount=b.proud + 2 * NUDGE, dir=(-nx, -ny, -nz))
+    body = body - room
     for x, y in b.magnet_points:
         body = body - _on_rear(x, y, b.pocket_dia / 2.0, b.t - b.pocket_depth, b.pocket_depth + NUDGE, cfg)
     return single_solid(body - _notches(cfg) - back_grill(cfg))

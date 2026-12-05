@@ -464,14 +464,16 @@ ELBOW_GRIPPER_FREE_DEG = 92.0   # [DESIGN]
 # the GT2 belt at wrist_link: (lower, upper) - the gripper's side of the pitch axis (WristRollParams.side: the outer)
 # puts the long range bending the gripper down. The lower: not the gripper's any more - the rack & pinion gripper keeps
 # 24.2 mm off the forearm and over 50 off the upper arm (the elbow at 0) here, 15.0 / 16.4 at -170 (the forearm roll at
-# 0, at any gripper roll); nothing is swept past it. The upper: the wrist roll drive's frame (its tower, beside the
-# pancake) meets the wrist-pitch motor on the forearm - 1.09 mm at +40, 3 mm or more at +38 (tests/test_sweeps.py;
-# docs/open_issues.md)
-WRIST_PITCH_LIMITS_DEG = (-150.0, 38.0)   # [DESIGN]
+# 0, at any gripper roll); nothing is swept past it. The upper: the wrist roll drive's back panel, standing
+# WristBackPanelParams.proud out of the frame's rear, meets the wrist-pitch motor's MKS board on the forearm - 1.03 mm at
+# +36.5, touching by +38 (the user's pick: the panel's height over the 1.5 deg; the frame's tower alone kept 3 mm or more
+# at +38); tests/test_sweeps.py, docs/open_issues.md
+WRIST_PITCH_LIMITS_DEG = (-150.0, 36.5)   # [DESIGN]
 # wrist_pitch's home: where the magnet glued on the wrist 90T's outer face (lib/forearm/params.py WristHomeParams) stands
 # over the KY-003's chip on its clip over the forearm's wrist end - the middle of the switch's zone, which runs on past
 # the lower end (the edge toward + is where homing, turning toward -, stops: tests/forearm/test_wrist_home.py); the upper
-# end leaves the wrist frame only 2.41 mm from the wrist motor's board. The software homes on that edge (robot/AGENTS.md).
+# end leaves the wrist's back panel only 1.03 mm from the wrist motor's board. The software homes on that edge
+# (robot/AGENTS.md).
 WRIST_PITCH_HOME_DEG = _FOREARM.home.home_deg   # -144
 # the forearm roll: in software only - no printed hard stop, the shaft turns free all the way round (tests/test_sweeps.py);
 # short of a half turn either way, which keeps the cables through the rotor's bore from winding

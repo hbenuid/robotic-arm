@@ -302,20 +302,28 @@ class RollIdlerParams:
 
 @dataclass(frozen=True)
 class BackPanelParams:
-    """[DESIGN] The roll frame's removable back panel (parts/joints/forearm_roll_back_panel): a plate flush with the
-    frame's rear face (the rear line, lib/forearm/roll.py rear_line) in a step cut across the face's full width, from the
-    tower's top - the panel's top corners cut to the tower's octagon - down to `bottom`, over the shaft's bay - whose opening grows on down below the bay's bore, a pocket
-    opening_depth in from the face: the shaft and its clamp nuts are reached with the panel off. Flush, so the
-    elbow motor's stack (its gearbox nearest) passes the rear line as it would the frame's face. The panel turns
-    run_gap clear of the shaft's rear face (a relief where it passes over it), is located by a U rim in the
-    opening's lower part and held by magnet pairs (parts/joints/roll_back_magnets): one disc in a pocket in the step's
-    floor, one in a pocket in the panel's inner face, each pressed to its pocket's bottom. A grill of straight slots up
-    the face (lib/style.py GRILL_SLOT / GRILL_PITCH) is cut through it over the bay and the opening, grill_clear inside
-    the rim, the turning shaft behind it.
+    """[DESIGN] The roll frame's removable back panel (parts/joints/forearm_roll_back_panel): a plate standing `proud`
+    out of the frame's rear face (the rear line, lib/forearm/roll.py rear_line) over a step `t` deep cut across the
+    face's full width, from the tower's top - the panel's top corners cut to the tower's octagon - down to `bottom`, over
+    the shaft's bay - whose opening grows on down below the bay's bore, a pocket opening_depth in from the face: the
+    shaft and its clamp nuts are reached with the panel off. The panel is a plate `t` thick lifted `proud` off the
+    step's floor - the room behind it that much deeper - closed by a skirt skirt_w wide down its outline to the floor:
+    its sides carry the frame's side faces on, its top end and top corners the tower's facets, square to the face at
+    its bottom, the arm's edge chamfer (lib/style.py EDGE_CHAMFER) round its outer face. The elbow motor's stack (its
+    gearbox nearest) passes it at the elbow's lower limit (tests/forearm/test_roll_drive.py). It is held by magnet pairs
+    (parts/joints/roll_back_magnets) - one disc in a pocket in the step's floor, one in a pocket in a post (skirt_w round
+    it) under the plate, each pressed to its pocket's bottom, both where they were with the panel flush -, and set by the
+    step's bottom edge: no locating rim (the user's choice). A grill of straight slots up the face (lib/style.py
+    GRILL_SLOT / GRILL_PITCH) is cut through it over the bay and the opening, grill_inset inside the opening's walls,
+    the turning shaft behind it.
     Positions on the rear face are (x, s): module x, and s along the face from the point where the roll axis meets it,
     up toward the tower's top (lib/forearm/roll.py back_face)."""
 
-    t: float = 2.5                        # the panel's thickness = the step's depth, square to the rear face
+    t: float = 2.5                        # the step's depth, square to the rear face = the plate's thickness
+    proud: float = 3.0                    # the plate's outer face out past the rear face (the user's pick of 0.6 .. 3.0)
+    skirt_w: float = 1.6                  # the skirt down the outline to the step's floor, and the posts round the magnets' pockets
+    #                                       (4 perimeters of a 0.4 nozzle)
+    post_join: float = 1.0                # a post nearer the skirt than this is joined to it (no slit a nozzle cannot print)
     bottom: float = -56.0                 # the step's bottom edge (s): its floor above the rear line's test probe (s -60) and the
     #                                       motor's pocket, the bottom magnets' pockets 3.9 above it
     gap: float = 0.2                      # the panel's bottom edge off the step's
@@ -324,10 +332,6 @@ class BackPanelParams:
     opening_r: float = 6.0                # its bottom corners
     opening_depth: float = 12.0           # its lower part's depth from the rear face (the bay's bore runs on to bearing 1): 8.8 of the
     #                                       frame left over the motor's pocket
-    rim_clear: float = 0.3                # the panel's locating rim inside the opening's walls ...
-    rim_w: float = 1.6                    # ... this wide (4 perimeters) ...
-    rim_h: float = 3.0                    # ... this tall from the panel's inner face ...
-    rim_top: float = -5.0                 # ... a U from the opening's bottom up its sides to here (s), clear of the turning shaft
     magnet_dia: float = 3.0               # [DATASHEET] N52 NdFeB disc magnet, 3 x 2 mm (parts/joints/roll_back_magnets) - small enough for the
     magnet_t: float = 2.0                 #             upper pair to fit beside the bay now that the tower's top corners are faceted
     pocket_dia: float = 3.2               # each magnet's pocket (glued in, pressed to its bottom) ...
@@ -336,9 +340,10 @@ class BackPanelParams:
     #                                       bore, as high as the tower's octagon leaves room (1.54 of wall to its facets, 1.57 to the bore,
     #                                       1.6 to the side faces),
     #                                       the bottom pair under the opening
-    grill_clear: float = 1.6              # the grill's field (lib/forearm/roll.py back_grill) this far inside the rim's inner edge -
+    grill_inset: float = 3.5              # the grill's field (lib/forearm/roll.py back_grill) this far inside the opening's walls -
     #                                       its sides, its bottom, the 45 deg facets across its bottom corners - and as wide over the
-    #                                       bay: the tower's octagon about the roll axis, its flats at the field's half width
+    #                                       bay: the tower's octagon about the roll axis, its flats at the field's half width (where
+    #                                       the locating rim's inner edge stood, 1.6 in)
     grill_w: float = GRILL_SLOT           # the grill's slots (lib/style.py), up the face, through ...
     grill_pitch: float = GRILL_PITCH      # ... at this pitch, one on the roll axis' line
 
@@ -355,8 +360,9 @@ class RollHomeParams:
     the side face, +X), the board's tallest part (the header) run_gap off the shaft. The KY-003 on a printed carrier
     (parts/joints/roll_home_carrier): the board's plate, a leg back out of the bay's bore and a strip down the opening's
     floor (the back panel's opening, lower part) to its bottom, where a tube plugs into the wire hole - it locates the
-    carrier and the sensor's lead runs down through it - and a notch takes the back panel's rim (a lip under the rim's
-    bottom run, a block beside it): the closed panel keeps it on the floor and from sliding up. No screw into the frame
+    carrier and the sensor's lead runs down through it - and a notch (a lip, a block beside it) where the back panel's
+    locating rim's bottom run sat, keeping it on the floor; the panel has no rim since it stands proud, so nothing holds
+    the carrier down - the carrier is not the bracket on the arm (docs/open_issues.md, the home brackets). No screw into the frame
     (the home sensors' rule asks for M3 into a nut or an insert: the user's choice). The wire hole runs from the opening's
     bottom down and back through the frame into the motor's pocket behind the MKS board's cover (the pocket's slide room),
     where the lead goes on down to the board's plugs. The board by its two holes on 2 M2 up through the plate (heads under
@@ -387,8 +393,10 @@ class RollHomeParams:
     #                                             across (y), its depth
     knee_s: tuple = (-19.0, -17.0)        # the leg's foot: the strip's top end, on the floor's plane inside the bay's bore
     floor_gap: float = 0.3                # the strip's bottom end off the opening's bottom wall
-    key_gap: float = 0.2                  # the rim's notch: the lip under the rim's bottom run and the block beside it, this off it
-    key_block: float = 2.5                # the block along the floor, its top 1.2 into the rim's depth
+    notch_s: float = 1.9                  # the notch: the back panel's retired rim's bottom run from the opening's bottom wall (s) ...
+    notch_depth: float = 5.5              # ... and its foot's depth in from the rear face, as it stood
+    key_gap: float = 0.2                  # the lip under that run and the block beside it, this off it
+    key_block: float = 2.5                # the block along the floor, its top 1.2 above the run's foot
     # the tube and the wire hole: down and back from the opening's bottom into the motor's pocket behind the board's cover
     tube_od: float = 6.0                  # the carrier's tube ...
     tube_id: float = 4.0                  # ... its bore (the KY-003's lead) ...

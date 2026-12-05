@@ -5,8 +5,8 @@ pair, bearing 2's seat open through its front face - the tower the forearm flang
 front face's long edges faceted straight, nothing proud of the face it prints on), the elbow flange (stator, elbow_flange - the
 elbow's output flange, its own part under the frame's underside), the pulley (rotor, the output - its integral 90T is the
 GT2 ring of lib/pulley/teeth.py - its hub on through the tower to bearing 1), the shaft (rotor, a collar that holds
-bearing 1), the back panel (stator, a plate flush with the frame's rear face over the shaft's bay - its step, the opening
-and the magnets on the rear face: back_face / back_point; its grill: back_grill) and the belt tensioner's spacer (stator,
+bearing 1), the back panel (stator, a plate standing proud of the frame's rear face over the shaft's bay - its step, the
+opening and the magnets on the rear face: back_face / back_point; its grill: back_grill) and the belt tensioner's spacer (stator,
 roll_idler_spacer, between the frame's front face and the idler)."""
 from __future__ import annotations
 
@@ -30,9 +30,22 @@ from lib.forearm.layout import (
 )
 from lib.forearm.link import x_cylinder, yz_prism
 from lib.forearm.params import DEFAULT, ForearmConfig
-from lib.geom import box, chamfer_outline, cylinder, faceted_end, hex_prism, nut_pocket, single_solid, through
+from lib.geom import (
+    box,
+    chamfer_outline,
+    cylinder,
+    faceted_end,
+    hex_prism,
+    nut_pocket,
+    post_bridges,
+    proud_prism,
+    room_outline,
+    single_solid,
+    through,
+)
 from lib.pulley.teeth import gt2_ring
 from lib.sensors import A3144_HALL_DEPTH, KY003_BOARD_W, KY003_HOLE_INSET, ky003_hall_point
+from lib.style import EDGE_CHAMFER
 from lib.units import NUDGE
 
 FAR = 500.0   # past every part: the half-plane behind the frame's front face
@@ -112,12 +125,12 @@ def back_magnet_depths(cfg: ForearmConfig = DEFAULT) -> tuple[float, float]:
 
 
 def back_grill_field(cfg: ForearmConfig = DEFAULT) -> tuple[float, float, float]:
-    """The back panel's grill field on the rear face (BackPanelParams grill_clear): (half, bottom, c) - its half width and
-    its bottom edge (s), grill_clear inside the rim's inner edge, and the legs of the 45 deg facets across its bottom
-    corners (the chords of the rim's rounded corners, grill_clear in). Over the bay the tower's octagon about the roll
-    axis bounds it, its flats at `half` (back_grill)."""
+    """The back panel's grill field on the rear face (BackPanelParams grill_inset): (half, bottom, c) - its half width and
+    its bottom edge (s), grill_inset inside the opening's walls, and the legs of the 45 deg facets across its bottom
+    corners (the chords of the opening's rounded corners, grill_inset in). Over the bay the tower's octagon about the
+    roll axis bounds it, its flats at `half` (back_grill)."""
     d, b = cfg.drive, cfg.drive.back
-    inset = b.rim_clear + b.rim_w + b.grill_clear
+    inset = b.grill_inset
     return d.bay_r - inset, b.opening_bottom + inset, b.opening_r - inset
 
 
@@ -132,8 +145,8 @@ def back_grill(cfg: ForearmConfig = DEFAULT):
     field = bd.Polygon((-half + c, bottom), (half - c, bottom), (half, bottom + c), (half, top), (-half, top), (-half, bottom + c), align=None)
     n = int((half - b.grill_w / 2.0) // b.grill_pitch)
     slots = [bd.Pos(k * b.grill_pitch, (bottom + top) / 2.0) * bd.Rectangle(b.grill_w, top - bottom) for k in range(-n, n + 1)]
-    cut = _on_back(sum(slots[1:], slots[0]) & field, -1.0, b.t + b.rim_h + 2.0, cfg)
-    return cut & _z_prism(tower_section(cfg, d.tower_y - half))
+    cut = _on_back(sum(slots[1:], slots[0]) & field, -1.0 - b.proud, b.proud + b.t + 2.0, cfg)   # from past the plate's
+    return cut & _z_prism(tower_section(cfg, d.tower_y - half))                                  # outer face to past the step's floor
 
 
 # ---- the home sensor (RollHomeParams): where its parts sit, the shaft's magnet pocket, the frame's wire hole ---------
@@ -415,21 +428,45 @@ def build_shaft(cfg: ForearmConfig = DEFAULT):
     return single_solid(body - home_magnet_pocket(cfg))
 
 
+def _back_face_of(solid, cfg: ForearmConfig = DEFAULT):
+    """`solid`'s planar face on the rear face's plane (back_face), facing out of it."""
+    _z0, (nu, nv), _t = back_face(cfg)
+    n, p = bd.Vector(0.0, nu, nv), bd.Vector(*back_point(0.0, 0.0, 0.0, cfg))
+    faces = [f for f in solid.faces() if f.geom_type == bd.GeomType.PLANE and f.normal_at().dot(n) > 0.999
+             and abs((f.center() - p).dot(n)) < 1e-6]
+    if len(faces) != 1:
+        raise ValueError(f"expected one face on the rear face's plane, got {len(faces)}")
+    return faces[0]
+
+
 def build_back_panel(cfg: ForearmConfig = DEFAULT):
-    """The back panel (forearm_roll_back_panel) in the module frame: a plate in the frame's step on the rear face (its
-    outer face on the rear line), as wide as the frame less side_clear, from gap over the step's bottom edge up to
-    side_clear inside the tower's octagon (its top and the facets at its top corners: tower_section); relieved where it passes over the turning shaft - run_gap off its rear face,
-    inside the bay's bore -; the U rim on its inner face down into the opening's lower part (it locates the
-    panel); a pocket for each magnet in its inner face; the grill's slots through it over the bay and the opening
-    (back_grill)."""
-    d, b, S = cfg.drive, cfg.drive.back, stack_positions(cfg)
+    """The back panel (forearm_roll_back_panel) in the module frame: the part in the frame's step on the rear face, as
+    wide as the frame less side_clear, from gap over the step's bottom edge up to side_clear inside the tower's octagon
+    (its top and the facets at its top corners: tower_section); the plate standing proud out of the rear face over it -
+    its sides the frame's side faces carried on, its top end and top corners the tower's facets, its outer outline
+    chamfered (proud_prism, lib/style.py EDGE_CHAMFER); behind the plate the room carried proud deep - the plate clear
+    of the turning shaft's rear face with no relief -, closed by the skirt (skirt_w, off the tower's facets too), the
+    posts round the magnets' pockets standing on the step's floor, the pockets where they were with the panel flush; the
+    grill's slots through it over the bay and the opening (back_grill). No locating rim."""
+    d, b = cfg.drive, cfg.drive.back
+    _z0, (nu, nv), _t = back_face(cfg)
+    out = (0.0, nu, nv)
     s_top, half = _back_top(cfg), d.block_x[1] - b.side_clear
-    body = _on_back(bd.Pos(0.0, (b.bottom + b.gap + s_top) / 2.0) * bd.Rectangle(2.0 * half, s_top - b.bottom - b.gap), 0.0, b.t, cfg)
-    body = body & _z_prism(tower_section(cfg, b.side_clear))
-    body = body - cylinder(d.bay_r, FAR, z0=S["z_shaft_end"] - d.run_gap)
-    rim = back_opening(cfg, b.rim_clear) - back_opening(cfg, b.rim_clear + b.rim_w)
-    rim = rim & bd.Pos(0.0, (b.rim_top + b.opening_bottom - 10.0) / 2.0) * bd.Rectangle(2.0 * FAR, b.rim_top - b.opening_bottom + 10.0)
-    body = body + _on_back(rim, b.t - NUDGE, b.rim_h + NUDGE, cfg)
+    rect = bd.Pos(0.0, (b.bottom + b.gap + s_top) / 2.0) * bd.Rectangle(2.0 * half, s_top - b.bottom - b.gap)
+    tower = _z_prism(tower_section(cfg, b.side_clear))
+    step = _on_back(rect, 0.0, b.t, cfg) & tower
+    into = 0.5                                                   # the prism's start behind the rear face (proud_prism)
+    chamfer = min(b.proud, EDGE_CHAMFER)
+    body = step + proud_prism(_on_back(rect, -b.proud, b.proud + into, cfg) & tower, out, chamfer, into)
+    depth = b.t - b.proud                                        # the plate's inner face, in from the rear face
+    outline = room_outline(body, back_point(0.0, 0.0, 0.0, cfg), out, (depth, b.t - NUDGE), b.skirt_w)   # off the sides, the
+    room = bd.extrude(outline.moved(bd.Location((0.0, -nu * depth, -nv * depth))), amount=b.proud + NUDGE, dir=(0.0, -nu, -nv))  # facets
+    post_r, sink = b.pocket_dia / 2.0 + b.skirt_w, depth - NUDGE
+    for x, s in b.magnet_points:
+        room = room - _on_back(bd.Pos(x, s) * bd.Circle(post_r), sink, b.proud + 2 * NUDGE, cfg)
+        for strip in post_bridges(outline, back_point(x, s, 0.0, cfg), post_r, b.post_join):
+            room = room - bd.extrude(strip.moved(bd.Location((0.0, -nu * sink, -nv * sink))), amount=b.proud + 2 * NUDGE, dir=(0.0, -nu, -nv))
+    body = body - room
     for x, s in b.magnet_points:
         body = body - _on_back(bd.Pos(x, s) * bd.Circle(b.pocket_dia / 2.0), b.t - b.pocket_depth, b.pocket_depth + NUDGE, cfg)
     return single_solid(body - back_grill(cfg))
