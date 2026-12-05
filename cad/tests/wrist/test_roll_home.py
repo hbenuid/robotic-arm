@@ -85,11 +85,13 @@ def _turned(shape, q: float):
 
 
 def test_the_home_angle():
-    """Home inside the travel near its lower end; the chip on +X at the face's middle; the magnet on the face's rim
-    -home_deg round from +X in the zero pose."""
-    assert PARAMS.WRIST_ROLL_HOME_DEG == H.home_deg == -165.0
-    lower = -PARAMS.WRIST_ROLL_LIMIT_DEG
-    assert lower < PARAMS.WRIST_ROLL_HOME_DEG < lower + 2.0
+    """Home inside the travel near its upper end (the design's lower: + is the motor's CW, lib/params.py
+    JOINT_DIRECTION, so the robot's angle is the design's home_deg negated); the chip on +X at the face's middle; the
+    magnet on the face's rim -home_deg round from +X in the zero pose."""
+    assert PARAMS.JOINT_DIRECTION["wrist_roll"] == -1
+    assert PARAMS.WRIST_ROLL_HOME_DEG == -H.home_deg == 165.0
+    upper = PARAMS.WRIST_ROLL_LIMIT_DEG
+    assert upper - 2.0 < PARAMS.WRIST_ROLL_HOME_DEG < upper
     assert home_hall_point() == pytest.approx((FACE_R + H.magnet_t + H.air + A3144_HALL_DEPTH, 0.0, home_face_z()))
     assert home_face_z() == pytest.approx((S["z_ring_end"] + S["z_face"]) / 2.0)
     assert home_magnet_deg() == 165.0
@@ -102,12 +104,13 @@ def test_the_home_angle():
 def test_the_switch_zone_runs_past_the_lower_end():
     """For both ends of the A3144's operate point: a strong field at the chip (5x the highest operate point, as the
     clipped sensors) and the switch's zone past the lower end by more than a magnet 1 mm off its mark turns it; the edge
-    homing stops at inside the travel."""
+    homing stops at inside the travel. In the design's angles (the module's): the robot's are these negated, its zone
+    past the upper end (lib/params.py JOINT_DIRECTION)."""
     assert GAP == pytest.approx(2.0)
     assert disc_magnet_bz(H.magnet_dia, H.magnet_t, 0.0, GAP) >= 5.0 * max(A3144_OPERATE_MT)
     half = [math.degrees(switch_half_width(H.magnet_dia, H.magnet_t, GAP, mt) / R_HALL) for mt in A3144_OPERATE_MT]
     assert half == pytest.approx([10.71, 8.62], abs=0.01)            # the most sensitive chip's zone, the least's
-    home, lower = PARAMS.WRIST_ROLL_HOME_DEG, -PARAMS.WRIST_ROLL_LIMIT_DEG
+    home, lower = H.home_deg, -PARAMS.WRIST_ROLL_LIMIT_DEG
     assert GLUE_DEG == pytest.approx(2.60, abs=0.01)
     assert home - min(half) <= lower - 5.0 - GLUE_DEG                 # 7.6 past the lower end, 5.0 with the magnet 1 mm off
     assert home + max(half) == pytest.approx(-154.29, abs=0.01)      # the edge homing stops at (the most sensitive chip)
@@ -208,7 +211,7 @@ def test_the_magnet_on_the_rim_over_the_chip_at_home(module):
     bb = magnet.bounding_box()
     assert (bb.min.Z, bb.max.Z) == pytest.approx((S["z_ring_end"], S["z_face"]), abs=1e-6)
     hall = Vector(*home_hall_point())
-    at_home = _turned(magnet, PARAMS.WRIST_ROLL_HOME_DEG).bounding_box()
+    at_home = _turned(magnet, H.home_deg).bounding_box()   # the module's angle (the robot's, negated)
     assert (at_home.center().Y, at_home.center().Z) == pytest.approx((hall.Y, hall.Z), abs=1e-3)
     assert hall.X - at_home.max.X == pytest.approx(GAP, abs=1e-3)
     (mx, my, mz), _rot = home_magnet_frame()
@@ -218,6 +221,6 @@ def test_the_magnet_on_the_rim_over_the_chip_at_home(module):
     kit = [Reach(_leaf(module, label)) for label in KIT]
     near = 5.0
     lim = PARAMS.WRIST_ROLL_LIMIT_DEG
-    for q in [-lim + 4.0 * i for i in range(int(2 * lim / 4.0) + 1)] + [lim, PARAMS.WRIST_ROLL_HOME_DEG, -158.0]:
+    for q in [-lim + 4.0 * i for i in range(int(2 * lim / 4.0) + 1)] + [lim, H.home_deg, -158.0]:
         near = nearest_under(rotor, kit, near, Location((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), q))
     assert near == pytest.approx(1.31, abs=0.02)

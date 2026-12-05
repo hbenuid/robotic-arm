@@ -579,6 +579,7 @@ function fillDefaults(st, u) {
     $("ref-quick").value = st.home_deg;
     $("home-rpm").value = Math.max(1, Math.floor(Math.min(5, cap) / 6 / st.gear_ratio / st.speed_factor));
     $("centre-search").value = round(Math.min(10, cap), 1);
+    $("centre-toward").value = st.home_deg > 0 ? "1" : "-1";   // toward the end the joint's switch is near
     $("centre-speed").value = round(Math.min(4, cap), 1);
   } else {
     $("sz-a").value = 180; $("sz-b").value = -180; $("sz-speed").value = Math.min(30, cap);

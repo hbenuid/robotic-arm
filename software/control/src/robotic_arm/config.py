@@ -34,11 +34,13 @@ class JointConfig:
 
     gear_ratio: output (joint) revolutions per motor revolution - the reciprocal of the CAD's reduction
     (cad/lib/params.py, motor revolutions per output revolution).
-    sign: +1 when the board's encoder counts up as the joint turns positive (the URDF's direction), -1 when it counts
-    down. Unconfirmed: +1 until measured on the arm.
+    sign: +1 when the board's encoder counts up as the joint turns positive, -1 when it counts down. A joint's positive
+    (the URDF's direction) is its motor turning clockwise seen from the motor's shaft end (cad/lib/params.py
+    JOINT_DIRECTION). Unconfirmed: +1 until measured on the arm (the dashboard's Direction check).
     limits_deg: the arm's own hard limits (the URDF's). A caller narrows them per run (joint.JointLimits); an
     experiment's numbers never go here.
-    home_deg: the joint angle at its home switch's edge - where the board's homing (0x91) puts its encoder zero.
+    home_deg: the joint angle where its home magnet stands over the sensor's chip - the middle of the switch's zone,
+    where centre homing puts it (the board's own homing, 0x91, stops at the zone's first edge, a few degrees off).
     can_id: the board's CanID; None = no board on the bus for this joint.
     """
 
@@ -54,10 +56,10 @@ class JointConfig:
 # that the boards carry them is unconfirmed.
 JOINTS: tuple[JointConfig, ...] = (
     #           name              can_id  gear_ratio  sign  limits_deg         home_deg
-    JointConfig("base_yaw",       0x01,   1 / 6,      +1,   (-175.0, 175.0),   -170.45), # BASE_YAW_RATIO 120T/20T belt; the limit an [ESTIMATE]
+    JointConfig("base_yaw",       0x01,   1 / 6,      +1,   (-175.0, 175.0),   170.45),  # BASE_YAW_RATIO 120T/20T belt; the limit an [ESTIMATE]
     JointConfig("shoulder_pitch", 0x02,   1 / 21,     +1,   (-120.0, 67.0),    -118.0),  # CYCLOIDAL_RATIO
     JointConfig("elbow_pitch",    0x03,   1 / 22.5,   +1,   (-47.0, 144.0),    -41.0),   # ELBOW_RATIO 5:1 gearbox, then 90T/20T
-    JointConfig("forearm_roll",   0x04,   1 / 4.5,    +1,   (-166.0, 166.0),   -162.5),  # FOREARM_ROLL_RATIO 90T/20T
+    JointConfig("forearm_roll",   0x04,   1 / 4.5,    +1,   (-166.0, 166.0),   162.5),   # FOREARM_ROLL_RATIO 90T/20T
     JointConfig("wrist_pitch",    0x05,   1 / 4.5,    +1,   (-150.0, 36.5),    -144.0),  # GT2_RATIO 90T/20T
-    JointConfig("wrist_roll",     0x06,   1 / 2,      +1,   (-166.0, 166.0),   -165.0),  # WRIST_ROLL_RATIO
+    JointConfig("wrist_roll",     0x06,   1 / 2,      +1,   (-166.0, 166.0),   165.0),   # WRIST_ROLL_RATIO
 )

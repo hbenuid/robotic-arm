@@ -254,7 +254,7 @@
       <parent>base_link</parent>
       <child>shoulder_link</child>
       <axis>
-        <xyz expressed_in="base_yaw">0 0 1</xyz>
+        <xyz expressed_in="base_yaw">0 0 -1</xyz>
         <limit>
           <lower>-3.054326</lower><upper>3.054326</upper>
           <effort>5</effort><velocity>1</velocity>
@@ -290,7 +290,7 @@
       <parent>elbow_link</parent>
       <child>forearm_link</child>
       <axis>
-        <xyz expressed_in="forearm_roll">0 0 1</xyz>
+        <xyz expressed_in="forearm_roll">0 0 -1</xyz>
         <limit>
           <lower>-2.897247</lower><upper>2.897247</upper>
           <effort>5</effort><velocity>1</velocity>
@@ -314,7 +314,7 @@
       <parent>wrist_pitch_link</parent>
       <child>wrist_roll_link</child>
       <axis>
-        <xyz expressed_in="wrist_roll">0 0 1</xyz>
+        <xyz expressed_in="wrist_roll">0 0 -1</xyz>
         <limit>
           <lower>-2.897247</lower><upper>2.897247</upper>
           <effort>1</effort><velocity>2</velocity>

@@ -232,6 +232,42 @@ def test_the_motor_control_table_matches_the_cad():
         assert math.isclose(row.home_deg, home, abs_tol=1e-6), f"{name}: home {row.home_deg}, the CAD's {home}"
 
 
+@pytest.mark.slow
+def test_each_joints_plus_is_its_motor_turning_cw_seen_from_the_shaft_end():
+    """A joint's + is its motor turning clockwise seen from the motor's shaft end (lib/params.py JOINT_DIRECTION, the
+    URDF's axis 0 0 direction). Every drive turns its output the way its motor turns (robot/AGENTS.md), so motor CW - a
+    turn about -shaft - is the joint's + where -shaft runs along its + axis (direction x axis_w). The shaft points from
+    the motor's body toward the part on it: its 20T, or the cycloidal drive's shell."""
+    from assemblies import _occurrences as O
+
+    def centre(rows):
+        boxes = [O.place_world_at(part, world).bounding_box().center() for part, _, world in rows]
+        return np.mean([[c.X, c.Y, c.Z] for c in boxes], axis=0)
+
+    def rows(key, needle=None):
+        found = O.world_rows(key)
+        return found if needle is None else [r for r in found if needle in r[0]][:1]
+
+    shafts = {   # joint: (its motor, the part on the motor's shaft)
+        "base_yaw": (rows("nema17_48mm#1"), rows("gt2_pulley_20t#3")),
+        "shoulder_pitch": (rows("cycloidal_drive#1:stator", "nema17"), rows("cycloidal_drive#1:rotor")),
+        "elbow_pitch": (rows("nema17_40mm#2"), rows("gt2_pulley_20t_8mm#1")),
+        "forearm_roll": (rows("forearm_roll_drive#1", "nema17"), rows("forearm_roll_drive#1", "20t")),
+        "wrist_pitch": (rows("nema17_40mm#3"), rows("gt2_pulley_20t#4")),
+        "wrist_roll": (rows("wrist_roll_drive#1", "pancake"), rows("wrist_roll_drive#1", "20t")),
+    }
+    joints = {j.name: j for j in F.JOINTS}
+    assert sorted(shafts) == sorted(PARAMS.JOINT_DIRECTION) == sorted(j for j in joints if joints[j].type == "revolute")
+    for name, (motor, driven) in shafts.items():
+        assert motor and driven, name
+        shaft = centre(driven) - centre(motor)
+        shaft /= np.linalg.norm(shaft)
+        j = joints[name]
+        assert j.direction == PARAMS.JOINT_DIRECTION[name], name
+        plus = j.direction * np.asarray(j.axis_w)
+        assert float(shaft @ plus) < -0.99, f"{name}: its motor's CW turns it toward - (direction {j.direction})"
+
+
 def _hom(xyz, rpy):
     R = RF.matrix_from_rpy(*rpy)
     return [[*R[i], xyz[i]] for i in range(3)] + [[0, 0, 0, 1]]

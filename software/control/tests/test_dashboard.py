@@ -890,7 +890,8 @@ def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     assert r.status == "done", r.error
     middle = (lo + hi) / 2                               # -51 deg of the joint from the shaft's zero
     assert bench.to_value(round(middle)) == pytest.approx(-41.0, abs=0.05)   # home_deg, at the middle
-    assert bench.value_now() == pytest.approx(-41.0, abs=0.1)                # and the joint sits there
+    here = bench.to_value(known(bench.fresh_counts()))   # read now: the last poll can predate the move's end
+    assert here == pytest.approx(-41.0, abs=0.1)                             # and the joint sits there
     on1, off1, on2, off2 = (row[2] for row in r.rows[:4])
     assert (on1, off1, on2, off2) == pytest.approx((-31, -51, -51, -31), abs=0.3)   # the zone's ends, no hysteresis
     assert bench.reference.startswith("centre homed")

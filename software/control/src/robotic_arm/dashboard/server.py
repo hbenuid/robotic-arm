@@ -294,7 +294,8 @@ def find_can_port() -> str:
 
 def fake_boards(channel: str):  # -> FakeBoards
     """Simulated boards for --fake: one per joint at its config id, moving in time, its home switch's zone running
-    20 deg past home_deg toward the joint's lower end (the shaft's zero is the joint at 0 deg)."""
+    20 deg past home_deg toward the joint's end it is near - the lower end, or the upper where home_deg is positive
+    (the shaft's zero is the joint at 0 deg)."""
     from robotic_arm.fake import FakeBoard, FakeBoards
     from robotic_arm.joint import Joint
 
@@ -304,7 +305,7 @@ def fake_boards(channel: str):  # -> FakeBoards
             continue
         joint = Joint(cfg)
         edge = round(cfg.sign * cfg.home_deg * joint.counts_per_deg)
-        far = round(cfg.sign * (cfg.home_deg - 20) * joint.counts_per_deg)
+        far = round(cfg.sign * (cfg.home_deg + (20 if cfg.home_deg > 0 else -20)) * joint.counts_per_deg)
         boards.append(FakeBoard(cfg.can_id, simulate=True, switch_zone=(min(edge, far), max(edge, far)), io=1))
     return FakeBoards(channel, boards)
 
