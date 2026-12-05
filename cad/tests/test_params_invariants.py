@@ -99,7 +99,8 @@ def test_belt_motor_and_mks_board_track_reference():
     assert lo == -47.0 and hi == 144.0                                   # the roll frame comes within 1 mm of the elbow motor's board past
     #                                                                      the lower; the wrist motor's board's plug room reaches the base past the upper
     assert 0.0 < p.ELBOW_GRIPPER_FREE_DEG < hi                           # the gripper can reach the upper arm only past it
-    assert p.WRIST_PITCH_LIMITS_DEG == (-150.0, 38.0)                    # the gripper on the wrist's outer side: the long range bends it down
+    assert p.WRIST_PITCH_LIMITS_DEG == (-150.0, 36.5)                    # the gripper on the wrist's outer side: the long range bends it down;
+    #                                                                      the upper keeps the back panel 1 mm off the wrist motor's board
     assert p.ELBOW_ROLL_OFFSET == 74.0 and p.FOREARM_ROLL_BELT_LENGTH == 280   # the elbow offset: the roll drive's centre distance, its stock belt round its idler
     assert closed_belt_length(p.ELBOW_ROLL_OFFSET, GT2_PULLEY_90T_TEETH, GT2_PULLEY_20T_TEETH) < p.FOREARM_ROLL_BELT_LENGTH
     assert p.FOREARM_ROLL_MOTOR_XY == (0.0, -p.ELBOW_ROLL_OFFSET)                                      # the roll motor on the elbow axis

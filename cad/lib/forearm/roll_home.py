@@ -1,7 +1,7 @@
 """build123d builder of the forearm_roll home sensor's carrier (lib/forearm/params.py RollHomeParams;
 parts/joints/roll_home_carrier), in the module frame of forearm_roll_drive: the KY-003's plate behind the roll shaft, a
-leg back out of the bay's bore, a strip down the back panel's opening's floor to its bottom, the notch the panel's rim
-keys, the tube that plugs into the frame's wire hole (lib/forearm/roll.py home_*). Imported explicitly by the part, so
+leg back out of the bay's bore, a strip down the back panel's opening's floor to its bottom, the notch where the panel's
+retired locating rim sat (notch_*), the tube that plugs into the frame's wire hole (lib/forearm/roll.py home_*). Imported explicitly by the part, so
 importing lib.forearm never pulls in OCCT."""
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def build_home_carrier(cfg: ForearmConfig = DEFAULT):
     (the strip's x span - plate_x with the chip at strip_deg -, plate_w, plate_t) with its 2 M2 teardrop holes (peaks toward +X: up as it prints on its -X side) and the
     slot under the chip's leads' tails, a pocket under each M2's head; the leg - the hull of the plate's lower edge and the strip's top end on the
     floor's plane inside the bay's bore (knee_s); the strip down the opening's floor to floor_gap off its bottom wall; the
-    rim's notch - a lip under the back panel's rim's bottom run and a block beside it, key_gap off it -; a boss round the
+    notch - a lip under where the back panel's retired rim ran (notch_*) and a block beside it, key_gap off it -; a boss round the
     tube's root; the tube (tube_od) down and back along the wire hole's axis, its bore (tube_id) the lead's way, from the
     boss's upper face out through the tube's end. Every part of it spans the strip's x (home_strip_x), the tube flush
     with its -X side."""
@@ -50,8 +50,8 @@ def build_home_carrier(cfg: ForearmConfig = DEFAULT):
     knee = [back_point(x, s, dd, cfg) for x in (x0, x1) for s in h.knee_s for dd in (d0, d1)]
     leg = hull_solid([(p.position.X, p.position.Y, p.position.Z) for p in edge] + knee)
     strip = _on_floor((x0, x1), (s0, h.knee_s[1]), (d0, d1), cfg)
-    rim_top = b.t + b.rim_h
-    s_in = b.opening_bottom + b.rim_clear + b.rim_w + h.key_gap
+    rim_top = h.notch_depth                                       # where the panel's retired rim's run reached
+    s_in = b.opening_bottom + h.notch_s + h.key_gap
     lip = _on_floor((x0, x1), (s0, s_in - h.key_gap - 0.1), (rim_top + h.key_gap, d0 + 0.5), cfg)
     block = _on_floor((x0, x1), (s_in, s_in + h.key_block), (rim_top - 1.2, d0 + 0.5), cfg)
     boss = _on_floor((x0, x1), (s0, s0 + 6.0), (rim_top + h.key_gap, d1), cfg)

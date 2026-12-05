@@ -2,8 +2,9 @@
 the roll shaft, in the roll frame's bay under the back panel, and a Ø6 x 2 N52 magnet pressed to the floor of its pocket
 in the shaft's rear face (cut for a Ø6 x 3: the magnet 1.0 in from the face), which stands over the chip at
 FOREARM_ROLL_HOME_DEG (lib/params.py). The carrier sits on the back panel's
-opening's floor, its tube in the frame's wire hole (which runs on into the motor's pocket behind the board's cover),
-the panel's rim in its notch.
+opening's floor, its tube in the frame's wire hole (which runs on into the motor's pocket behind the board's cover), a
+notch where the back panel's retired locating rim sat - the panel has none since it stands proud, so nothing holds the
+carrier down, and the carrier is not the bracket on the arm (docs/open_issues.md, the home brackets).
 
 The home angle is where the switch's zone sits: it must run on past the lower end of the travel for every operate point
 the A3144 may have (lib/sensors.py A3144_OPERATE_MT, switch_half_width()) - by more than the carrier can sit off its
@@ -50,7 +51,7 @@ D, S = DEFAULT.drive, stack_positions(DEFAULT)
 H, B = D.home, D.back
 RECESS = H.pocket_depth - H.magnet_t               # the magnet's pole face in from the shaft's rear face
 GAP = H.air + RECESS + A3144_HALL_DEPTH            # the magnet's pole face .. the hall element, at home
-PLAY_DEG = math.degrees(0.3 / H.chip_r)            # the carrier 0.3 off its place (its play round the tube, the rim's notch)
+PLAY_DEG = math.degrees(0.3 / H.chip_r)            # the carrier 0.3 off its place (its play round the tube)
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
     "roll_home_carrier": (1, 1978.386, (-13.555236, -50.725974, -28.349209), (11.0, 55.065034, 24.979209)),
@@ -186,9 +187,9 @@ def test_the_carrier_holes_and_tube():
 @pytest.mark.slow
 def test_the_sensor_fits(module):
     """In the module: nothing of the sensor overlaps anything; the carrier on the opening's floor, the KY-003 on its
-    plate, the screws' heads under it, the nuts on the board; the closed panel's rim key_gap off the carrier (its notch)
-    and the KY-003 3.4 or more off the panel (3.41: its header's pin tails, the board 0.64 nearer at home_deg -162.5); the wire hole open from the opening's floor along the tube to the motor's
-    pocket, the tube in it."""
+    plate, the screws' heads under it, the nuts on the board; the back panel - standing proud, no rim - 3.8 or more off
+    the carrier (3.83) and 6.4 or more off the KY-003 (6.41: its header's pin tails, the board 0.64 nearer at home_deg
+    -162.5); the wire hole open from the opening's floor along the tube to the motor's pocket, the tube in it."""
     kit = {label: _leaf(module, label) for label in KIT}
     others = [c for c in module.children if c.label not in KIT and c.label != "roll_home_magnet"]
     frame = _leaf(module, "forearm_roll_block")
@@ -201,8 +202,8 @@ def test_the_sensor_fits(module):
     assert closest_points(kit["roll_home_board_nuts"], ky).distance < 0.01
     assert closest_points(kit["roll_home_board_screws"], carrier).distance < 0.01
     panel = _leaf(module, "forearm_roll_back_panel")
-    assert closest_points(carrier, panel).distance == pytest.approx(H.key_gap, abs=1e-3)
-    assert closest_points(ky, panel).distance >= 3.4
+    assert closest_points(carrier, panel).distance >= 3.8
+    assert closest_points(ky, panel).distance >= 6.4
     assert closest_points(ky, frame).distance >= 7.8             # 7.93: the bay's wall
     p, u, n = home_wire_axis()
     for t in [n * i / 10.0 for i in range(11)] + [n + H.wire_past * 0.5]:
