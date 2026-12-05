@@ -90,6 +90,12 @@ class Routine:
                     "rows": self.rows[-2000:], "row_count": len(self.rows), "summary": self.summary,
                     "chart": self.chart, "error": self.error, "started": self.started, "finished": self.finished}
 
+    def brief(self) -> dict[str, Any]:
+        """What a motor's card carries of its test: the Homing tab shows each joint's homing as it runs."""
+        with self.lock:
+            return {"kind": self.kind, "title": self.title, "status": self.status, "progress": self.progress,
+                    "error": self.error, "summary": list(self.summary)}
+
     def csv(self) -> str:
         buf = io.StringIO()
         out = csv.writer(buf)
@@ -639,8 +645,9 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
         raise Refused("centre homing sets the joint's home angle: switch to joint mode")
     toward = -1 if _num(p, "toward", -1, -1, 1) < 0 else 1
     on = int(_num(p, "trigger", 0, 0, 1))      # IN_1's level while the switch sees the magnet (a KY-003: low)
-    search = _num(p, "search_speed", 10, 0.01)
-    speed = _num(p, "speed", 4, 0.01)
+    cap = bench.speed_cap()   # each joint at no more than its own speed limit (the Homing tab asks one pair of all)
+    search = min(_num(p, "search_speed", 10, 0.01), cap)
+    speed = min(_num(p, "speed", 4, 0.01), cap)
     acc = int(_num(p, "acc", bench.profile.acc, 0, 255))
     cfg = bench.joint_config
     lo, hi = cfg.limits_deg
