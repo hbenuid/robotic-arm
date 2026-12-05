@@ -179,7 +179,7 @@ def urdf_draft() -> str:
                 f'    <parent link="{j.parent}" />', f'    <child link="{j.child}" />',
                 f'    <origin xyz="{fmt(xyz[0])} {fmt(xyz[1])} {fmt(xyz[2])}" rpy="{fmt(rpy[0])} {fmt(rpy[1])} {fmt(rpy[2])}" />']
         if j.type != "fixed":
-            out += ['    <axis xyz="0 0 1" />',
+            out += [f'    <axis xyz="0 0 {j.direction}" />',
                     f'    <limit lower="{fmt(j.lower)}" upper="{fmt(j.upper)}" effort="{fmt(j.effort)}" velocity="{fmt(j.velocity)}" />']
         if j.mimic:
             out.append(f'    <mimic joint="{j.mimic[0]}" multiplier="{fmt(j.mimic[1])}" offset="{fmt(j.mimic[2])}" />')
@@ -218,7 +218,7 @@ def sdf_draft() -> str:
                 f'      <pose relative_to="{j.parent}">{fmt(xyz[0])} {fmt(xyz[1])} {fmt(xyz[2])} {fmt(rpy[0])} {fmt(rpy[1])} {fmt(rpy[2])}</pose>',
                 f'      <parent>{j.parent}</parent>', f'      <child>{j.child}</child>']
         if j.type != "fixed":
-            out += ['      <axis>', f'        <xyz expressed_in="{j.name}">0 0 1</xyz>',
+            out += ['      <axis>', f'        <xyz expressed_in="{j.name}">0 0 {j.direction}</xyz>',
                     '        <limit>', f'          <lower>{fmt(j.lower)}</lower><upper>{fmt(j.upper)}</upper>',
                     f'          <effort>{fmt(j.effort)}</effort><velocity>{fmt(j.velocity)}</velocity>',
                     '        </limit>']
@@ -265,8 +265,9 @@ def check_urdf(path: pathlib.Path, tol_m=1e-6, tol_rad=1e-6, rel_inertia=1e-3) -
             problems.append(f"{j.name}: parent/child mismatch")
         if j.type != "fixed":
             ax = el.find("axis")
-            if ax is None or _floats(ax.get("xyz")) != [0.0, 0.0, 1.0]:
-                problems.append(f"{j.name}: axis must be 0 0 1 (frames put Z on the axis)")
+            if ax is None or _floats(ax.get("xyz")) != [0.0, 0.0, float(j.direction)]:
+                problems.append(f"{j.name}: axis must be 0 0 {j.direction} (frames put Z on the axis; a joint's + is "
+                                "its motor's CW seen from the shaft end: robot/frames.py Joint.direction)")
             lim = el.find("limit")
             for attr, want in (("lower", j.lower), ("upper", j.upper), ("effort", j.effort), ("velocity", j.velocity)):
                 if lim is None or abs(float(lim.attrib[attr]) - want) > 1e-6:
@@ -326,6 +327,9 @@ def check_sdf(path: pathlib.Path, tol=1e-6) -> list[str]:
         if max(abs(a - b) for a, b in zip(vals[:3], xyz, strict=True)) > tol or max(abs(math.remainder(a - b, 2 * math.pi)) for a, b in zip(vals[3:], rpy, strict=True)) > tol:
             problems.append(f"{j.name}: pose {vals} != {[round(v, 6) for v in (*xyz, *rpy)]}")
         if j.type != "fixed":
+            ax = el.find("axis/xyz")
+            if ax is None or ax.text is None or _floats(ax.text) != [0.0, 0.0, float(j.direction)]:
+                problems.append(f"{j.name}: axis xyz must be 0 0 {j.direction} (robot/frames.py Joint.direction)")
             lim = el.find("axis/limit")
             for tag, want in (("lower", j.lower), ("upper", j.upper), ("effort", j.effort), ("velocity", j.velocity)):
                 if lim is None or abs(float(lim.findtext(tag, "")) - want) > 1e-6:
@@ -354,11 +358,11 @@ def main(argv=None) -> int:
                 print("  -", p)
             rc |= bool(probs)
         return rc
-    print("joints (origin in the parent link frame; axis = joint-frame Z):")
+    print("joints (origin in the parent link frame; axis = joint-frame Z, -Z where the direction is -1):")
     for j in F.JOINTS:
         xyz, rpy = joint_origin(j)
         print(f"  {j.name:12s} {j.type:9s} {j.parent:16s}-> {j.child:16s} xyz={[round(v, 4) for v in xyz]} m  "
-              f"rpy={[round(v, 4) for v in rpy]} rad  limits=[{j.lower:.3f}, {j.upper:.3f}]")
+              f"rpy={[round(v, 4) for v in rpy]} rad  axis=0 0 {j.direction}  limits=[{j.lower:.3f}, {j.upper:.3f}]")
     print("links (mass, COM in the link frame, principal inertia diagonal):")
     for link in F.LINK_ORDER:
         if not F.LINKS[link]:

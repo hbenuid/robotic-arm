@@ -894,7 +894,8 @@ def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     on1, off1, on2, off2 = (row[2] for row in r.rows[:4])
     assert (on1, off1, on2, off2) == pytest.approx((-31, -51, -51, -31), abs=0.3)   # the zone's ends, no hysteresis
     assert bench.reference.startswith("centre homed")
-    assert bench.limit_view()["max"] == pytest.approx(100 + 10, abs=0.01)   # the same spot, now in the joint's angles
+    assert bench.limit_view()["max"] == pytest.approx(100 + 10, abs=0.1)    # the same spot, now in the joint's angles
+    #                                                    (the middle, from four sampled edges, varies by a few 0.01 deg)
     assert any("centre homing" in f for f in bench.findings)
 
 

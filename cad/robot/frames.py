@@ -210,12 +210,16 @@ class Joint:
     velocity: float = 0.0         # rad/s or m/s  [ESTIMATE]
     mimic: tuple | None = None    # (joint, multiplier, offset)
     notes: str = ""
+    direction: int = 1            # the joint's + about +1: axis_w (the frame's Z), -1: -axis_w - the URDF's axis
+    #                               "0 0 direction"; a joint's + is its motor's CW seen from its shaft end (lib/params.py
+    #                               JOINT_DIRECTION), the frame stays on the design's axis
 
 
 DEG = math.pi / 180.0
 JOINTS: list[Joint] = [
     Joint("base_yaw", "revolute", "base_link", "shoulder_link", BASE_YAW_ORIGIN, U, BASE_FORWARD,
           -PARAMS.BASE_YAW_LIMIT_DEG * DEG, PARAMS.BASE_YAW_LIMIT_DEG * DEG, PARAMS.ARM_JOINT_EFFORT_NM, PARAMS.ARM_JOINT_VELOCITY_RAD_S,
+          direction=PARAMS.JOINT_DIRECTION["base_yaw"],
           notes="j1_coupler (carrying the cycloidal drive's stator) turns on the base in the bearing_6806#1 / #2 pair and stands "
                 "on the thrust bearing in its groove (washer_as6590#1, bearing_axk6590#1, washer_as6590#2), held down by "
                 "the GT2 120T bolted to its stub's end under the lower bearing (gt2_pulley_120t#1); belt-driven (BASE_YAW_RATIO) by "
@@ -223,10 +227,12 @@ JOINTS: list[Joint] = [
                 "[its CAN id (software/control/src/robotic_arm/config.py JOINTS): unconfirmed]"),
     Joint("shoulder_pitch", "revolute", "shoulder_link", "upper_arm_link", SHOULDER_ORIGIN, N, SHOULDER_TO_ELBOW_INPLANE,
           PARAMS.SHOULDER_PITCH_LIMITS_DEG[0] * DEG, PARAMS.SHOULDER_PITCH_LIMITS_DEG[1] * DEG, PARAMS.ARM_JOINT_EFFORT_NM, PARAMS.ARM_JOINT_VELOCITY_RAD_S,
+          direction=PARAMS.JOINT_DIRECTION["shoulder_pitch"],
           notes="the 21:1 cycloidal drive (CYCLOIDAL_RATIO, its own NEMA 17 x 48 + MKS board): the j1_coupler fork holds its "
                 "hub and motor, its shell - the output, turning with the motor - is bolted to j1_link [which CAN id: unconfirmed]"),
     Joint("elbow_pitch", "revolute", "upper_arm_link", "elbow_link", ELBOW_ORIGIN, N, ELBOW_TO_WRIST_INPLANE,
           PARAMS.ELBOW_PITCH_LIMITS_DEG[0] * DEG, PARAMS.ELBOW_PITCH_LIMITS_DEG[1] * DEG, PARAMS.ARM_JOINT_EFFORT_NM, PARAMS.ARM_JOINT_VELOCITY_RAD_S,
+          direction=PARAMS.JOINT_DIRECTION["elbow_pitch"],
           notes="GT2 90T pulley + the roll drive's frame (its stator) at the elbow, turning in the bearing_6806#3 / #4 pair; "
                 "belt-driven (ELBOW_RATIO, two stages: the 5:1 gearbox, then the belt) by nema17_40mm#2 + mks_servo42d#2 on "
                 "eg17_g5_gearbox#1, the gearbox on the web across j1_link's motor hole, on the arm's +N side (lib/mounts.py) "
@@ -234,6 +240,7 @@ JOINTS: list[Joint] = [
     # the roll: Z along the forearm (its child link's long direction IS the axis), so X = N, the pitch-axis direction
     Joint("forearm_roll", "revolute", "elbow_link", "forearm_link", FOREARM_ROLL_ORIGIN, FOREARM_ROLL_AXIS, N,
           -PARAMS.FOREARM_ROLL_LIMIT_DEG * DEG, PARAMS.FOREARM_ROLL_LIMIT_DEG * DEG, PARAMS.ARM_JOINT_EFFORT_NM, PARAMS.ARM_JOINT_VELOCITY_RAD_S,
+          direction=PARAMS.JOINT_DIRECTION["forearm_roll"],
           notes="the forearm roll drive (assemblies/forearm_roll_drive.py, FOREARM_ROLL_RATIO 4.5): j2_link's wall bolts onto "
                 "the roll pulley's 90T ring; its axis ELBOW_ROLL_OFFSET across the elbow axis (an elbow offset); belt-driven "
                 "by the drive's own nema17_40mm + mks_servo42d on the elbow axis, in the roll frame's pocket "
@@ -241,10 +248,12 @@ JOINTS: list[Joint] = [
                 "no printed hard stop: +/- FOREARM_ROLL_LIMIT_DEG is the software's"),
     Joint("wrist_pitch", "revolute", "forearm_link", "wrist_pitch_link", WRIST_PITCH_ORIGIN, WRIST_PITCH_AXIS, WRIST_ROLL_AXIS,
           PARAMS.WRIST_PITCH_LIMITS_DEG[0] * DEG, PARAMS.WRIST_PITCH_LIMITS_DEG[1] * DEG, PARAMS.ARM_JOINT_EFFORT_NM, PARAMS.ARM_JOINT_VELOCITY_RAD_S,
+          direction=PARAMS.JOINT_DIRECTION["wrist_pitch"],
           notes="GT2 90T pulley + J3-coupler at the wrist, turning in the bearing_6806#5 / #6 pair; belt-driven by nema17_40mm#3 + mks_servo42d#3 on "
                 "j2_link's web (lib/mounts.py) [which CAN id: unconfirmed]"),
     Joint("wrist_roll", "revolute", "wrist_pitch_link", "wrist_roll_link", WRIST_ROLL_ORIGIN, WRIST_ROLL_AXIS, JAW_TRAVEL,
           -PARAMS.WRIST_ROLL_LIMIT_DEG * DEG, PARAMS.WRIST_ROLL_LIMIT_DEG * DEG, PARAMS.WRIST_EFFORT_NM, PARAMS.WRIST_VELOCITY_RAD_S,
+          direction=PARAMS.JOINT_DIRECTION["wrist_roll"],
           notes="the wrist roll drive (assemblies/wrist_roll_drive.py, WRIST_ROLL_RATIO 2): the gripper's connector bolts to its "
                 "pulley's face; belt-driven by the NEMA17 pancake + its mks_servo42d on the wrist_pitch axis, WRIST_ROLL_OFFSET "
                 "across (a wrist offset) [which CAN id: unconfirmed]; no printed hard stop: +/- "

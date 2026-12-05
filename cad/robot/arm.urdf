@@ -249,7 +249,7 @@
     <parent link="base_link" />
     <child link="shoulder_link" />
     <origin xyz="0 0 0.19051" rpy="0 0 0" />
-    <axis xyz="0 0 1" />
+    <axis xyz="0 0 -1" />
     <limit lower="-3.054326" upper="3.054326" effort="5" velocity="1" />
   </joint>
   <joint name="shoulder_pitch" type="revolute">
@@ -270,7 +270,7 @@
     <parent link="elbow_link" />
     <child link="forearm_link" />
     <origin xyz="0.000001 -0.074 0.02" rpy="3.141593 -1.570795 0" />
-    <axis xyz="0 0 1" />
+    <axis xyz="0 0 -1" />
     <limit lower="-2.897247" upper="2.897247" effort="5" velocity="1" />
   </joint>
   <joint name="wrist_pitch" type="revolute">
@@ -284,7 +284,7 @@
     <parent link="wrist_pitch_link" />
     <child link="wrist_roll_link" />
     <origin xyz="0.026448 0.048588 0.013002" rpy="-1.570799 -0.055538 -1.570796" />
-    <axis xyz="0 0 1" />
+    <axis xyz="0 0 -1" />
     <limit lower="-2.897247" upper="2.897247" effort="1" velocity="2" />
   </joint>
   <joint name="jaw_a" type="prismatic">

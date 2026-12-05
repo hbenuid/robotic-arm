@@ -412,14 +412,23 @@ COUPLER_PLATE_NUTS_MASS_G = STEEL_DENSITY * _SPLIT_BOLTS * nut_volume(M4_NUT)   
 # The [ESTIMATE] joint limits and the actuator ratings are PLACEHOLDERS until measured on the hardware (the [DESIGN]
 # limits are set by the sweeps and, for the rolls, the cables through them); the URDF and SDF are checked against these by
 # tools/robot/derive.py --check.
+# Which way is +: a joint's + is its motor turning clockwise seen from the motor's shaft end (the user's choice). Every
+# drive turns its output the way its motor turns (robot/AGENTS.md), so where a motor's shaft points along its joint's
+# design axis (robot/frames.py axis_w) - base_yaw's (up), forearm_roll's (toward the wrist), wrist_roll's (toward the
+# tool) - its CW turns the joint about -axis_w: those joints turn about -axis_w (the URDF's axis "0 0 -1"), and their
+# home angles below are the design's own (the magnet's and the chip's angles in their modules, which stay) negated. The
+# other three motors' shafts point against their axes. tests/test_robot.py checks each shaft against its axis.
+JOINT_DIRECTION = {"base_yaw": -1, "shoulder_pitch": 1, "elbow_pitch": 1, "forearm_roll": -1, "wrist_pitch": 1,
+                   "wrist_roll": -1}
 BASE_YAW_LIMIT_DEG = 175.0        # [ESTIMATE] symmetric +/- range; j1_coupler (carrying the drive's stator) turns on the base
 # base_yaw's home: the angle where the magnet in the 120T's outer face (lib/pulley/params.py YAW_MAGNET_DEG) stands over
-# the KY-003's chip under it (lib/base/params.py YawHomeParams) - the middle of the switch's zone, its edge toward + is
-# where homing (turning toward -) stops; the zone runs on past the - end and stops short of the + end, 10 deg on round
-# the circle (tests/base/test_yaw_home.py). The software homes on that edge (robot/AGENTS.md).
+# the KY-003's chip under it (lib/base/params.py YawHomeParams) - the middle of the switch's zone, its edge toward - is
+# where homing (turning toward +) stops; the zone runs on past the + end and stops short of the - end, 10 deg on round
+# the circle (tests/base/test_yaw_home.py). The design's own angle (yaw_magnet_deg - chip_deg, -170.45) negated:
+# JOINT_DIRECTION. The software homes there (robot/AGENTS.md).
 from lib.yaw_coupler.layout import yaw_magnet_deg as _yaw_magnet_deg  # noqa: E402
 
-BASE_YAW_HOME_DEG = round(_yaw_magnet_deg(_YAW_COUPLER) - _BASE.home.chip_deg, 6)   # -170.45
+BASE_YAW_HOME_DEG = JOINT_DIRECTION["base_yaw"] * round(_yaw_magnet_deg(_YAW_COUPLER) - _BASE.home.chip_deg, 6)   # 170.45
 # the 21:1 cycloidal drive (CYCLOIDAL_RATIO) between j1_coupler and j1_link: (lower, upper); the upper - the arm pitched
 # down in front - stops 2.5 deg before the upper arm, rising off the drive's middle, reaches j1_coupler's disc (69.5 deg;
 # inside its 1 mm running gap from 68.6 - tests/test_sweeps.py), the lower is an [ESTIMATE] (the upper arm reaches the
@@ -469,15 +478,17 @@ WRIST_PITCH_HOME_DEG = _FOREARM.home.home_deg   # -144
 FOREARM_ROLL_LIMIT_DEG = 166.0    # [DESIGN]
 # forearm_roll's home: where the magnet pressed into the roll shaft's rear face (lib/forearm/params.py RollHomeParams)
 # stands over the KY-003's chip on its carrier in the frame's bay - the middle of the switch's zone, which runs on past
-# the lower end (the edge toward + is where homing, turning toward -, stops: tests/forearm/test_roll_home.py)
-FOREARM_ROLL_HOME_DEG = _FOREARM.drive.home.home_deg   # -162.5
+# the upper end (the edge toward - is where homing, turning toward +, stops: tests/forearm/test_roll_home.py). The
+# design's own angle (RollHomeParams.home_deg, -162.5) negated: JOINT_DIRECTION.
+FOREARM_ROLL_HOME_DEG = JOINT_DIRECTION["forearm_roll"] * _FOREARM.drive.home.home_deg   # 162.5
 # the wrist roll: in software only - no printed hard stop, the shaft turns free all the way round (tests/test_sweeps.py);
 # short of a half turn either way, which keeps the gripper servo's cable through the rotor from winding
 WRIST_ROLL_LIMIT_DEG = 166.0      # [DESIGN] the pancake through 2 : 1 (not CAN-driven yet)
 # wrist_roll's home: where the magnet glued on the roll pulley face's rim (lib/wrist/params.py WristRollHomeParams)
 # stands over the KY-003's chip on its fin beside the face - the middle of the switch's zone, which runs on past the
-# lower end (the edge toward + is where homing, turning toward -, stops: tests/wrist/test_roll_home.py)
-WRIST_ROLL_HOME_DEG = _WRIST.roll.home.home_deg   # -165
+# upper end (the edge toward - is where homing, turning toward +, stops: tests/wrist/test_roll_home.py). The design's
+# own angle (WristRollHomeParams.home_deg, -165) negated: JOINT_DIRECTION.
+WRIST_ROLL_HOME_DEG = JOINT_DIRECTION["wrist_roll"] * _WRIST.roll.home.home_deg   # 165
 JAW_TRAVEL_MM = _GRIPPER.layout.travel_x   # [DESIGN] 10.5: each jaw's +/- travel from zero (the racks centred, the jaws
 #                                 23 apart) - the racks' posts stop at the slots' ends at 10.84 opening, 10.86 closing
 #                                 (lib/gripper/params.py LayoutParams)

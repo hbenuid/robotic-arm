@@ -54,7 +54,10 @@ one new board on the bus at a time: they all ship as id 1.
 - `JOINTS`: one `JointConfig` per joint, holding its CAN id, `gear_ratio`, `sign`, hard limits and home angle. The
   ratios, limits and home angles are the CAD's (`cad/lib/params.py`), and `cad/tests/test_robot.py` fails if they
   drift. `gear_ratio` is **output turns per motor turn**, the reciprocal of the CAD's reductions (`1 / 22.5` for
-  the elbow). A joint with no board on the bus gets `can_id=None`.
+  the elbow). A joint with no board on the bus gets `can_id=None`. A joint's **+ is its motor turning clockwise seen
+  from the motor's shaft end** (`cad/lib/params.py JOINT_DIRECTION`); `sign` says which way that board's encoder
+  counts as it does: +1 up, -1 down. base_yaw's, forearm_roll's and wrist_roll's homes sit near their + ends
+  (170.45, 162.5, 165), the others' near their - ends.
 - `CAN_INTERFACE`, `CAN_BITRATE`: the dashboard's defaults. It finds the CANable's serial port itself.
 - `DEFAULT_ACC`, `REPLY_TIMEOUT_S`, `ENCODER_COUNTS_PER_REV`: usually left alone.
 
@@ -101,7 +104,7 @@ current, angle error), with position and speed graphed, and every CAN frame in a
   work mode, microsteps, interpolation, current and holding current; its PID gains (firmware V1.0.8+); the graph's
   speed from the encoder or the board, the commanded speed over it, and 20 / 10 / 5 ms sampling;
 - home it (Setup → Homing). **Centre of the switch**, the default: the dashboard turns toward the switch (Find
-  °/s), backs off, passes slowly through it one way and back (Measure °/s, IN_1 read every 10 ms) and sets the
+  °/s; Toward starts at the end the joint's home is near), backs off, passes slowly through it one way and back (Measure °/s, IN_1 read every 10 ms) and sets the
   joint's `home_deg` at the middle of the four places it turned on and off, then moves there. Each edge alone shifts
   with the sensor's switching point, the gap, the magnet and the temperature, and lies a hysteresis apart each way
   (4.75° on wrist_pitch); their middle - where the magnet stands over the chip, what `home_deg` means - shifts with
