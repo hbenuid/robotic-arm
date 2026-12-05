@@ -38,6 +38,8 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   F5 stop for it: it is at its floor speed by then, 3 % of its top.
 - A board that goes silent for longer than OFFLINE_S and comes back loses the reference and the user's limits: if it
   lost power, its encoder's zero moved.
+- A move to a position that comes to rest more than OFF_TARGET_DEG of the joint from its target (_check_landed): the
+  board's F4 / F5 coordinate has drifted from what 0x31 reads, so its moves wait for Set zero or homing.
 - A board that comes on - first seen, or back from a silence - gets Set zero (0x92) once it reports stopped, and no
   move goes out before: after power-on 0x31 reads the encoder's own angle while F4 / F5 count from the power-on
   spot, so every target would land that far off (seen on V1.0.9: 1551 counts) until 0x92 or homing. A board just
@@ -114,6 +116,7 @@ IO_POLL = (Cmd.READ_IO,)  # the home switch (IN_1), at a pace of its own: the pa
 IO_S = 0.1                # the active motor's
 BACKGROUND_IO_S = 0.25    # an inactive one's
 SWITCH_GAP_S = 1.0        # IN_1 reads further apart (a test polling other reads): a change between them has no angle
+OFF_TARGET_DEG = 1.0      # a move at rest further than this (of the joint) from its target: moves wait for Set zero
 SAMPLES_MAX = 120_000     # about 40 min of positions at the 20 ms poll
 RECORD_MAX = 2_000_000
 # Codes the raw box refuses: they move the motor past every check here. The motion panel and the tests send them.
@@ -280,6 +283,9 @@ class Bench:
         self.findings: list[str] = []
         self.motion: str | None = None          # "move", "jog", "run", "home", "calibrate", "step", None
         self._motion_since = 0.0
+        self._motion_ended = 0.0                # time.monotonic() of the last motion's end
+        self._target: int | None = None         # a move's target, counts, until it comes to rest (not a jog's, a run's)
+        self.off_target: float | None = None    # joint deg: the last move came to rest this far off; moves wait
         self._last_acc = config.DEFAULT_ACC
         self._jog: int | None = None
         self._jog_keepalive = 0.0
@@ -364,6 +370,9 @@ class Bench:
                 "switch_off_at": None if self.switch.off_counts is None else self.to_value(self.switch.off_counts),
                 "limits_on": self.limits.on,
                 "testing": self.routine is not None and self.routine.active,
+                "test": None if self.routine is None else self.routine.brief(),
+                "homed": self.zero_deg is not None and self.reference.startswith(("homed", "centre homed")),
+                "off_target": self.off_target,
             }
 
     # --- units ------------------------------------------------------------------------------------------------------
@@ -590,6 +599,7 @@ class Bench:
                 self.zero_deg, self.reference = None, "not set"
                 self.readout = Readout()
                 self.switch = SwitchLog()
+                self._back_on_target()
                 self.limits = replace(self.limits, on=True, count_lo=None, count_hi=None)
                 self.microsteps = None
             if new_joint:   # its own speeds and smoothing: the last joint's may be far too fast for this one's gearing
@@ -810,6 +820,7 @@ class Bench:
             self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
             self._clear_user_limits("homing moved the encoder's zero")
             self.switch.forget_counts()
+            self._back_on_target()
 
     # --- bus replies and the safety tick (bus thread) -----------------------------------------------------------------
 
@@ -854,6 +865,7 @@ class Bench:
                   and self._shaper is None):   # a shaped move ends when its Shaper does (an update's 2 is not it)
                 if reply.status == 3:
                     self.notice("The board stopped the move at a limit (status 3)", "warn")
+                    self._target = None   # short of it, by the board's limit
                 self._end_motion()
 
     def _add_sample(self) -> None:
@@ -867,6 +879,27 @@ class Bench:
 
     def _end_motion(self) -> None:
         self.motion, self._jog, self._jog_goal = None, None, None
+        self._motion_ended = time.monotonic()
+
+    def _check_landed(self) -> None:
+        """A move has come to rest: further than OFF_TARGET_DEG of the joint from its target, the board's F4 / F5
+        coordinate has drifted from what 0x31 reads (seen on the shoulder's V1.0.6 board: 8.37 deg, after jogs and
+        STOPs), so every target - the limits' too - lands that far off. Moves wait for Set zero (0x92 puts both back
+        on one count) or homing. Under the lock."""
+        target, self._target = self._target, None
+        counts = self.readout.counts
+        if target is None or counts is None or self.readout.updated.get("counts", 0) <= self._motion_ended:
+            return   # no reading since it came to rest: no measure of where it landed
+        off = self.sign * (counts - target) / self.joint().counts_per_deg
+        if abs(off) > OFF_TARGET_DEG:
+            self.off_target = off
+            self.notice(f"A move came to rest {off:+.2f} deg (of the joint) from its target: the board's target "
+                        "coordinate has drifted from what it reads, so every move would land that far off. Moves "
+                        "wait for Set zero (it does not move the motor) or homing", "warn")
+
+    def _back_on_target(self) -> None:
+        """Set zero or homing put the board's coordinate and its reading back on one count. Under the lock."""
+        self.off_target, self._target = None, None
 
     def _moving(self) -> bool:
         return self.readout.status in (2, 3, 4, 5, 6) and not self._stale("status", 0.5)
@@ -897,6 +930,10 @@ class Bench:
             if (self.motion in ("move", "jog", "run") and now - self._motion_since > 0.3 and self.readout.status == 1
                     and self.readout.updated.get("status", 0) > self._motion_since + 0.2 and self._jog is None):
                 self._end_motion()   # stopped by status (when no second reply came)
+            if (self._target is not None and self.motion is None and self.readout.status == 1
+                    and not self._stale("status", 0.3)
+                    and self.readout.updated.get("counts", 0) > self._motion_ended + 0.05):
+                self._check_landed()   # the move is at rest: did it land on its target?
             last = self.worker.last_reply.get(self.can_id)
             online = last is not None and now - last < OFFLINE_S
             if online and self.readout.version is None and now - self._version_asked > 2.0:
@@ -916,6 +953,7 @@ class Bench:
                 self._clear_user_limits("the board was silent and came back (its encoder's zero may have moved)")
                 self.switch.forget_counts()
                 self.switch.in1 = None   # its first read after the silence is no change seen
+                self._back_on_target()   # Set zero comes again (_zero_pending)
                 self._offline_since = None
                 self._zero_pending = True
             self._online = online
@@ -932,6 +970,7 @@ class Bench:
         and a shaped move's further speeds are dropped first."""
         rpm = max(abs(self.readout.speed_rpm or 0), abs(self.readout.cmd_rpm or 0))   # before _stop_shaper clears it
         self._stop_shaper()
+        self._target = None   # stopped short of it, on purpose
         self.worker.purge(self.can_id, MOTION_CODES)
         acc = self._last_acc
         if self.motion == "run":
@@ -960,6 +999,7 @@ class Bench:
         self._end_motion()
         self._stop_shaper()
         self._stop_check = None
+        self._target = None   # stopped short of it, on purpose
         self.worker.purge(self.can_id, MOTION_CODES)   # no move queued before the stop goes out after it
         if run:
             self.worker.send(self.can_id, speed_request(0, 0, 0), priority=True)
@@ -1002,9 +1042,15 @@ class Bench:
                 self._stop_shaper()
         self._status_command(bytes([Cmd.ENABLE, int(on)]), "enable" if on else "disable")
 
-    def _start_motion(self, kind: str, data: bytes, acc: int, *, routine: bool = False) -> int:
-        """Send a motion frame; returns the event seq from before it (to wait for its end). Raises Refused."""
+    def _start_motion(self, kind: str, data: bytes, acc: int, *, routine: bool = False,
+                      target: int | None = None) -> int:
+        """Send a motion frame; returns the event seq from before it (to wait for its end). Raises Refused. `target`:
+        a move's position in counts, checked when it comes to rest (_check_landed)."""
+        if self._target is not None and self.motion is None:
+            self.fresh_counts()   # the last move's rest, read now: a poll from before it arrived would be short of it
         with self._lock:
+            if self._target is not None and self.motion is None:
+                self._check_landed()   # the last move, at rest (a test's next leg comes before the tick's check)
             self._require_zeroed()
             if not routine:
                 if self.routine is not None and self.routine.active:
@@ -1012,12 +1058,14 @@ class Bench:
                 if self.motion in ("home", "calibrate"):
                     raise Refused(f"the board is {'homing' if self.motion == 'home' else 'calibrating'}: wait or STOP")
             self.motion, self._motion_since, self._last_acc = kind, time.monotonic(), acc
+            self._target = target
             self._window_stop = False
             self._stop_check = None   # a new motion: a stop before it is no longer the board's last word
         seq = self.worker.event_seq
         reply = self.worker.request(self.can_id, data, timeout=REPLY_S)
         if reply is None or reply.status not in (1, 2):
             with self._lock:
+                self._target = None
                 self._end_motion()
             if reply is None:
                 raise Refused(f"no reply to the move from board {self.can_id}")
@@ -1035,7 +1083,7 @@ class Bench:
         counts, rpm = self.check(value, speed, acc)
         with self._lock:
             self._stop_shaper()
-        return self._start_motion("move", move_to_axis_request(counts, rpm, acc), acc, routine=True)
+        return self._start_motion("move", move_to_axis_request(counts, rpm, acc), acc, routine=True, target=counts)
 
     def move_to(self, value: float, speed: float, acc: int, *, routine: bool = False) -> int:
         """A move to `value` (the mode's unit): straight to the board (its own ramp, `acc`), or shaped (the S-curve
@@ -1045,10 +1093,11 @@ class Bench:
             self._stop_shaper()
             shaped, start = self.profile.kind == "scurve", self.readout.counts
         if not shaped or start is None:
-            return self._start_motion("move", move_to_axis_request(counts, rpm, acc), acc, routine=routine)
+            return self._start_motion("move", move_to_axis_request(counts, rpm, acc), acc, routine=routine,
+                                      target=counts)
         follow = self.profile.follow_acc
         seq = self._start_motion("move", move_to_axis_request(counts, max(1, round(0.03 * rpm)), follow), follow,
-                                 routine=routine)
+                                 routine=routine, target=counts)
         self._start_shaper(start, rpm, target=counts)
         return seq
 
@@ -1198,6 +1247,7 @@ class Bench:
             self.limits = replace(lim, count_lo=None if lim.count_lo is None else lim.count_lo - shift,
                                   count_hi=None if lim.count_hi is None else lim.count_hi - shift)
             self.switch.shift(shift)
+            self._back_on_target()
             if deg is not None:
                 self.zero_deg = deg
                 self.reference = f"kept through set zero: the encoder's zero is {deg:g} deg"
@@ -1209,6 +1259,9 @@ class Bench:
                           "press Set zero")
         if self._zero_failed:
             raise Refused(f"{self.joint_config.name} came on and its zero could not be set: press Set zero")
+        if self.off_target is not None:
+            raise Refused(f"{self.joint_config.name}'s last move came to rest {self.off_target:+.2f} deg from its "
+                          "target - its target coordinate has drifted: press Set zero (it does not move the motor)")
 
     def _auto_zero(self) -> None:
         """Set zero for a board that just came on (the tick starts it, off the bus thread: it waits for the replies).
@@ -1253,6 +1306,7 @@ class Bench:
             self.notice("The reference is cleared: a late Set zero moved the encoder's zero - set it again", "warn")
         self._clear_user_limits("a late Set zero moved the encoder's zero")
         self.switch.forget_counts()
+        self._back_on_target()
 
     def release_stall(self) -> None:
         self._status_command(bytes([Cmd.RELEASE_STALL]), "release stall")

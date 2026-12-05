@@ -19,7 +19,7 @@ const TESTS = {
 const S = {
   st: null, samples: [], sampleSeq: 0, logSeq: 0, noticeSeq: 0,
   logPaused: false, graphPaused: false, graphSpan: 30, speedSrc: "encoder", showCmd: true, pidLoop: "vfoc",
-  context: null, jogs: {}, activeKey: null, cards: {}, sensorRows: {},   // jogs: motor key -> its running jog (jogStart)
+  context: null, jogs: {}, activeKey: null, cards: {}, sensorRows: {}, armed: null,   // jogs: motor key -> its running jog (jogStart)
   routineKey: null, routineTable: null, questionKey: null, findings: null, filled: false,
 };
 
@@ -303,6 +303,7 @@ function renderMotors(st) {
     card.querySelector(".v").textContent = m.value === null ? "—" : fmt(m.value, 1);
     card.querySelector(".u").textContent = m.mode === "joint" && !m.referenced ? "° from zero" : m.unit;
     const state = !m.online ? `<span class="bad">offline</span>` : m.stalled ? `<span class="bad">STALLED</span>` :
+      m.off_target !== null ? `<span class="bad">off target: Set zero</span>` :
       m.testing ? `<span class="busy">test</span>` : m.moving ? `<span class="busy">moving</span>` : "stopped";
     const power = m.enabled === null ? "?" : m.enabled ? `<span class="on">on</span>` : "off";
     card.querySelector(".mc-sub").innerHTML = `id ${m.can_id} · ${m.speed === null ? "—" : fmt(m.speed, m.mode === "joint" ? 1 : 0)} ${m.speed_unit} · ${power} · ${state}` +
@@ -329,20 +330,30 @@ function renderSensors(st) {
   }
   const keys = rows.map((r) => r.key);
   for (const key of Object.keys(S.sensorRows)) {
-    if (!keys.includes(key)) { S.sensorRows[key].remove(); delete S.sensorRows[key]; }
+    if (!keys.includes(key)) { S.sensorRows[key].main.remove(); S.sensorRows[key].detail.remove(); delete S.sensorRows[key]; }
   }
+  const armed = S.armed && Date.now() < S.armed.until ? S.armed : null;
   rows.forEach((row, i) => {
-    let tr = S.sensorRows[row.key];
-    if (!tr) {
-      tr = document.createElement("tr");
-      tr.innerHTML = `<td><div class="sj-name"></div><div class="sub sj-id"></div></td>` +
+    let r = S.sensorRows[row.key];
+    if (!r) {   // two rows a joint: its sensor and home buttons, then its homing's state and the switch's last edges
+      const main = document.createElement("tr"), detail = document.createElement("tr");
+      main.className = "s-main";
+      detail.className = "s-detail";
+      main.innerHTML = `<td><div class="sj-name"></div><div class="sub sj-id"></div></td>` +
         `<td><div class="sensor"><span class="led"></span><span class="s-text"></span></div><div class="sub s-raw"></div></td>` +
-        `<td><div class="s-on"></div><div class="sub s-unit"></div></td><td><div class="s-off"></div><div class="sub s-unit"></div></td>` +
-        `<td class="s-n"></td>`;
-      S.sensorRows[row.key] = tr;
+        `<td class="s-home"><button class="btn ghost small qh" data-dir="-1"></button><button class="btn ghost small qh" data-dir="1"></button></td>`;
+      detail.innerHTML = `<td colspan="3"><span class="s-state"></span><button class="btn danger small s-zero hidden">Set zero</button>` +
+        `<span class="s-edges"></span></td>`;
+      for (const b of main.querySelectorAll(".qh")) b.onclick = () => homeClick(row.key, Number(b.dataset.dir));
+      detail.querySelector(".s-zero").onclick = async () => {
+        const res = await api("set_zero", { motor: row.key });
+        if (!res.ok) toast(res.error, "err");
+      };
+      r = S.sensorRows[row.key] = { main, detail };
     }
-    if (body.children[i] !== tr) body.insertBefore(tr, body.children[i] || null);
-    const m = row.m;
+    if (body.children[2 * i] !== r.main) body.insertBefore(r.main, body.children[2 * i] || null);
+    if (body.children[2 * i + 1] !== r.detail) body.insertBefore(r.detail, body.children[2 * i + 1] || null);
+    const m = row.m, tr = r.main, dt = r.detail;
     tr.querySelector(".sj-name").textContent = m ? m.joint : row.joint.name;
     tr.querySelector(".sj-id").textContent = m ? `id ${m.can_id}` : row.joint.can_id ? `id ${row.joint.can_id}` : "";
     const on = m ? m.switch_on : null;
@@ -350,14 +361,57 @@ function renderSensors(st) {
     tr.querySelector(".s-text").textContent = !m ? "no board" : !m.online ? "offline" :
       on === null ? "no reading" : homeWords(on)[0];
     tr.querySelector(".s-raw").textContent = on === null ? "" : homeWords(on)[1];
-    // the angles in the motor's own unit: the joint's angle, or from the encoder's zero (no reference), or the shaft's
+    // its homing: running, failed, homed - or moves waiting for Set zero
+    const test = m && m.test && (m.test.kind === "centre" || m.test.kind === "home") ? m.test : null;
+    const running = !!(m && m.testing);
+    let state = "", cls = "muted";
+    if (m && m.off_target !== null) { state = `lands ${fmt(m.off_target, 2)}° off its targets: moves wait for`; cls = "bad"; }
+    else if (test && running) { state = `homing: ${test.progress}`; cls = "busy"; }
+    else if (test && test.status === "failed") { state = `homing failed: ${test.error}`; cls = "bad"; }
+    else if (m) { state = m.homed ? "homed" : "not homed"; cls = m.homed ? "good" : "muted"; }
+    const st_el = dt.querySelector(".s-state");
+    st_el.textContent = state;
+    st_el.className = `s-state ${cls}`;
+    dt.querySelector(".s-zero").classList.toggle("hidden", !(m && m.off_target !== null));
+    // the switch's last edges, in the motor's own unit: the joint's angle, from the encoder's zero, or the shaft's
     const angle = (v) => (v === null || v === undefined ? "—" : `${fmt(v, 1)}°`);
-    const unit = !m ? "" : m.mode !== "joint" ? "motor" : m.referenced ? "" : "from zero";
-    tr.querySelector(".s-on").textContent = m ? angle(m.switch_on_at) : "";
-    tr.querySelector(".s-off").textContent = m ? angle(m.switch_off_at) : "";
-    for (const el of tr.querySelectorAll(".s-unit")) el.textContent = unit;
-    tr.querySelector(".s-n").textContent = m ? m.switch_changes : "";
+    const unit = !m ? "" : m.mode !== "joint" ? " motor" : m.referenced ? "" : " from zero";
+    dt.querySelector(".s-edges").textContent = m ?
+      ` · on ${angle(m.switch_on_at)} · off ${angle(m.switch_off_at)}${unit} · ${m.switch_changes} changes` : "";
+    for (const b of tr.querySelectorAll(".qh")) {
+      const dir = Number(b.dataset.dir), sign = dir < 0 ? "−" : "+";
+      const isArmed = !!(armed && armed.key === row.key && armed.dir === dir);
+      b.textContent = isArmed ? `Home ${sign}?` : `${sign} Home`;
+      b.classList.toggle("armed", isArmed);
+      b.disabled = !m || !m.online || running || m.off_target !== null;
+      b.title = `Centre-home ${m ? m.joint : row.joint.name}, looking for its switch toward ${sign}`;
+    }
   });
+}
+
+// A joint's − / + home button: the first click arms it for 3 s, the second starts centre homing that way (a stray
+// click alone never moves the arm). A motor in bench mode goes to joint mode first: homing sets the joint's angle.
+function homeClick(key, dir) {
+  const now = Date.now();
+  if (S.armed && S.armed.key === key && S.armed.dir === dir && now < S.armed.until) {
+    S.armed = null;
+    quickHome(key, dir);
+  } else {
+    S.armed = { key, dir, until: now + 3000 };
+  }
+  if (S.st) renderSensors(S.st);
+}
+
+async function quickHome(key, dir) {
+  const m = S.st && S.st.motors.find((x) => x.key === key);
+  const name = m ? m.joint : key;
+  if (m && m.mode !== "joint") {
+    const r = await api("mode", { mode: "joint", motor: key });
+    if (!r.ok) { toast(`${name}: ${r.error}`, "err"); return; }
+  }
+  const r = await api("routine", { kind: "centre", motor: key,
+    params: { trigger: 0, toward: dir, search_speed: num("qh-search"), speed: num("qh-speed") } });
+  if (!r.ok) toast(`${name}: ${r.error}`, "err");
 }
 
 async function selectMotor(key) {

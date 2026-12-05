@@ -194,7 +194,7 @@
   <aside class="panel right">
     <nav class="tabs" id="tabs">
       <button data-tab="setup" class="active">Setup</button>
-      <button data-tab="sensors">Sensors</button>
+      <button data-tab="homing">Homing</button>
       <button data-tab="tests">Tests</button>
       <button data-tab="tuning">Tuning</button>
       <button data-tab="advanced">Advanced</button>
@@ -336,14 +336,22 @@
       </details>
     </div>
 
-    <div class="pane hidden" id="tab-sensors">
+    <div class="pane hidden" id="tab-homing">
       <section class="block">
-        <div class="row between"><h3>Home sensors</h3><button id="sensors-clear" class="btn ghost small">Clear all</button></div>
-        <p class="muted small">Each joint's KY-003 on its board's IN_1, lit while it sees the magnet (it pulls IN_1 low). <b>Last on</b> / <b>last off</b>: where the joint was when it switched, to within half a read's travel (read 10 times a second on the active motor, 4 on the others). <b>Changes</b>: every switch since Clear all - a count that climbs while the joint stands still points at a loose wire.</p>
+        <h3>Homing</h3>
+        <div class="row tight wrap">
+          <label class="inline small">Find °/s <input id="qh-search" type="number" min="0.1" step="0.5" value="10" class="qh-num"></label>
+          <label class="inline small">Measure °/s <input id="qh-speed" type="number" min="0.1" step="0.5" value="4" class="qh-num"></label>
+        </div>
+        <p class="muted small"><b>− / +</b> centre-home a joint, turning toward that side to find its switch (the Homing block on Setup explains it): click once to arm, again within 3 s to start. Several may home at once; STOP stops them all. Each joint goes no faster than its own speed limit.</p>
         <table id="sensor-table">
-          <thead><tr><th>Joint</th><th>Sensor</th><th>Last on</th><th>Last off</th><th>Changes</th></tr></thead>
+          <thead><tr><th>Joint</th><th>Sensor</th><th>Home</th></tr></thead>
           <tbody></tbody>
         </table>
+        <div class="row between">
+          <p class="muted small">The light: the joint's KY-003 sees the magnet (IN_1 low). <b>On</b> / <b>off</b>: where it last switched, to within half a read's travel. <b>Changes</b>: since Clear counts - one that climbs while the joint stands still points at a loose wire.</p>
+          <button id="sensors-clear" class="btn ghost small">Clear counts</button>
+        </div>
       </section>
     </div>
 
