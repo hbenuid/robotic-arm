@@ -64,7 +64,7 @@ A page in your browser for driving and testing the boards on the bus, served fro
 `--joint`'s board and adds every other board whose CAN id is a joint's in `config.JOINTS`, at the start and, as
 each comes on later, within a couple of seconds (`--no-scan` skips both; the page's **Add a motor** card adds one by
 hand, and a card you take off stays off until you add it again). Each motor is a card across the top: its position,
-speed and state, and a small jog. Click a card to make it the active one, which the panels below drive, graph and
+speed and state, its home sensor (lit while it sees the magnet), and a small jog. Click a card to make it the active one, which the panels below drive, graph and
 test. The number row jogs each joint while held, − then +: **1 2** base_yaw, **3 4** shoulder_pitch, **5 6**
 elbow_pitch, **7 8** forearm_roll, **9 0** wrist_pitch, **- =** wrist_roll. Hold several to jog several joints at
 once, each at its own Speed and smoothing; the page stays on the motor it shows (with Cmd, Ctrl or Alt held the keys
@@ -86,6 +86,11 @@ uv run dashboard --fake                             # simulated boards that move
 It shows the board's readouts live (position, speed, status, enable, stall, the home switch on IN_1, voltage,
 current, angle error), with position and speed graphed, and every CAN frame in a log. From it you can:
 
+- watch every joint's home sensor (the **Sensors** tab): each KY-003 on its board's IN_1, lit while it sees the
+  magnet (`magnet` / `IN_1 low`, else `clear` / `IN_1 high`); where the joint was when it last switched on and off,
+  to within half a read's travel; and how many times it has switched since Clear all - a count that climbs while
+  the joint stands still points at a loose wire. IN_1 is read 10 times a second on the active motor and 4 on the
+  others. The angles are in the motor's own unit, and follow Set zero; homing or a power loss clears them;
 - enable or disable the motor; step it with ← / → (or the Step buttons: one press, one step of the Step amount);
   jog it with Shift + ← / → (or the ◀ Jog ▶ buttons: it moves while held and stops when you let go); change the
   speed with ↑ / ↓, go to an angle, set the ramp;

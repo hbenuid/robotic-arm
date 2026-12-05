@@ -130,6 +130,8 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
             bench.set_reference(float(b["deg"]))
         case "clear_reference":
             bench.clear_reference()
+        case "clear_switch_log":
+            bench.clear_switch_log()
         case "move":
             bench.move_to(float(b["value"]), *_speed_acc(bench, b))
         case "step":

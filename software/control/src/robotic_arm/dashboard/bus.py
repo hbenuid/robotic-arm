@@ -92,12 +92,14 @@ class _Waiter:
 class _PollPlan:
     """One board's polling: the reads, their pace, what is in flight, what goes unanswered."""
 
-    __slots__ = ("fast", "fast_s", "inflight", "misses", "next_fast", "next_slow", "skipped", "slow", "slow_index",
-                 "slow_s")
+    __slots__ = ("fast", "fast_s", "inflight", "mid", "mid_s", "misses", "next_fast", "next_mid", "next_slow",
+                 "skipped", "slow", "slow_index", "slow_s")
 
-    def __init__(self, fast: tuple[int, ...], slow: tuple[int, ...], fast_s: float, slow_s: float):
+    def __init__(self, fast: tuple[int, ...], slow: tuple[int, ...], fast_s: float, slow_s: float,
+                 mid: tuple[int, ...] = (), mid_s: float = 0.1):
         self.fast, self.slow, self.fast_s, self.slow_s = fast, slow, fast_s, slow_s
-        self.next_fast = self.next_slow = 0.0
+        self.mid, self.mid_s = mid, mid_s
+        self.next_fast = self.next_slow = self.next_mid = 0.0
         self.slow_index = 0
         self.inflight: dict[int, float] = {}
         self.misses: collections.Counter[int] = collections.Counter()
@@ -214,15 +216,16 @@ class BusWorker:
             self._listeners = tuple(pair for pair in self._listeners if pair[0] != on_reply)
 
     def set_poll(self, can_id: int, fast: Iterable[int], slow: Iterable[int],
-                 fast_s: float = 0.02, slow_s: float = 0.25) -> None:
-        """Poll `fast` every `fast_s` and `slow` (one at a time, round robin) every `slow_s / len(slow)` on `can_id`;
-        a board already polled keeps what it has in flight."""
+                 fast_s: float = 0.02, slow_s: float = 0.25, mid: Iterable[int] = (), mid_s: float = 0.1) -> None:
+        """Poll `fast` every `fast_s`, `mid` every `mid_s` and `slow` (one at a time, round robin) every
+        `slow_s / len(slow)` on `can_id`; a board already polled keeps what it has in flight."""
         with self._poll_lock:
             plan = self._plans.get(can_id)
             if plan is None:
-                self._plans[can_id] = _PollPlan(tuple(fast), tuple(slow), fast_s, slow_s)
+                self._plans[can_id] = _PollPlan(tuple(fast), tuple(slow), fast_s, slow_s, tuple(mid), mid_s)
             else:
                 plan.fast, plan.slow, plan.fast_s, plan.slow_s = tuple(fast), tuple(slow), fast_s, slow_s
+                plan.mid, plan.mid_s = tuple(mid), mid_s
                 plan.slow_index %= max(1, len(plan.slow))
 
     def remove_poll(self, can_id: int) -> None:
@@ -390,6 +393,9 @@ class BusWorker:
                 if plan.fast and now >= plan.next_fast:
                     plan.next_fast = now + plan.fast_s
                     codes += plan.fast
+                if plan.mid and now >= plan.next_mid:
+                    plan.next_mid = now + plan.mid_s
+                    codes += plan.mid
                 if plan.slow and now >= plan.next_slow:
                     plan.next_slow = now + plan.slow_s / len(plan.slow)
                     plan.slow_index = (plan.slow_index + 1) % len(plan.slow)

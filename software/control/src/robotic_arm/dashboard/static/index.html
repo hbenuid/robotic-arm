@@ -194,6 +194,7 @@
   <aside class="panel right">
     <nav class="tabs" id="tabs">
       <button data-tab="setup" class="active">Setup</button>
+      <button data-tab="sensors">Sensors</button>
       <button data-tab="tests">Tests</button>
       <button data-tab="tuning">Tuning</button>
       <button data-tab="advanced">Advanced</button>
@@ -327,6 +328,17 @@
         <textarea id="findings" readonly rows="5"></textarea>
         <div class="row tight"><button id="findings-copy" class="btn ghost small">Copy</button><button id="findings-clear" class="btn ghost small">Clear</button></div>
       </details>
+    </div>
+
+    <div class="pane hidden" id="tab-sensors">
+      <section class="block">
+        <div class="row between"><h3>Home sensors</h3><button id="sensors-clear" class="btn ghost small">Clear all</button></div>
+        <p class="muted small">Each joint's KY-003 on its board's IN_1, lit while it sees the magnet (it pulls IN_1 low). <b>Last on</b> / <b>last off</b>: where the joint was when it switched, to within half a read's travel (read 10 times a second on the active motor, 4 on the others). <b>Changes</b>: every switch since Clear all - a count that climbs while the joint stands still points at a loose wire.</p>
+        <table id="sensor-table">
+          <thead><tr><th>Joint</th><th>Sensor</th><th>Last on</th><th>Last off</th><th>Changes</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
     </div>
 
     <div class="pane hidden" id="tab-tuning">
