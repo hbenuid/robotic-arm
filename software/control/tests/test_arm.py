@@ -79,7 +79,7 @@ def test_read_positions_turns_counts_into_joint_angles(arm, fake):
     samples = arm.read_positions(timeout=REPLY_S)
     assert samples["elbow_pitch"].deg == pytest.approx(-31.0)
     assert samples["elbow_pitch"].counts == 10240
-    assert samples["base_yaw"].deg == pytest.approx(-170.45)
+    assert samples["base_yaw"].deg == pytest.approx(170.45)   # at its home: + is its motor's CW (config.py sign)
 
 
 def test_move_joints_checks_every_target_before_sending_any(arm, fake):

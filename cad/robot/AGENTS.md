@@ -58,11 +58,18 @@ robot/
   software's value is the reciprocal (`1 / CYCLOIDAL_RATIO`, …), and its code reads it that way (`joint.py`: a joint
   degree is `1 / gear_ratio` motor degrees). `tests/test_robot.py` checks every joint's ratio, limits and home angle
   in that table against these.
+- **Which way is +** (the software's `sign` reads against it): each joint's + is its motor turning clockwise seen from
+  the motor's shaft end (`lib/params.py JOINT_DIRECTION`, the user's choice). Every drive turns its output the way its
+  motor turns, so where the motor's shaft points along the joint's design axis - base_yaw's (up), forearm_roll's
+  (toward the wrist), wrist_roll's (toward the tool) - the joint turns about -axis_w: `robot/frames.py`
+  `Joint.direction` -1, the URDF's and SDF's axis `0 0 -1` (the joint frame stays on the design's axis, so no link
+  frame, mesh or inertial moves), and their home angles are the design's (the magnet's and chip's angles in their
+  modules) negated. `tests/test_robot.py` checks each motor's shaft against its joint's + axis.
 - **The home angles the software must match** (`lib/params.py`, `config.py`'s `home_deg`): `BASE_YAW_HOME_DEG` - base_yaw's home sensor (a
   KY-003 under the 120T, its magnet in the 120T's face: `lib/base/params.py YawHomeParams` - modelled, not placed while
   the base is printed in two parts) reads the magnet over its
-  chip there, in the middle of the switch's zone, which runs on past the travel's - end. Homing turns base_yaw toward
-  - until the switch turns on (if it is on already, out toward + first): that edge is the home; the 120T's 6:1 puts a
+  chip there, in the middle of the switch's zone, which runs on past the travel's + end. Homing turns base_yaw toward
+  + until the switch turns on (if it is on already, out toward - first): that edge is the home; the 120T's 6:1 puts a
   motor turn at 60° of the joint, so the motor's own encoder can take it from there to an exact angle.
   `SHOULDER_PITCH_HOME_DEG` - shoulder_pitch's (a KY-003 on a tray in j1_coupler's pocket under the drive's turning
   shell, its magnet glued on a pillar of the shell: `lib/yaw_coupler/params.py HomeTrayParams`), likewise: the zone runs
@@ -75,11 +82,11 @@ robot/
   likewise: the zone runs on past the lower end, homing turns toward − until the switch turns on; `GT2_RATIO`'s 4.5:1
   puts a motor turn at 80° of the joint. `FOREARM_ROLL_HOME_DEG` - forearm_roll's (a KY-003 on a carrier behind the roll
   shaft, in the roll frame's bay under the back panel, its magnet pressed into the shaft's rear face:
-  `lib/forearm/params.py RollHomeParams`), likewise: the zone runs on past the lower end, homing turns toward − until the
-  switch turns on; `FOREARM_ROLL_RATIO`'s 4.5:1 puts a motor turn at 80° of the joint. `WRIST_ROLL_HOME_DEG` -
+  `lib/forearm/params.py RollHomeParams`), likewise but the other way: the zone runs on past the upper end, homing turns
+  toward + until the switch turns on; `FOREARM_ROLL_RATIO`'s 4.5:1 puts a motor turn at 80° of the joint. `WRIST_ROLL_HOME_DEG` -
   wrist_roll's (a KY-003 upright on a fin glued beside the roll pulley's face, its magnet glued on the face's rim:
-  `lib/wrist/params.py WristRollHomeParams`), likewise: the zone runs on past the lower end, homing turns toward − until
-  the switch turns on; `WRIST_ROLL_RATIO`'s 2:1 puts a motor turn at 180° of the joint.
+  `lib/wrist/params.py WristRollHomeParams`), likewise but the other way: the zone runs on past the upper end, homing
+  turns toward + until the switch turns on; `WRIST_ROLL_RATIO`'s 2:1 puts a motor turn at 180° of the joint.
 
 ## Joints and links
 `base_link → base_yaw → shoulder_link → shoulder_pitch → upper_arm_link → elbow_pitch → elbow_link →

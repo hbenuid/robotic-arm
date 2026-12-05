@@ -93,17 +93,19 @@ def _in_opening(x: float, z: float, clear: float = BOX_CLEAR) -> bool:
 
 def test_the_home_angle():
     """The magnet's spot on the chip's radius; on the 120T in its place it stands over the chip at BASE_YAW_HOME_DEG,
-    inside the travel and near its - end; nothing is cut in the 120T for it; LEGACY has no sensor."""
+    inside the travel and near its + end (the design's - end: + is the motor's CW, lib/params.py JOINT_DIRECTION);
+    nothing is cut in the 120T for it; LEGACY has no sensor."""
     assert H.chip_r == YAW_MAGNET_R and LEGACY.home is None and not hasattr(YAW, "magnet")
-    assert PARAMS.BASE_YAW_HOME_DEG == pytest.approx(yaw_magnet_deg() - H.chip_deg) == pytest.approx(-170.45)
+    assert PARAMS.JOINT_DIRECTION["base_yaw"] == -1
+    assert PARAMS.BASE_YAW_HOME_DEG == pytest.approx(-(yaw_magnet_deg() - H.chip_deg)) == pytest.approx(170.45)
     assert yaw_magnet_deg(deg=YAW_MAGNET_DEG + 10.0) == pytest.approx(yaw_magnet_deg() - 10.0)   # the pulley is flipped
-    assert -PARAMS.BASE_YAW_LIMIT_DEG < PARAMS.BASE_YAW_HOME_DEG < -PARAMS.BASE_YAW_LIMIT_DEG + 10.0
+    assert PARAMS.BASE_YAW_LIMIT_DEG - 10.0 < PARAMS.BASE_YAW_HOME_DEG < PARAMS.BASE_YAW_LIMIT_DEG
     assert home_chip_xz() == pytest.approx((0.0, H.chip_r))
 
 
 def test_the_switch_zone_fits_between_the_ends():
-    """For both ends of the A3144's operate point: a strong field at the chip, and the switch's zone from past the - end
-    to short of the + end (360 - 2 x the limit round the circle), MARGIN to spare both ways."""
+    """For both ends of the A3144's operate point: a strong field at the chip, and the switch's zone from past the + end
+    to short of the - end (360 - 2 x the limit round the circle), MARGIN to spare both ways."""
     gap = POLE_Y - HALL_Y
     assert gap == pytest.approx(3.48, abs=0.01)
     assert HOME_MAGNET_T == 2.0                                    # the arm's one home magnet, Ø6 x 2
@@ -111,9 +113,9 @@ def test_the_switch_zone_fits_between_the_ends():
     home, limit = PARAMS.BASE_YAW_HOME_DEG, PARAMS.BASE_YAW_LIMIT_DEG
     half = [_deg(switch_half_width(HOME_MAGNET_DIA, HOME_MAGNET_T, gap, mt)) for mt in A3144_OPERATE_MT]
     assert half == pytest.approx([11.7, 7.4], abs=0.1)              # the most sensitive chip's zone, the least's
-    assert home - min(half) <= -limit - MARGIN                     # past the - end ...
-    assert home - max(half) >= -(360.0 - limit) + MARGIN           # ... short of the + end, round the circle
-    assert home + max(half) < 0.0                                  # the edge homing stops at: well inside the travel
+    assert home + min(half) >= limit + MARGIN                      # past the + end ...
+    assert home + max(half) <= (360.0 - limit) - MARGIN            # ... short of the - end, round the circle
+    assert home - max(half) > 0.0                                  # the edge homing stops at: well inside the travel
     assert _deg(1.0) == pytest.approx(2.12, abs=0.01)              # the glued magnet 1 mm off its spot: home that far off
 
 
