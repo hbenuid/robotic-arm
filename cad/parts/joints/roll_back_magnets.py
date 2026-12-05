@@ -2,7 +2,7 @@
 magnets (lib/forearm/params.py BackPanelParams magnet_*).
 
 Each pair holds the back panel (forearm_roll_back_panel) to the frame (forearm_roll_block): one disc glued into a pocket
-in the frame's step on the rear face, one into a pocket in the panel's inner face, each pressed to its pocket's bottom -
+in the frame's step on the rear face, one into a pocket in a post under the panel's plate, each pressed to its pocket's bottom -
 the two facing each other across the step's floor, attracting (the frame's all the same pole out, the panel's the other).
 
 In the arm: x1, in forearm_roll_drive (its row in assemblies/forearm_roll_drive.py, the STATOR - elbow_link), built at

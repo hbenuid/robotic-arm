@@ -117,7 +117,8 @@ def test_stack():
     assert S["z_front"] - S["z_boss"] == pytest.approx(0.25)
     assert S["z_front"] - S["z_pad_seat"] == D.pad_cbore_depth and S["z_pad_seat"] - S["z_motor_face"] == 4.0
     # the bay, bored on through the rear: the plate's coupler face 4+ mm under it, bearing 1 through it with the shaft;
-    # the frame's rear at the tower's far side the station the wrist pitch's +38 deg limit was set against
+    # the frame's rear at the tower's far side the station that keeps the frame clear to wrist pitch +38 deg (the back
+    # panel standing proud sets the upper limit below that)
     # the bay's floor held where the former shaft put it (the frame unchanged), the shaft's way in from behind clear
     assert S["z_bay"] == pytest.approx(S["z_bearing_1"] - D.bay_depth) == pytest.approx(-12.6)
     assert S["z_bay"] <= S["z_shaft_end"] - (S["z_meet"] - S["z_bearing_1"]) - D.bay_clear

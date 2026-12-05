@@ -2,7 +2,7 @@
 magnets (lib/wrist/params.py WristBackPanelParams magnet_*).
 
 Each pair holds the back panel (wrist_back_panel) to the frame (wrist_link): one disc glued into a pocket in the frame's
-step on the rear, one into a pocket in the panel's inner face, each pressed to its pocket's bottom - the two facing each
+step on the rear, one into a pocket in a post under the panel's plate, each pressed to its pocket's bottom - the two facing each
 other across the step's floor, attracting (the frame's all the same pole out, the panel's the other).
 
 In the arm: x1, in wrist_roll_drive (its row in assemblies/wrist_roll_drive.py, the STATOR - wrist_pitch_link), built at

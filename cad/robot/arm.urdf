@@ -132,9 +132,9 @@
   </link>
   <link name="elbow_link">
     <inertial>
-      <origin xyz="0.005327 -0.01766 0.015534" rpy="0 0 0" />
-      <mass value="0.7657" />
-      <inertia ixx="1.118354e-03" ixy="1.197498e-04" ixz="-1.850084e-05" iyy="6.166911e-04" iyz="5.973097e-05" izz="1.042279e-03" />
+      <origin xyz="0.00526 -0.017747 0.015539" rpy="0 0 0" />
+      <mass value="0.766704" />
+      <inertia ixx="1.124030e-03" ixy="1.176526e-04" ixz="-1.827471e-05" iyy="6.194948e-04" iyz="5.998496e-05" izz="1.049562e-03" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -170,9 +170,9 @@
   </link>
   <link name="wrist_pitch_link">
     <inertial>
-      <origin xyz="0.001147 0.012546 0.00688" rpy="0 0 0" />
-      <mass value="0.442546" />
-      <inertia ixx="4.923349e-04" ixy="-2.902653e-05" ixz="-7.931794e-06" iyy="2.603660e-04" iyz="-3.972555e-05" izz="3.450075e-04" />
+      <origin xyz="0.001106 0.012543 0.006884" rpy="0 0 0" />
+      <mass value="0.442532" />
+      <inertia ixx="4.924989e-04" ixy="-2.833990e-05" ixz="-7.780196e-06" iyy="2.611369e-04" iyz="-3.974194e-05" izz="3.456910e-04" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -278,7 +278,7 @@
     <child link="wrist_pitch_link" />
     <origin xyz="-0.003997 -0.000007 0.165" rpy="-1.570808 -1.271748 1.570808" />
     <axis xyz="0 0 1" />
-    <limit lower="-2.617994" upper="0.663225" effort="5" velocity="1" />
+    <limit lower="-2.617994" upper="0.637045" effort="5" velocity="1" />
   </joint>
   <joint name="wrist_roll" type="revolute">
     <parent link="wrist_pitch_link" />

@@ -46,12 +46,17 @@ designed here), each with its own look; these rules make them one.
 - **Openings are plain slits.** A vent or a decorative opening in a printed part is a straight through-slit with
   round ends, upright as the part prints, so it needs no bridge or support (the base's ring of slits,
   `lib/base/layout.py slits`) - never a framed window with recessed bars or other multi-level detail.
-- **Back panels are grilled.** A roll drive's removable back panel carries a grill over its shaft's bay: straight slots
-  `lib/style.py GRILL_SLOT` wide at `GRILL_PITCH`, cut through, one on the roll axis, the same on both panels, so the
-  turning shaft shows behind it. The slots are clipped to a field inside the panel's locating rim and clear of its
-  magnets and notches, its outline faceted - the frame's octagon carried in, 45° facets across its corners - and a
-  plain border of the panel round it. The slots' edges stay sharp like the panel's other holes. It is a look, not a
-  vent: neither panel covers a motor or a driver board.
+- **Back panels stand proud and are grilled.** A roll drive's removable back panel is a plate standing proud of its
+  frame's rear face (`proud`, the same on both panels): a plate lifted off the step it sits in, the room behind it
+  closed by a skirt, so it reads as a separate plate without being a thick one. Each of its sides carries on what the
+  frame does below it - a side face runs on up, the frame's outline chamfer runs on out in one 45° face, the tower's
+  facets run on - and its outer outline takes the arm's edge chamfer (`EDGE_CHAMFER`; where the frame's chamfer runs
+  on, that face is as tall as the plate stands), so nothing steps in and out again along a side. It carries a grill
+  over its shaft's bay: straight slots `lib/style.py GRILL_SLOT` wide at `GRILL_PITCH`, cut through, one on the roll
+  axis, the same on both panels, so the turning shaft shows behind it. The slots are clipped to a field inside the bay
+  (`grill_inset`) and clear of the panel's magnets and notches, its outline faceted - the frame's octagon carried in,
+  45° facets across its corners - and a plain border of the panel round it. The slots' edges stay sharp like the
+  panel's other holes. It is a look, not a vent: neither panel covers a motor or a driver board.
 
 ## Where it stands
 In the model: the colours; the upper arm (`j1_link`: its faceted elbow end, its slab's outline chamfered); the roll

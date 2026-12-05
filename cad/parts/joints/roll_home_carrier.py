@@ -5,8 +5,9 @@ under the back panel, its chip facing the magnet pressed into the shaft's rear f
 The board's plate under the KY-003's sensor end - the board on it chip up on 2 M2 (roll_home_board_screws,
 roll_home_board_nuts) through its own holes, the heads under the plate -, a leg back out of the bay's bore, a strip down
 the back panel's opening's floor to its bottom: there a tube plugs into the frame's wire hole (it locates the carrier;
-the sensor's lead runs down through it into the motor's pocket) and a notch takes the panel's rim, so the closed panel
-holds the carrier on the floor. No screw into the frame (the user's choice). Every number: lib/forearm/params.py
+the sensor's lead runs down through it into the motor's pocket) and a notch where the panel's retired locating rim sat:
+the panel has none now, so nothing holds the carrier down - this carrier is not the bracket on the arm
+(docs/open_issues.md, the home brackets). No screw into the frame (the user's choice). Every number: lib/forearm/params.py
 RollHomeParams. Frame: forearm_roll_drive's module frame (built at its station). Prints on its -X side: the tube along
 the bed, the M2 holes teardrops.
 
