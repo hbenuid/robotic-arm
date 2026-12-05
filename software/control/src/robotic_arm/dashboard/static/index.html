@@ -244,12 +244,18 @@
       <section class="block">
         <h3>Homing <span id="io-big" class="chip small-chip">switch</span></h3>
         <div class="grid3">
+          <label class="span2">Method<select id="home-method"><option value="centre">Centre of the switch (dashboard)</option><option value="edge">Edge (the board's homing)</option></select></label>
           <label>Switch<select id="home-trig"><option value="0">low (KY-003)</option><option value="1">high</option></select></label>
-          <label>Direction<select id="home-dir"><option value="0">CW</option><option value="1">CCW</option></select></label>
-          <label>RPM <span id="home-speed-hint" class="muted"></span><input id="home-rpm" type="number" min="1" step="1"></label>
-          <label>End limit<select id="home-end"><option value="0">off</option><option value="1">on</option></select></label>
-          <label class="span2">hm_mode<select id="home-mode"><option value="0">0 origin switch (V1.0.9)</option><option value="none">leave out (older firmware)</option><option value="1">1 mechanical limit</option><option value="2">2 single turn</option></select></label>
+          <label class="centre-only">Toward<select id="centre-toward"><option value="-1">− (joint °)</option><option value="1">+ (joint °)</option></select></label>
+          <label class="centre-only">Find °/s<input id="centre-search" type="number" min="0.1" step="0.5"></label>
+          <label class="centre-only">Measure °/s<input id="centre-speed" type="number" min="0.1" step="0.5"></label>
+          <label class="edge-only">Direction<select id="home-dir"><option value="0">CW</option><option value="1">CCW</option></select></label>
+          <label class="edge-only">RPM <span id="home-speed-hint" class="muted"></span><input id="home-rpm" type="number" min="1" step="1"></label>
+          <label class="edge-only">End limit<select id="home-end"><option value="0">off</option><option value="1">on</option></select></label>
+          <label class="span2 edge-only">hm_mode<select id="home-mode"><option value="0">0 origin switch (V1.0.9)</option><option value="none">leave out (older firmware)</option><option value="1">1 mechanical limit</option><option value="2">2 single turn</option></select></label>
         </div>
+        <p class="muted small centre-only">Finds the switch, passes slowly through it one way and back, and sets the joint's home angle at the middle of where it turns on and off: the same spot each time, wherever the switch's edges drift. Joint mode; the switch's whole zone must lie within the joint's travel.</p>
+        <p class="muted small edge-only">The board turns until the switch turns on and zeroes there: the edge it reaches first, so the spot depends on the side it comes from.</p>
         <div class="row tight wrap">
           <button id="home-go" class="btn">Home</button>
           <button id="zero-set" class="btn ghost small">Set zero</button>

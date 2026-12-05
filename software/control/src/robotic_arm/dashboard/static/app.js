@@ -521,11 +521,20 @@ function fillDefaults(st, u) {
     $("ref-deg").value = st.home_deg;
     $("ref-quick").value = st.home_deg;
     $("home-rpm").value = Math.max(1, Math.floor(Math.min(5, cap) / 6 / st.gear_ratio / st.speed_factor));
+    $("centre-search").value = round(Math.min(10, cap), 1);
+    $("centre-speed").value = round(Math.min(4, cap), 1);
   } else {
     $("sz-a").value = 180; $("sz-b").value = -180; $("sz-speed").value = Math.min(30, cap);
     $("home-rpm").value = 30;
   }
   homeHint();
+}
+
+// the Homing block shows the fields of the method picked: centre (the dashboard's) or edge (the board's own)
+function homeMethod() {
+  const centre = $("home-method").value === "centre";
+  $$(".centre-only").forEach((el) => el.classList.toggle("hidden", !centre));
+  $$(".edge-only").forEach((el) => el.classList.toggle("hidden", centre));
 }
 
 function homeHint() {
@@ -750,6 +759,8 @@ function testParams(kind) {
       return { trigger: int("home-trig"), direction: int("home-dir"), rpm: int("home-rpm"), end_limit: int("home-end"),
                hm_mode: mode === "none" ? null : parseInt(mode, 10) };
     }
+    case "centre": return { trigger: int("home-trig"), toward: int("centre-toward"), search_speed: num("centre-search"),
+                            speed: num("centre-speed"), acc: int("acc-num") };
     default: return {};
   }
 }
@@ -761,6 +772,13 @@ async function startTest(kind, el) {
 
 function homeNow(el) {
   const st = S.st;
+  if ($("home-method").value === "centre") {
+    const way = $("centre-toward").value === "1" ? "+" : "−";
+    if (confirm(`Centre-home ${st.joint}: it turns toward ${way} at ${$("centre-search").value} °/s until the switch turns on, backs off, passes through the switch at ${$("centre-speed").value} °/s one way and back, and sets home_deg ${st.home_deg}° at the middle.\n\nWatch it, and press STOP if it heads away from the switch. (Homing settings: Setup tab.)`)) {
+      startTest("centre", el);
+    }
+    return;
+  }
   const dir = $("home-dir").value === "1" ? "CCW" : "CW";
   if (confirm(`Home ${st.joint}: it turns ${dir} at ${$("home-rpm").value} RPM until the switch turns on.\n\nWatch it, and press STOP if it heads the wrong way. (Homing settings: Setup tab.)`)) {
     startTest("home", el);
@@ -1070,6 +1088,8 @@ function bind() {
   $("ref-set").onclick = () => act("reference", { deg: num("ref-deg") }, $("ref-msg"), "reference set");
   $("ref-clear").onclick = () => act("clear_reference", {}, $("ref-msg"), "reference cleared");
   $("home-rpm").oninput = homeHint;
+  $("home-method").onchange = homeMethod;
+  homeMethod();
   $("home-go").onclick = () => homeNow($("homing-msg"));
   $("zero-set").onclick = () => { if (confirm("Make this position the board's encoder zero (0x92)?")) act("set_zero", {}, $("homing-msg"), "zero set"); };
   $("stall-release").onclick = () => act("release_stall", {}, $("homing-msg"), "stall released");

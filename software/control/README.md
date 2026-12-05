@@ -100,7 +100,15 @@ current, angle error), with position and speed graphed, and every CAN frame in a
   ease time, updates per second, how hard the board follows), with Snappy / Balanced / Smooth presets; the board's
   work mode, microsteps, interpolation, current and holding current; its PID gains (firmware V1.0.8+); the graph's
   speed from the encoder or the board, the commanded speed over it, and 20 / 10 / 5 ms sampling;
-- home it (0x90 + 0x91), set its zero, release a stall, calibrate it (bench mode only);
+- home it (Setup → Homing). **Centre of the switch**, the default: the dashboard turns toward the switch (Find
+  °/s), backs off, passes slowly through it one way and back (Measure °/s, IN_1 read every 10 ms) and sets the
+  joint's `home_deg` at the middle of the four places it turned on and off, then moves there. Each edge alone shifts
+  with the sensor's switching point, the gap, the magnet and the temperature, and lies a hysteresis apart each way
+  (4.75° on wrist_pitch); their middle - where the magnet stands over the chip, what `home_deg` means - shifts with
+  none of them. It needs the switch's whole zone inside the joint's travel, and joint mode; the encoder's zero and
+  your limits stay. **Edge**: the board's own homing (0x90 + 0x91) turns until the switch turns on and zeroes there,
+  so the spot depends on the side it comes from (on wrist_pitch CW turns the joint up, away from its switch);
+- set its zero, release a stall, calibrate it (bench mode only);
 - run the tests: repeat moves between two angles, a step response, a speed sweep;
 - run the bring-up checks: which CAN ids answer, the board's firmware, which way the encoder counts (the joint's
   `sign`), and where the home switch turns on and off. It lists what it measured as text for `config.py` or

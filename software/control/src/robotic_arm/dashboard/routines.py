@@ -554,6 +554,143 @@ def home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
         r.summary.append("Homed: the encoder's zero is the switch's edge.")
 
 
+CENTRE_DEBOUNCE = 3          # IN_1 reads (10 ms apart) a new level must hold to count: a flicker is no edge
+CENTRE_MARGIN_DEG = 2.0      # how far past its last edge a leg runs before it stops: the next pass's run-up
+CENTRE_MAX_ZONE_DEG = 40.0   # once on, the switch must turn off within this much travel (the model's widest: ~41)
+CENTRE_POLL = ((Cmd.READ_ENCODER, Cmd.READ_IO), (Cmd.READ_STATUS, Cmd.READ_SPEED, Cmd.READ_STALL), 0.01)
+
+
+def _in_window(bench: Bench, value: float) -> float:
+    """`value` held inside the travel the limits allow (a leg aimed past a limit stops at it)."""
+    lo, hi = bench.window()
+    if lo is not None:
+        value = max(value, lo)
+    if hi is not None:
+        value = min(value, hi)
+    return value
+
+
+def _watch_move(bench: Bench, r: Routine, toward: int, travel: float, speed: float, acc: int, on: int,
+                wanted: list[str], then_deg: float, what: str) -> list[int]:
+    """A plain move `travel` deg toward `toward` (+1 / -1 in the joint's degrees), IN_1 read every 10 ms
+    (CENTRE_POLL); returns the encoder count at each change of the switch to `wanted` ("on" / "off", in turn; IN_1
+    reads `on` while it sees the magnet): halfway between the read before the change and the first at the new level,
+    which must hold for CENTRE_DEBOUNCE reads. After the last, the move's target becomes `then_deg` past it and the
+    leg ends there. Refused if the move ends first."""
+    levels = [on if w == "on" else 1 - on for w in wanted]
+    here = bench.value_now()
+    if here is None:
+        raise Refused("no encoder reading")
+    target = _in_window(bench, here + toward * travel)
+    count_dir = 1 if bench.value_to_counts(target) >= bench.value_to_counts(here) else -1
+    timeout = abs(target - here) / speed * 1.5 + 5.0
+    last = bench.sample_seq
+    bench.move_plain(target, speed, acc)
+    found: list[int] = []
+    level: int | None = None                 # IN_1's level, confirmed
+    pending: list[int] | None = None         # a new level not yet held: [level, edge count, reads at it]
+    before: int | None = None                # the last read's count
+    deadline = time.monotonic() + timeout
+    while True:
+        r.check()
+        ended = bench.motion is None
+        for s in bench.samples_since(last):
+            last = s[0]
+            counts, io = s[2], s[7]
+            if counts is None or io is None:
+                continue
+            now = io & 1
+            if level is None:
+                level = now
+            elif now == level:
+                pending = None               # back where it was: a flicker
+            elif pending is None:
+                pending = [now, counts if before is None else round((before + counts) / 2), 1]
+            else:
+                pending[2] += 1
+                if pending[2] >= CENTRE_DEBOUNCE:
+                    level, edge, pending = pending[0], pending[1], None
+                    if level == levels[len(found)]:
+                        found.append(edge)
+                        if len(found) == len(levels):
+                            end = bench.to_value(edge + count_dir * round(then_deg * bench.counts_per_unit()))
+                            seq = bench.move_plain(_in_window(bench, end), speed, acc)
+                            if bench.wait_motion_end(seq, then_deg / speed * 1.5 + 5.0, r.cancel) is None:
+                                r.check()
+                                raise Refused(f"{what}: the leg did not stop past the switch")
+                            return found
+            before = counts
+        if ended:
+            limited = abs(target - (here + toward * travel)) > 1e-6
+            raise Refused(f"{what}: the switch did not turn {wanted[len(found)]} within {abs(target - here):.1f} deg"
+                          + (" (the limits stopped the leg)" if limited else ""))
+        if time.monotonic() > deadline:
+            raise Refused(f"{what}: the move did not end within {timeout:.0f} s")
+        r.sleep(0.01)
+
+
+def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
+    """Centre homing - the dashboard's, not the board's 0x91: find the home switch, back off it, pass slowly through
+    it one way and back, and set the joint's home angle at the middle of the four edges. That middle is where the
+    magnet stands over the chip, the home_deg config.JOINTS means. Each edge alone moves with the switch's operate
+    point, the gap, the magnet and the temperature, and the edges each way lie a hysteresis apart; the middle of all
+    four moves with none of them. The encoder's zero is not moved: the reference is set from the middle's count."""
+    if bench.mode != "joint":
+        raise Refused("centre homing sets the joint's home angle: switch to joint mode")
+    toward = -1 if _num(p, "toward", -1, -1, 1) < 0 else 1
+    on = int(_num(p, "trigger", 0, 0, 1))      # IN_1's level while the switch sees the magnet (a KY-003: low)
+    search = _num(p, "search_speed", 10, 0.01)
+    speed = _num(p, "speed", 4, 0.01)
+    acc = int(_num(p, "acc", bench.profile.acc, 0, 255))
+    cfg = bench.joint_config
+    lo, hi = cfg.limits_deg
+    max_search = _num(p, "max_search", hi - lo + 10, 1, 720)
+    bench.speed_to_rpm(search)   # the speed cap, before anything moves
+    bench.speed_to_rpm(speed)
+    way, back = ("-", "+") if toward < 0 else ("+", "-")
+    passes: list[tuple[str, int, int]] = []   # (leg, on, off): the encoder's count at each edge
+    with bench.poll_profile(*CENTRE_POLL):
+        r.sleep(0.2)
+        io = bench.readout.io
+        if io is not None and io & 1 == on:
+            r.say("on the switch: off it first")
+            _watch_move(bench, r, -toward, CENTRE_MAX_ZONE_DEG, search, acc, on, ["off"], CENTRE_MARGIN_DEG,
+                        f"moving off the switch toward {back}")
+        r.say(f"looking for the switch toward {way} at {search:g} deg/s")
+        _watch_move(bench, r, toward, max_search, search, acc, on, ["on"], 0.0,
+                    f"looking toward {way} (is that the way to the switch, the sensor on IN_1, its light on at the "
+                    "magnet?)")
+        r.say("backing off")
+        _watch_move(bench, r, -toward, CENTRE_MAX_ZONE_DEG, search, acc, on, ["off"], CENTRE_MARGIN_DEG,
+                    f"backing off toward {back}")
+        for leg, way_now in ((f"pass 1, toward {way}", toward), (f"pass 2, toward {back}", -toward)):
+            r.say(f"{leg} at {speed:g} deg/s")
+            on_at, off_at = _watch_move(bench, r, way_now, CENTRE_MAX_ZONE_DEG + 2 * CENTRE_MARGIN_DEG, speed,
+                                        acc, on, ["on", "off"], CENTRE_MARGIN_DEG, leg)
+            passes.append((leg, on_at, off_at))
+    centre = round(statistics.mean(c for _, on_at, off_at in passes for c in (on_at, off_at)))
+    r.say("to the middle")
+    seq = bench.move_plain(bench.to_value(centre), speed, acc)
+    if bench.wait_motion_end(seq, CENTRE_MAX_ZONE_DEG / speed + 5.0, r.cancel) is None:
+        r.check()
+        raise Refused("the move to the middle did not end")
+    bench.reference_at(centre, cfg.home_deg, f"centre homed: the switch's middle is home_deg {cfg.home_deg:g} deg")
+    (on1, off1), (on2, off2) = ((bench.to_value(a), bench.to_value(b)) for _, a, b in passes)
+    r.columns = ["leg", "edge", "position (deg)"]
+    with r.lock:
+        r.rows = [[passes[0][0], "on", round(on1, 3)], [passes[0][0], "off", round(off1, 3)],
+                  [passes[1][0], "on", round(on2, 3)], [passes[1][0], "off", round(off2, 3)],
+                  ["middle", "home_deg", cfg.home_deg]]
+    r.summary.append(f"Homed at the middle of the switch: {cfg.home_deg:g} deg (config's home_deg). Joint mode is "
+                     "referenced; the encoder's zero and your limits did not move.")
+    r.summary.append(f"Toward {way} it turns on at {on1:.2f} and off at {off1:.2f}; toward {back}, on at {on2:.2f} "
+                     f"and off at {off2:.2f} deg. Hysteresis: {abs(off2 - on1):.2f} and {abs(off1 - on2):.2f} deg.")
+    r.summary.append(f"The board's edge homing toward {way} would stop near {on1:.2f} deg, "
+                     f"{on1 - cfg.home_deg:+.2f} from the middle.")
+    bench.add_finding(f"{cfg.name}: centre homing at {speed:g} deg/s - on {on1:.2f} / off {off1:.2f} toward {way}, "
+                      f"on {on2:.2f} / off {off2:.2f} toward {back} deg; the middle set to home_deg {cfg.home_deg:g}")
+
+
 def calibrate(bench: Bench, r: Routine, _p: dict[str, Any]) -> None:
     """0x80, bench mode only: the motor turns by itself and must be unloaded."""
     if bench.mode != "bench":
@@ -593,6 +730,7 @@ ROUTINES: dict[str, tuple[str, Callable[[Bench, Routine, dict[str, Any]], None]]
     "direction": ("Direction check", direction),
     "switch": ("Home switch zone", switch_zone),
     "home": ("Homing", home),
+    "centre": ("Centre homing", centre_home),
     "calibrate": ("Calibration", calibrate),
 }
 
