@@ -299,11 +299,13 @@ class TestBearingLip:
         assert clearance >= 2 * CFG.gear.eccentricity, f"Pin hole clearance {clearance:.2f}mm < 2*eccentricity"
 
     def test_output_hole_backlash_budget(self):
-        """Radial slack beyond the orbit (hole_r - pin_r - e) is the designed backlash: 0.15..0.30 mm
-        (~+/-0.38 deg at the 30 mm pin circle); 7.4 mm is the practical floor for 4 rigid pins."""
+        """Radial slack beyond the orbit (hole_r - pin_r - e) is the designed backlash: 0.15..0.30 mm as drawn
+        (7.3: +/-0.27..0.37 deg at the shell). 7.3 mm is the floor until the printed holes are measured: PETG holes
+        print 0.1-0.2 under, so 7.3 prints 7.1-7.2, short of the 7.0 (pin + 2 e) where the 4 rigid pins bind
+        (docs/cycloidal_drive.md 1.3)."""
         d, e = CFG.disc, CFG.gear.eccentricity
         slack = d.output_pin_hole_dia / 2.0 - d.output_pin_dia / 2.0 - e
-        assert 0.15 <= slack <= 0.30, f"Output-hole radial slack {slack:.3f}mm outside 0.15-0.30mm"
+        assert 0.15 - 1e-6 <= slack <= 0.30, f"Output-hole radial slack {slack:.3f}mm outside 0.15-0.30mm"
 
     def test_eccentric_shaft_seat_fits_6003_bore(self):
         assert CFG.shaft.bearing_seat_od >= CFG.bearings.ecc_bore
@@ -351,4 +353,4 @@ class TestAssemblyMeshing:
             pin_xy = (pin_circle_r * math.cos(a), pin_circle_r * math.sin(a))
             hole_xy = (pin_circle_r * math.cos(a) - e, pin_circle_r * math.sin(a))
             margin = hole_r - pin_r - math.hypot(pin_xy[0] - hole_xy[0], pin_xy[1] - hole_xy[1])
-            assert margin >= 0.2 - 1e-6, f"Pin {k}/disc-2 hole margin {margin:.2f}mm < 0.2mm"
+            assert margin >= 0.15 - 1e-6, f"Pin {k}/disc-2 hole margin {margin:.2f}mm < 0.15mm"   # the budget's floor
