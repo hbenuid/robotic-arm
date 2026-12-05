@@ -1,11 +1,14 @@
-"""What the page set for each joint, kept on this machine from one dashboard run to the next.
+"""What the dashboard keeps from one run to the next: the arm's saved settings, and this machine's bench preferences.
 
-The user's choice: every joint has its own speed limits (Setup), its own Speed (the Speed box, one per mode) and its own
-smoothing (the board ramp and the S-curve: shaping.Profile), none carried over from one joint to another, and a restart
-brings each joint's back. The file is `dashboard.json` in this machine's settings folder (`default_path`); `--fake`
-keeps its own, so a simulated run never changes the arm's. Only what the bench took is written (`Bench.set_speed_limits`,
-`Bench.set_move_speed`, `Bench.set_profile`), and the bench checks each value again when it reads it back: the speeds
-held to the joint's limits, a smoothing value it would refuse skipped.
+**The arm's settings** (ArmSettingsFile): robotic_arm.settings' arm_settings.json in the repo - each joint's position
+limits, Speed limit, Speed, board ramp, S-curve and board settings - the values every program that drives the arm
+uses. The page's Min / Max here (on a joint with a reference) write a limit at once; the rest are trial values on the
+page until its Save writes them (the user's choice). The file is written in the checkout the dashboard runs from, and
+`uncommitted` says when git sees it changed there. `--fake` reads it and writes nothing.
+
+**Bench preferences** (SavedJoints): bench mode is a motor alone, not the arm, so its speed limit and Speed (RPM) stay
+this machine's, in `dashboard.json` in its settings folder (`default_path`; `--fake` keeps its own), saved as the page
+changes them. The bench checks each value again when it reads it back.
 """
 
 from __future__ import annotations
@@ -13,13 +16,17 @@ from __future__ import annotations
 import json
 import math
 import os
+import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
-KEYS = ("joint_speed", "bench_rpm")   # the speed limits: joint mode's deg/s, bench mode's RPM
-MODES = ("joint", "bench")            # the Speed box's, one per mode: deg/s of the joint, RPM of the motor
+from robotic_arm import settings
+from robotic_arm.settings import ArmSettings, JointSettings
+
+GIT_CHECK_S = 10.0   # how often `uncommitted` asks git again
 
 
 def default_path(fake: bool = False) -> Path:
@@ -39,24 +46,18 @@ def _speed(value: object) -> float | None:
     return float(value)
 
 
-def _scalar(value: object) -> bool:
-    """A saved smoothing value the bench may take: a string or a finite number (not a bool)."""
-    if isinstance(value, bool):
-        return False
-    return isinstance(value, str) or (isinstance(value, int | float) and math.isfinite(value))
-
-
 class SavedJoints:
-    """Each joint's speed limits, Speed and smoothing, read from `path` at the start and written back on every change.
-    A missing file is an empty one; an unreadable one too, and `problem` says what was wrong with it. A value of the
-    wrong kind is skipped."""
+    """Each joint's bench-mode speed limit and Speed (RPM), read from `path` at the start and written back on every
+    change. A missing file is an empty one; an unreadable one too, and `problem` says what was wrong with it. A value
+    of the wrong kind is skipped, and so are the joint-mode values a file from before the arm's settings holds (they
+    are the arm's now: ArmSettingsFile); the next write leaves them out."""
 
     def __init__(self, path: Path):
         self.path = path
         self.problem: str | None = None
         self._lock = threading.Lock()
-        self._limits: dict[str, dict[str, float]] = {}
-        self._moves: dict[str, dict[str, dict[str, Any]]] = {}
+        self._limits: dict[str, float] = {}
+        self._speeds: dict[str, float] = {}
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -69,46 +70,105 @@ class SavedJoints:
             return
         limits, moves = data.get("speed_limits"), data.get("move_settings")
         for joint, values in (limits if isinstance(limits, dict) else {}).items():
-            if isinstance(values, dict):
-                kept = {k: v for k in KEYS if (v := _speed(values.get(k))) is not None}
-                if kept:
-                    self._limits[str(joint)] = kept
+            if isinstance(values, dict) and (v := _speed(values.get("bench_rpm"))) is not None:
+                self._limits[str(joint)] = v
         for joint, values in (moves if isinstance(moves, dict) else {}).items():
-            if not isinstance(values, dict):
-                continue
-            speed, profile = values.get("speed"), values.get("profile")
-            speed = {m: v for m in MODES if (v := _speed(speed.get(m))) is not None} if isinstance(speed, dict) else {}
-            profile = {str(k): v for k, v in profile.items() if _scalar(v)} if isinstance(profile, dict) else {}
-            self._moves[str(joint)] = {"speed": speed, "profile": profile}
+            speed = values.get("speed") if isinstance(values, dict) else None
+            if isinstance(speed, dict) and (v := _speed(speed.get("bench"))) is not None:
+                self._speeds[str(joint)] = v
 
-    def limits(self, joint: str) -> dict[str, float]:
-        """`joint`'s saved speed limits: joint_speed (deg/s) and bench_rpm, each only if saved."""
+    def bench_rpm(self, joint: str) -> float | None:
+        """`joint`'s saved bench-mode speed limit, RPM; None if none."""
         with self._lock:
-            return dict(self._limits.get(joint, {}))
+            return self._limits.get(joint)
 
-    def moves(self, joint: str) -> dict[str, dict[str, Any]]:
-        """`joint`'s saved Speed and smoothing: {"speed": {mode: speed}, "profile": {field: value}}, each value only
-        if saved."""
+    def bench_speed(self, joint: str) -> float | None:
+        """`joint`'s saved bench-mode Speed, RPM; None if none."""
         with self._lock:
-            kept = self._moves.get(joint, {})
-            return {"speed": dict(kept.get("speed", {})), "profile": dict(kept.get("profile", {}))}
+            return self._speeds.get(joint)
 
-    def put_limits(self, joint: str, joint_speed: float, bench_rpm: float) -> None:
-        """Keep `joint`'s speed limits and write the file. Raises OSError when it cannot write."""
+    def put_bench_rpm(self, joint: str, rpm: float) -> None:
+        """Keep `joint`'s bench speed limit and write the file. Raises OSError when it cannot write."""
         with self._lock:
-            self._limits[joint] = {"joint_speed": float(joint_speed), "bench_rpm": float(bench_rpm)}
+            self._limits[joint] = float(rpm)
             self._write()
 
-    def put_moves(self, joint: str, speed: dict[str, float], profile: dict[str, Any]) -> None:
-        """Keep `joint`'s Speed (per mode) and smoothing and write the file. Raises OSError when it cannot write."""
+    def put_bench_speed(self, joint: str, rpm: float) -> None:
+        """Keep `joint`'s bench Speed and write the file. Raises OSError when it cannot write."""
         with self._lock:
-            self._moves[joint] = {"speed": {m: float(speed[m]) for m in MODES if m in speed}, "profile": dict(profile)}
+            self._speeds[joint] = float(rpm)
             self._write()
 
     def _write(self) -> None:
         """The whole file, through a temporary one beside it, so a write cut short leaves the last whole file."""
-        text = json.dumps({"speed_limits": self._limits, "move_settings": self._moves}, indent=2, sort_keys=True) + "\n"
+        data = {"speed_limits": {j: {"bench_rpm": v} for j, v in self._limits.items()},
+                "move_settings": {j: {"speed": {"bench": v}} for j, v in self._speeds.items()}}
+        text = json.dumps(data, indent=2, sort_keys=True) + "\n"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(f"{self.path.name}.tmp")
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, self.path)
+
+
+class ArmSettingsFile:
+    """The arm's saved settings as the dashboard reads and changes them: thread-safe, and each change written to
+    `path` at once (None: kept for this run only - --fake's, a test's, or a Bench given none)."""
+
+    def __init__(self, arm: ArmSettings | None = None, path: Path | None = None):
+        self.path = path
+        self._arm = settings.defaults() if arm is None else arm
+        self._lock = threading.Lock()
+        self._uncommitted: bool | None = None
+        self._git_checked = 0.0
+        self._git_running = False
+        self._writes = 0   # a git answer started before the last write is stale: asked again
+
+    @classmethod
+    def open(cls, path: Path | None = None, *, write: bool = True) -> ArmSettingsFile:
+        """The settings in `path` (default: the repo's arm_settings.json); written back on change only with `write`.
+        Raises settings.SettingsError when the file is missing or broken."""
+        path = settings.DEFAULT_PATH if path is None else path
+        return cls(settings.load(path), path if write else None)
+
+    def joint(self, name: str) -> JointSettings:
+        with self._lock:
+            return self._arm.joint(name)
+
+    def update(self, name: str, **changes: Any) -> JointSettings:
+        """Change `name`'s settings and write the file. Raises settings.SettingsError for a value the arm cannot take
+        (nothing changes then), OSError when the file cannot be written - the change holds for this run then."""
+        with self._lock:
+            self._arm = self._arm.with_joint(name, **changes)
+            joint = self._arm.joint(name)
+            if self.path is not None:
+                self._writes += 1
+                self._git_checked = 0.0   # ask git again
+                settings.save(self._arm, self.path)
+            return joint
+
+    def uncommitted(self) -> bool | None:
+        """True when git sees the file changed in this checkout (saved, not committed yet), False when it does not,
+        None when that is not known (not written, no git, not a checkout). Asks git at most every GIT_CHECK_S, off
+        the caller's thread: the answer may be that old."""
+        if self.path is None:
+            return None
+        with self._lock:
+            if not self._git_running and time.monotonic() - self._git_checked > GIT_CHECK_S:
+                self._git_running = True
+                threading.Thread(target=self._ask_git, name="dashboard-git", daemon=True).start()
+            return self._uncommitted
+
+    def _ask_git(self) -> None:
+        path = self.path
+        assert path is not None   # uncommitted() asks only for a written file
+        with self._lock:
+            writes = self._writes
+        try:
+            out = subprocess.run(["git", "status", "--porcelain", "--", path.name], cwd=path.parent, check=False,
+                                 capture_output=True, text=True, timeout=5)
+            answer = None if out.returncode != 0 else bool(out.stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            answer = None
+        with self._lock:
+            self._uncommitted, self._git_running = answer, False
+            self._git_checked = time.monotonic() if writes == self._writes else 0.0

@@ -1,7 +1,9 @@
 """Layer 4: the arm's joints on one bus - send to every board, then collect their replies.
 
 Every multi-board operation sends all its frames first and only then waits, so a board that does not answer delays
-no other board's command. Homing order, waiting for moves, trajectories: the plan in docs/architecture.md.
+no other board's command. Every move is checked against the arm's saved settings (settings.py: arm_settings.json,
+loaded by default) and the caller's limits. Homing order, waiting for moves, trajectories: the plan in
+docs/architecture.md.
 """
 
 from __future__ import annotations
@@ -23,19 +25,27 @@ from robotic_arm.motor_driver import (
     emergency_stop_request,
     move_to_axis_request,
 )
+from robotic_arm.settings import ArmSettings, load
 
 ESTOP_TIMEOUT_S = 0.25   # how long emergency_stop() waits for the boards' confirmations, after sending every stop
 
 
 class Arm:
-    """The joints of `joints` (default: config.JOINTS) on `can`; a joint whose can_id is None has no board."""
+    """The joints of `joints` (default: config.JOINTS) on `can`; a joint whose can_id is None has no board.
 
-    def __init__(self, can: CANInterface, joints: Iterable[JointConfig] = JOINTS, checksum: Checksum = Checksum.SUM8):
+    `settings`: the arm's saved settings each joint checks its moves against - by default the repo's
+    arm_settings.json (settings.load(), which raises SettingsError when the file is missing or broken); a test passes
+    its own (settings.defaults(), say). A joint they do not name keeps the hard limits alone.
+    """
+
+    def __init__(self, can: CANInterface, joints: Iterable[JointConfig] = JOINTS, checksum: Checksum = Checksum.SUM8,
+                 settings: ArmSettings | None = None):
         self.can = can
+        self.settings = load() if settings is None else settings
         self.joints: dict[str, Joint] = {}
         for config in joints:
             motor = None if config.can_id is None else MotorDriver(can, config.can_id, checksum)
-            self.joints[config.name] = Joint(config, motor)
+            self.joints[config.name] = Joint(config, motor, settings=self.settings.joints.get(config.name))
         ids = [j.config.can_id for j in self.mapped]
         if len(ids) != len(set(ids)):
             raise ValueError(f"two joints share a CAN id: {ids}")
@@ -139,22 +149,26 @@ class Arm:
     def move_joints(
         self,
         targets: Mapping[str, float],
-        speed_dps: float | Mapping[str, float],
-        acc: int,
+        speed_dps: float | Mapping[str, float] | None = None,
+        acc: int | None = None,
         limits: Mapping[str, JointLimits] | None = None,
         timeout: float = REPLY_TIMEOUT_S,
     ) -> dict[str, bool]:
-        """Move each named joint to its angle (0xF5), at `speed_dps` (one for all, or per joint) with ramp `acc`.
+        """Move each named joint to its angle (0xF5), at `speed_dps` (one for all, or per joint) with ramp `acc`;
+        a joint given no speed (None, or missing from the mapping) or no acc takes its saved ones (Joint.move_params).
 
-        Every target is checked against the arm's limits and `limits` (the caller's, per joint) before any frame
-        is sent: one bad target raises joint.LimitError and nothing moves. Returns which boards accepted (1 or 2).
+        Every target is checked against the arm's limits - the hard ones, the saved settings - and `limits` (the
+        caller's, per joint) before any frame is sent: one bad target raises joint.LimitError and nothing moves.
+        Returns which boards accepted (1 or 2).
         """
         frames = {}
         for name, deg in targets.items():
             joint = self._targets([name])[0]
-            speed = speed_dps if isinstance(speed_dps, int | float) else speed_dps[name]
-            counts, rpm = joint.check_move(deg, speed, acc, None if limits is None else limits.get(name))
-            frames[name] = move_to_axis_request(counts, rpm, acc)
+            speed = speed_dps if speed_dps is None or isinstance(speed_dps, int | float) else speed_dps.get(name)
+            caller = None if limits is None else limits.get(name)
+            speed, ramp = joint.move_params(speed, acc, caller)
+            counts, rpm = joint.check_move(deg, speed, ramp, caller)
+            frames[name] = move_to_axis_request(counts, rpm, ramp)
         ids = {self.joints[n].config.can_id for n in frames}
         self.can.discard(lambda f: f.can_id in ids and len(f.data) > 1 and f.data[0] == Cmd.MOVE_TO_AXIS)
         for name, data in frames.items():

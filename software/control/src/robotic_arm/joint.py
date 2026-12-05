@@ -1,7 +1,9 @@
 """Layer 3: one joint - joint degrees <-> its board's encoder counts, and the limits a move must keep.
 
-The arm's own hard limits come from config.JOINTS; a caller narrows them per run with JointLimits (an experiment's
-numbers stay with the experiment). Every check runs before anything is sent.
+The arm's own hard limits come from config.JOINTS, narrowed by the joint's saved settings (settings.JointSettings:
+its position limits and top speed, the arm_settings.json every program uses); a caller narrows them again per run
+with JointLimits (an experiment's numbers stay with the experiment), never widens them. A move given no speed or ramp
+takes the saved ones. Every check runs before anything is sent.
 """
 
 from __future__ import annotations
@@ -10,8 +12,9 @@ import math
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from robotic_arm.config import ENCODER_COUNTS_PER_REV, JointConfig
+from robotic_arm.config import DEFAULT_ACC, ENCODER_COUNTS_PER_REV, JointConfig
 from robotic_arm.motor_driver import INT24_MAX, MAX_ACC, MAX_SPEED_RPM, MotorDriver
+from robotic_arm.settings import JointSettings
 
 
 class LimitError(ValueError):
@@ -46,12 +49,17 @@ class Joint:
     zero_deg is the joint angle at the board's encoder zero. It defaults to the config's home_deg, which holds once
     the board has homed (0x91 marks the switch's edge as its zero); before that the zero is wherever the board
     powered on or was last set (0x92), and a caller that knows the joint's angle there sets zero_deg itself.
+
+    settings: the joint's saved settings (arm.Arm passes the arm's); None = the hard limits alone, and every move
+    names its speed.
     """
 
-    def __init__(self, config: JointConfig, motor: MotorDriver | None = None, zero_deg: float | None = None):
+    def __init__(self, config: JointConfig, motor: MotorDriver | None = None, zero_deg: float | None = None,
+                 settings: JointSettings | None = None):
         self.config = config
         self.motor = motor
         self.zero_deg = config.home_deg if zero_deg is None else zero_deg
+        self.settings = settings
 
     def __repr__(self) -> str:
         can_id = "unmapped" if self.config.can_id is None else f"{self.config.can_id:#04x}"
@@ -88,17 +96,41 @@ class Joint:
         return rpm * 6.0 * self.config.gear_ratio
 
     def limits(self, caller: JointLimits | None = None) -> JointLimits:
-        """The arm's hard limits narrowed by the caller's."""
-        lo, hi = self.config.limits_deg
+        """The arm's hard limits, narrowed by the saved settings (position limits, top speed), narrowed by the
+        caller's."""
+        if self.settings is None:
+            (lo, hi), speed = self.config.limits_deg, math.inf
+        else:
+            (lo, hi), speed = self.settings.limits_deg(self.config), self.settings.max_speed_dps
         if caller is None:
-            return JointLimits(lo, hi)
-        return JointLimits(max(lo, caller.min_deg), min(hi, caller.max_deg), caller.max_speed_dps, caller.max_acc)
+            return JointLimits(lo, hi, speed)
+        return JointLimits(max(lo, caller.min_deg), min(hi, caller.max_deg), min(speed, caller.max_speed_dps),
+                           caller.max_acc)
 
-    def check_move(self, deg: float, speed_dps: float, acc: int, caller: JointLimits | None = None) -> tuple[int, int]:
-        """Check a move to `deg` at `speed_dps` with ramp `acc`; returns the board's (position counts, speed RPM).
+    def move_params(self, speed_dps: float | None = None, acc: int | None = None,
+                    caller: JointLimits | None = None) -> tuple[float, int]:
+        """A move's speed and ramp: the ones given, else the saved ones - the normal speed, held to the limits' top
+        speed, and the board ramp, held to the limits' steepest (config.DEFAULT_ACC without saved settings). A speed
+        must be given when there are no saved settings (ValueError)."""
+        lim = self.limits(caller)
+        if speed_dps is None:
+            if self.settings is None:
+                raise ValueError(f"{self.name}: no speed given, and no saved settings to take one from")
+            speed_dps = min(self.settings.speed_dps, lim.max_speed_dps)
+        if acc is None:
+            acc = DEFAULT_ACC if self.settings is None else self.settings.acc
+            if acc > lim.max_acc or (acc == 0 and lim.max_acc < MAX_ACC):
+                acc = lim.max_acc   # a gentler ramp than saved: what the caller's cap allows
+        return speed_dps, acc
+
+    def check_move(self, deg: float, speed_dps: float | None = None, acc: int | None = None,
+                   caller: JointLimits | None = None) -> tuple[int, int]:
+        """Check a move to `deg` at `speed_dps` with ramp `acc` (None: the saved ones, move_params); returns the
+        board's (position counts, speed RPM).
 
         Raises LimitError when the move breaks a limit, ValueError when an argument cannot be a move at all.
         """
+        speed_dps, acc = self.move_params(speed_dps, acc, caller)
         lim = self.limits(caller)
         if not math.isfinite(deg) or not lim.min_deg <= deg <= lim.max_deg:
             raise LimitError(f"{self.name}: {deg} deg outside {lim.min_deg}..{lim.max_deg}")

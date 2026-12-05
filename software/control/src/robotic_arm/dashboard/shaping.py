@@ -40,7 +40,7 @@ TABLE_N = 400
 
 @dataclass
 class Profile:
-    """How a motor's moves are shaped: its smoothing, each motor's own (saved.SavedJoints keeps it per joint). kind
+    """How a motor's moves are shaped: its smoothing, each motor's own (the arm's settings keep it per joint). kind
     'board': the board's own straight ramp, `acc` (the page's Board ramp; a move given an acc of its own takes that).
     kind 'scurve': the dashboard streams the speed along `curve`, reaching full speed in `ease_s`, `rate_hz` updates a
     second, the board following each with ramp `follow_acc`."""

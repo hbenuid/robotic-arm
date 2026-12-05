@@ -69,27 +69,26 @@
 
     <div id="limits-box" class="limits">
       <div class="field-head">
-        <span>Limits</span>
+        <span>Limits <span id="limits-kind" class="small-chip chip"></span></span>
         <button id="limits-toggle" class="switch" aria-pressed="true"><span class="knob"></span><span class="slabel">ON</span></button>
       </div>
       <div class="lim-row">
         <span class="lim-name">min</span>
         <input id="lim-min" type="number" step="0.1" placeholder="open" class="grow">
         <button id="lim-min-here" class="btn ghost small" title="Set the min limit where the motor is now">Here</button>
-        <button id="lim-min-clear" class="btn ghost small icon" title="Clear the min: no limit that side">×</button>
+        <button id="lim-min-clear" class="btn ghost small icon">×</button>
       </div>
       <div class="lim-row">
         <span class="lim-name">max</span>
         <input id="lim-max" type="number" step="0.1" placeholder="open" class="grow">
         <button id="lim-max-here" class="btn ghost small" title="Set the max limit where the motor is now">Here</button>
-        <button id="lim-max-clear" class="btn ghost small icon" title="Clear the max: no limit that side">×</button>
+        <button id="lim-max-clear" class="btn ghost small icon">×</button>
       </div>
-      <button id="lim-arm" class="btn ghost small joint-only">Use arm range</button>
       <div id="limits-note" class="muted small"></div>
     </div>
 
     <div class="field">
-      <div class="field-head"><span>Speed</span><span class="muted small" id="speed-cap-text"></span></div>
+      <div class="field-head"><span id="speed-head">Speed</span><span class="muted small" id="speed-cap-text"></span></div>
       <div class="row tight">
         <input id="speed-range" type="range" min="0" max="10" step="0.1">
         <input id="speed-num" type="number" step="0.1" class="num">
@@ -97,7 +96,7 @@
     </div>
     <div class="field">
       <div class="field-head">
-        <span>Smoothing</span>
+        <span id="smooth-head">Smoothing</span>
         <div class="seg small" role="group" id="profile-kind">
           <button data-kind="board" title="The board's own straight ramp">Board ramp</button>
           <button data-kind="scurve" title="The dashboard eases the speed in and out">S-curve</button>
@@ -201,6 +200,25 @@
     </nav>
 
     <div class="pane" id="tab-setup">
+      <section class="block" id="arm-block">
+        <div class="row between">
+          <h3>Arm settings <span id="arm-joint" class="muted small"></span></h3>
+          <button id="arm-save" class="btn small" title="Make the page's Speed limit, Speed, board ramp and S-curve this joint's saved settings, with the board settings read off the board now">Save</button>
+        </div>
+        <p class="muted small">What every program that drives the arm uses (<span id="arm-file">arm_settings.json</span>). Limits save at once (Limits, left, once the joint has a reference); the rest are trial values on the page until Save. A <span class="warnline">•</span> marks a value that differs from the saved one.</p>
+        <table class="kv" id="arm-table">
+          <thead><tr><th></th><th>on the page</th><th>saved</th></tr></thead>
+          <tbody id="arm-rows"></tbody>
+        </table>
+        <div id="arm-board" class="hidden">
+          <p id="arm-board-text" class="small warnline"></p>
+          <button id="arm-board-write" class="btn ghost small">Write saved settings to the board</button>
+        </div>
+        <p id="arm-problem" class="small warnline hidden"></p>
+        <p id="arm-commit" class="small warnline hidden"></p>
+        <div id="arm-msg" class="msg"></div>
+      </section>
+
       <section class="block">
         <h3>Board</h3>
         <div class="row tight">
@@ -215,7 +233,7 @@
       </section>
 
       <section class="block">
-        <h3>Speed limit</h3>
+        <h3 id="speed-limit-head">Speed limit</h3>
         <div class="row tight">
           <label class="inline small muted joint-only">°/s <input id="lim-jspeed" type="number" step="0.1" class="num"> <span id="cap-text"></span></label>
           <label class="inline small muted bench-only">RPM <input id="lim-brpm" type="number" step="1" class="num"> <span id="bench-ceiling"></span></label>

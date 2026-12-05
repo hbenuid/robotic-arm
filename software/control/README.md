@@ -102,7 +102,10 @@ current, angle error), with position and speed graphed, and every CAN frame in a
 - enable or disable the motor; step it with ← / → (or the Step buttons: one press, one step of the Step amount);
   jog it with Shift + ← / → (or the ◀ Jog ▶ buttons: it moves while held and stops when you let go); change the
   speed with ↑ / ↓, go to an angle, set the ramp;
-- set limits: a min and a max, from where the motor is now (Here) or typed, and a switch to turn them off;
+- set limits: a min and a max, from where the motor is now (Here) or typed, and a switch to turn them off - once
+  the joint has a reference they are the arm's saved limits, written to `arm_settings.json` at once (below);
+- keep the arm's settings (Setup → Arm settings): each joint's Speed limit, Speed, board ramp, S-curve and board
+  settings, saved for every program that drives the arm (below);
 - experiment with smoothness (Smoothing in the left panel, the Tuning tab): the board's own straight ramp, or an
   S-curve the dashboard shapes by streaming speed updates to the board (curve linear / smoothstep / sine / quintic,
   ease time, updates per second, how hard the board follows), with Snappy / Balanced / Smooth presets; the board's
@@ -113,8 +116,9 @@ current, angle error), with position and speed graphed, and every CAN frame in a
   joint's `home_deg` at the middle of the four places it turned on and off, then moves there. Each edge alone shifts
   with the sensor's switching point, the gap, the magnet and the temperature, and lies a hysteresis apart each way
   (4.75° on wrist_pitch); their middle - where the magnet stands over the chip, what `home_deg` means - shifts with
-  none of them. It needs the switch's whole zone inside the joint's travel, and joint mode; the encoder's zero and
-  your limits stay. **Edge**: the board's own homing (0x90 + 0x91) turns until the switch turns on and zeroes there,
+  none of them. It needs the switch's whole zone inside the joint's travel, and joint mode; the encoder's zero
+  stays. Either way the joint's reference is cleared while it runs and set again at its end, so the saved limits
+  pause meanwhile: a switch past one is still found. **Edge**: the board's own homing (0x90 + 0x91) turns until the switch turns on and zeroes there,
   so the spot depends on the side it comes from (on wrist_pitch CW turns the joint up, away from its switch);
 - set its zero, release a stall, calibrate it (bench mode only);
 - run the tests: repeat moves between two angles, a step response, a speed sweep;
@@ -128,23 +132,47 @@ It has two modes. **Joint mode** works in joint degrees through the joint's rati
 reference (the joint angle at the encoder's zero: home the joint, or tell the page where it is) the angles are the
 joint's; without it they count from the encoder's zero. **Bench mode** works in degrees and RPM of the motor's shaft.
 
+**The arm's settings** are the values every program that drives the arm uses, kept in the repo:
+[`src/robotic_arm/arm_settings.json`](src/robotic_arm/arm_settings.json) (`robotic_arm.settings` says what each field
+means). For each joint: its position limits (inside `config.JOINTS`' hard limits; a side not set is the hard limit),
+its Speed limit, its Speed (what a move given none goes at), its board ramp and S-curve, and the board settings its
+board should have (work mode, working current, microsteps, holding current). The package's `Arm` checks every move
+against them (`docs/architecture.md`), and the dashboard starts each joint there. On the page:
+
+- the limits save at once: home the joint (or set where it is), jog it to where a limit should be and press Here - or
+  type an angle - and that side is written to the file. × clears a side back to the hard limit, so a jog can run past
+  the old one to set a wider one. Before a reference the saved limits have no place yet, and the Limits box says so
+  ("this run");
+- the Speed limit, the Speed, the board ramp and the S-curve are trial values: try anything inside the hard limits and
+  the motor's ceiling. The Arm settings block (Setup) lists each beside its saved value and marks one that differs
+  (a • there, beside the Speed and Smoothing heads, and on the motor's card); **Save** writes the joint's to the file,
+  with the board settings read off its board at that moment;
+- a board whose own settings differ from the saved ones is flagged (a notice, "board differs" on its card, the list in
+  Arm settings), and **Write saved settings to the board** puts them on it - nothing is written to a board without
+  that click.
+
+The file changes in the checkout the dashboard runs from; the block then says "Saved, not committed yet" until the
+change is committed, on a branch through a pull request like any other. `--fake` reads the file and writes nothing
+(its Save keeps the values for that run). A missing or broken file stops the dashboard with what is wrong: it does not
+drive the arm without its limits.
+
 **Speed limit** (the Setup tab), one per motor and mode. The page sets joint mode's up to the motor's 1000 RPM
 through the joint's gearing (wrist roll 3000 °/s, elbow 266 °/s), and bench mode's up to 1000 RPM. 1000 RPM is the
-ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead. Each joint's
-limits are saved on this machine when you apply them (`~/.config/robotic-arm/dashboard.json`, `%APPDATA%\robotic-arm\`
-on Windows; `--fake` keeps its own `dashboard-fake.json`): the next run, and a card given that joint, start there. A
-joint with none saved starts at 50 °/s and 60 RPM; `--max-joint-speed` starts every joint's at the speed you give.
+ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead. Joint mode's
+starts at the joint's saved one (the arm's settings, above); `--max-joint-speed` starts every joint's at the speed you
+give. Bench mode is a motor alone, not the arm, so its speed limit and Speed (RPM) stay this machine's: saved as you
+apply them (`~/.config/robotic-arm/dashboard.json`, `%APPDATA%\robotic-arm\` on Windows; `--fake` keeps its own
+`dashboard-fake.json`), 60 RPM with none saved.
 
 **Speed and smoothing are each joint's own**, and nothing carries over from one joint to another: the Speed box
 (Motion; one per mode, never above the limit) and the smoothing (the board ramp, or the S-curve and its settings in
 Tuning; a preset sets the active motor's only). The page shows the active motor's; a card's Jog moves its motor at
-that motor's own. Each change is saved for the joint in the same file, so the next run brings it back; a joint with
-none saved starts at 5 °/s (60 RPM in bench mode) and the board ramp at acc 2.
+that motor's own.
 
-**Limits** are on by default and start open. Each side is what you set (Here, or typed); × or an empty box opens that
-side again. Use arm range sets both to the arm's own from `config.JOINTS` once joint mode has a reference - a
-reference never sets them by itself. Every move and jog is checked against them before anything is sent. They follow
-the physical position through a change of mode, sign or reference. Set zero shifts them with the zero; homing or a
+**Limits** are on by default. With the joint's reference they are the arm's saved limits (above); without one they are
+this run's own and start open: each side is what you set (Here, or typed), × or an empty box opens it again, and a
+reference replaces them with the saved ones. Every move and jog is checked against them before anything is sent. This
+run's follow the physical position through a change of mode or sign; Set zero shifts them with the zero; homing or a
 power loss clears them. Switched off, nothing limits the position: only the speed cap and STOP remain - and the
 board's own position range: a move, step or jog goes to a position, which the board takes only within 512 motor turns
 of its zero (±8,388,607 counts; at 1000 RPM, 31 s of turning). At its end the page says so: Set zero there to go on
@@ -187,6 +215,7 @@ src/robotic_arm/
   can_interface.py             layer 1: python-can frames with timestamps
   motor_driver.py              layer 2: the MKS protocol, one board
   joint.py                     layer 3: degrees <-> counts, limits
+  settings.py                  the arm's saved settings: arm_settings.json beside it (limits, speeds, ramps, boards)
   arm.py                       layer 4: every board - send all, collect, e-stop all, checked moves
   fake.py                      simulated boards on the virtual bus
   dashboard/                   the dashboard (`dashboard`): every board on the bus, in the browser
@@ -194,7 +223,7 @@ src/robotic_arm/
     bench.py                     one motor: units, limits, the safety rules
     rig.py                       every motor on the page: the active one, STOP all, moves together
     routines.py                  the tests and bring-up checks
-    saved.py                     each joint's speed limits, Speed and smoothing, kept on this machine between runs
+    saved.py                     the arm's settings file as the page changes it; bench mode's values on this machine
     shaping.py                   S-curve moves: the speed streamed to the board as F5 updates
     server.py                    the local HTTP server and the command; finds the CANable
     static/                      the page (HTML, CSS, JS)

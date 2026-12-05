@@ -1,0 +1,59 @@
+{
+  "about": "The arm's saved settings, which every program that drives the arm uses: robotic_arm/settings.py says what each field means. The dashboard writes this file (Min / Max here at once, the rest with Save); commit it through a branch and a pull request.",
+  "joints": {
+    "base_yaw": {
+      "min_deg": null,
+      "max_deg": null,
+      "max_speed_dps": 50.0,
+      "speed_dps": 20.0,
+      "acc": 1,
+      "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
+      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+    },
+    "shoulder_pitch": {
+      "min_deg": null,
+      "max_deg": null,
+      "max_speed_dps": 50.0,
+      "speed_dps": 17.0,
+      "acc": 1,
+      "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
+      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+    },
+    "elbow_pitch": {
+      "min_deg": null,
+      "max_deg": null,
+      "max_speed_dps": 50.0,
+      "speed_dps": 21.0,
+      "acc": 2,
+      "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
+      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+    },
+    "forearm_roll": {
+      "min_deg": null,
+      "max_deg": null,
+      "max_speed_dps": 50.0,
+      "speed_dps": 30.0,
+      "acc": 2,
+      "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
+      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+    },
+    "wrist_pitch": {
+      "min_deg": null,
+      "max_deg": null,
+      "max_speed_dps": 50.0,
+      "speed_dps": 23.5,
+      "acc": 2,
+      "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
+      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+    },
+    "wrist_roll": {
+      "min_deg": null,
+      "max_deg": null,
+      "max_speed_dps": 50.0,
+      "speed_dps": 50.0,
+      "acc": 2,
+      "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
+      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+    }
+  }
+}
