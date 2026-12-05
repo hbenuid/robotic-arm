@@ -894,13 +894,50 @@ def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     on1, off1, on2, off2 = (row[2] for row in r.rows[:4])
     assert (on1, off1, on2, off2) == pytest.approx((-31, -51, -51, -31), abs=0.3)   # the zone's ends, no hysteresis
     assert bench.reference.startswith("centre homed")
-    assert bench.limit_view()["max"] == pytest.approx(100 + 10, abs=0.01)   # the same spot, now in the joint's angles
+    assert bench.limit_view()["max"] == pytest.approx(100 + 10, abs=0.1)    # the same spot, now in the joint's angles
+    #                                                    (the middle, from four sampled edges, varies by a few 0.01 deg)
     assert any("centre homing" in f for f in bench.findings)
+    card = bench.card()                                  # what the Homing tab shows of it
+    assert card["homed"] and card["test"]["kind"] == "centre" and card["test"]["status"] == "done"
+
+
+def test_a_move_that_lands_off_its_target_holds_moves_until_set_zero(bench, sim):
+    bench.enable(True)
+    sim.boards[ELBOW].encoder_offset = 2048              # 0x31 reads 2 deg (of the joint) past where F5 lands
+    move_with_the_page_on(bench, 5, 30)
+    wait_until(lambda: bench.off_target is not None)
+    assert bench.off_target == pytest.approx(2.0) and bench.card()["off_target"] == pytest.approx(2.0)
+    assert any("from its target" in n["text"] for n in bench.notices)
+    with pytest.raises(Refused, match="press Set zero"):
+        bench.move_to(0, 30, 250)
+    with pytest.raises(Refused, match="press Set zero"):
+        bench.jog(1, 30, 250)
+    bench.set_zero()                                     # 0x92: the coordinate and the reading on one count again
+    assert bench.off_target is None
+    move_with_the_page_on(bench, 3, 30)
+    time.sleep(0.3)
+    assert bench.off_target is None and bench.value_now() == pytest.approx(3.0, abs=0.05)
+
+
+def test_a_stopped_move_is_not_off_target_and_a_tests_next_leg_catches_one(bench, sim):
+    bench.enable(True)
+    bench.touch()
+    bench.move_to(40, 10, 250)                           # stopped half way: short of its target on purpose
+    time.sleep(0.4)
+    bench.stop()
+    wait_until(lambda: bench.motion is None and bench.readout.status == 1)
+    time.sleep(0.3)
+    assert bench.off_target is None
+    sim.boards[ELBOW].encoder_offset = -3072             # 3 deg the other way
+    r = run(bench, "repeat", a=0, b=10, cycles=1, speed=30, acc=250, dwell=0)
+    assert r.status == "failed" and "press Set zero" in (r.error or "")
+    assert bench.off_target == pytest.approx(-3.0)
 
 
 def test_centre_homing_that_finds_no_switch_stops_and_says_so(bench, sim):
     bench.enable(True)
-    r = run(bench, "centre", toward=1, search_speed=30, speed=10, acc=250, max_search=20)   # the zone lies toward -
+    r = run(bench, "centre", toward=1, search_speed=500, speed=10, acc=250, max_search=20)   # the zone lies toward -;
+    #                                                                     500 deg/s is held to the joint's 60
     assert r.status == "failed" and "did not turn on within 20.0 deg" in (r.error or "")
     assert bench.motion is None and bench.reference == "not set"
     bench_mode(bench)
