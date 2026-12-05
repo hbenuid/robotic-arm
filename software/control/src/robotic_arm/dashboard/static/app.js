@@ -122,6 +122,9 @@ function units(st) {
 }
 
 const fmt = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v) ? "—" : Number(v).toFixed(d));
+// A motor whose last move came to rest off its target: its moves wait for Set zero. A server started before a pull
+// that the page came with sends no off_target: on target, not every Home button greyed out over "lands —° off".
+const offTarget = (m) => !!m && m.off_target !== null && m.off_target !== undefined;
 const num = (id) => parseFloat($(id).value);
 const int = (id) => parseInt($(id).value, 10);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -303,7 +306,7 @@ function renderMotors(st) {
     card.querySelector(".v").textContent = m.value === null ? "—" : fmt(m.value, 1);
     card.querySelector(".u").textContent = m.mode === "joint" && !m.referenced ? "° from zero" : m.unit;
     const state = !m.online ? `<span class="bad">offline</span>` : m.stalled ? `<span class="bad">STALLED</span>` :
-      m.off_target !== null ? `<span class="bad">off target: Set zero</span>` :
+      offTarget(m) ? `<span class="bad">off target: Set zero</span>` :
       m.testing ? `<span class="busy">test</span>` : m.moving ? `<span class="busy">moving</span>` : "stopped";
     const power = m.enabled === null ? "?" : m.enabled ? `<span class="on">on</span>` : "off";
     card.querySelector(".mc-sub").innerHTML = `id ${m.can_id} · ${m.speed === null ? "—" : fmt(m.speed, m.mode === "joint" ? 1 : 0)} ${m.speed_unit} · ${power} · ${state}` +
@@ -365,14 +368,14 @@ function renderSensors(st) {
     const test = m && m.test && (m.test.kind === "centre" || m.test.kind === "home") ? m.test : null;
     const running = !!(m && m.testing);
     let state = "", cls = "muted";
-    if (m && m.off_target !== null) { state = `lands ${fmt(m.off_target, 2)}° off its targets: moves wait for`; cls = "bad"; }
+    if (offTarget(m)) { state = `lands ${fmt(m.off_target, 2)}° off its targets: moves wait for`; cls = "bad"; }
     else if (test && running) { state = `homing: ${test.progress}`; cls = "busy"; }
     else if (test && test.status === "failed") { state = `homing failed: ${test.error}`; cls = "bad"; }
     else if (m) { state = m.homed ? "homed" : "not homed"; cls = m.homed ? "good" : "muted"; }
     const st_el = dt.querySelector(".s-state");
     st_el.textContent = state;
     st_el.className = `s-state ${cls}`;
-    dt.querySelector(".s-zero").classList.toggle("hidden", !(m && m.off_target !== null));
+    dt.querySelector(".s-zero").classList.toggle("hidden", !offTarget(m));
     // the switch's last edges, in the motor's own unit: the joint's angle, from the encoder's zero, or the shaft's
     const angle = (v) => (v === null || v === undefined ? "—" : `${fmt(v, 1)}°`);
     const unit = !m ? "" : m.mode !== "joint" ? " motor" : m.referenced ? "" : " from zero";
@@ -383,7 +386,7 @@ function renderSensors(st) {
       const isArmed = !!(armed && armed.key === row.key && armed.dir === dir);
       b.textContent = isArmed ? `Home ${sign}?` : `${sign} Home`;
       b.classList.toggle("armed", isArmed);
-      b.disabled = !m || !m.online || running || m.off_target !== null;
+      b.disabled = !m || !m.online || running || offTarget(m);
       b.title = `Centre-home ${m ? m.joint : row.joint.name}, looking for its switch toward ${sign}`;
     }
   });
