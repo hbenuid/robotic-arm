@@ -881,6 +881,33 @@ def test_homing_references_joint_mode_and_the_switch_zone_finds_home(bench):
     assert any("home_deg" in line for line in r.summary)
 
 
+def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
+    bench.enable(True)
+    move_with_the_page_on(bench, -50, 30)                # inside the fake's zone (-41 .. -61): off it first
+    bench.set_limit("max", 100.0)                        # your limits are kept in counts: centre homing keeps them
+    lo, hi = sim.boards[ELBOW].switch_zone               # the shaft's counts; the encoder's zero is the shaft's
+    r = run(bench, "centre", toward=-1, trigger=0, search_speed=30, speed=10, acc=250, timeout=30)
+    assert r.status == "done", r.error
+    middle = (lo + hi) / 2                               # -51 deg of the joint from the shaft's zero
+    assert bench.to_value(round(middle)) == pytest.approx(-41.0, abs=0.05)   # home_deg, at the middle
+    assert bench.value_now() == pytest.approx(-41.0, abs=0.1)                # and the joint sits there
+    on1, off1, on2, off2 = (row[2] for row in r.rows[:4])
+    assert (on1, off1, on2, off2) == pytest.approx((-31, -51, -51, -31), abs=0.3)   # the zone's ends, no hysteresis
+    assert bench.reference.startswith("centre homed")
+    assert bench.limit_view()["max"] == pytest.approx(100 + 10, abs=0.01)   # the same spot, now in the joint's angles
+    assert any("centre homing" in f for f in bench.findings)
+
+
+def test_centre_homing_that_finds_no_switch_stops_and_says_so(bench, sim):
+    bench.enable(True)
+    r = run(bench, "centre", toward=1, search_speed=30, speed=10, acc=250, max_search=20)   # the zone lies toward -
+    assert r.status == "failed" and "did not turn on within 20.0 deg" in (r.error or "")
+    assert bench.motion is None and bench.reference == "not set"
+    bench_mode(bench)
+    r = run(bench, "centre")
+    assert r.status == "failed" and "joint mode" in (r.error or "")
+
+
 def test_the_home_switch_is_read_at_its_own_pace(bench):
     plan = bench.worker._plans[ELBOW]
     assert plan.mid == bench_module.IO_POLL and plan.mid_s == bench_module.IO_S and Cmd.READ_IO not in plan.slow

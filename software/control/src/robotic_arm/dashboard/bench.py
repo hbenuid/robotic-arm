@@ -787,6 +787,13 @@ class Bench:
         with self._lock:
             self.zero_deg, self.reference = None, "not set"
 
+    def reference_at(self, counts: int, deg: float, why: str) -> None:
+        """Centre homing's result: the joint is at `deg` where the encoder reads `counts`. The encoder's zero does not
+        move, so your limits (kept in counts) stay where they are on the joint."""
+        with self._lock:
+            self.zero_deg = deg - self.sign * counts / self.joint().counts_per_deg
+            self.reference = why
+
     def clear_switch_log(self) -> None:
         """The page's Clear: the home switch's count of changes and its last on / off angles start again."""
         with self._lock:
@@ -1020,6 +1027,15 @@ class Bench:
             with self._lock:
                 self._end_motion()
         return seq
+
+    def move_plain(self, value: float, speed: float, acc: int) -> int:
+        """A test's move to `value` straight to the board at `speed` on its own ramp (`acc`), whatever the joint's
+        smoothing: a steady speed through a measurement. Sent while a move runs, it changes that move's target and
+        speed (F5, V1.0.5+). Checked as every move; returns the event seq from before it."""
+        counts, rpm = self.check(value, speed, acc)
+        with self._lock:
+            self._stop_shaper()
+        return self._start_motion("move", move_to_axis_request(counts, rpm, acc), acc, routine=True)
 
     def move_to(self, value: float, speed: float, acc: int, *, routine: bool = False) -> int:
         """A move to `value` (the mode's unit): straight to the board (its own ramp, `acc`), or shaped (the S-curve
