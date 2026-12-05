@@ -57,6 +57,81 @@ def chamfer_outline(prism, axis: tuple, length: float = style.EDGE_CHAMFER) -> b
     return solid.chamfer(length, None, list(faces[0].outer_wire().edges()) + list(faces[-1].outer_wire().edges()))  # build123d types chamfer() Solid | Part  # ty: ignore[invalid-explicit-return]
 
 
+def proud_prism(prism, out: tuple, chamfer: float, into: float = 0.5) -> bd.Solid:
+    """A plate standing proud of a face, its outer outline chamfered at 45 deg: `prism` - one solid, straight along the
+    unit vector `out` (the face's outward normal), from `into` behind the face's plane out to the plate's outer face -
+    with the outline of its outermost face chamfered `chamfer`, then cut back to the face's plane. A real chamfer, so every
+    face stays a plane (a tapered extrude makes B-spline sides, whose volume differs per machine: lib/AGENTS.md Kernel
+    gotchas); the part behind the face is what lets a chamfer as tall as the plate still leave a side under it."""
+    solid = single_solid(prism)
+    o = bd.Vector(*out)
+    top = max((f for f in solid.faces() if f.geom_type == bd.GeomType.PLANE and f.normal_at().dot(o) > 0.999),
+              key=lambda f: f.center().dot(o))
+    plated = single_solid(solid.chamfer(chamfer, None, list(top.outer_wire().edges())))
+    bb = plated.bounding_box()
+    size = 4.0 * bb.diagonal
+    plane = min(bd.Vector(v).dot(o) for v in plated.vertices()) + into       # the face's plane, along `out`
+    origin = bb.center() + o * (plane - bb.center().dot(o))                  # on it, under the plate's middle
+    keep = bd.extrude(bd.Plane(origin=origin, z_dir=o) * bd.Rectangle(size, size), amount=size)
+    cut = plated & keep
+    if cut is None:
+        raise ValueError("the plate lies wholly behind its face")
+    return single_solid(cut)
+
+
+def post_bridges(outline: bd.Face, centre, radius: float, gap: float) -> list:
+    """The strips joining a round post to the outline of the room it stands in wherever the slit between them would be
+    narrower than `gap` (a slit no nozzle prints): for each edge of the outline the post is nearer than `gap` without
+    reaching it, a strip as wide as the post from its centre along the shortest line to that edge and 0.5 past it.
+    `outline` is the room's face, `centre` the post's centre on its plane."""
+    c = bd.Vector(*centre)
+    n = outline.normal_at()
+    post = bd.Face(bd.Wire([bd.Edge.make_circle(radius, bd.Plane(origin=c, z_dir=n))]))
+    strips = []
+    for edge in outline.outer_wire().edges():
+        on_edge, on_post = edge.closest_points(post)
+        d = (on_edge - on_post).length
+        if 1e-6 < d < gap:
+            u = (on_edge - c).normalized()
+            length = (on_edge - c).length + 0.5
+            strips.append(bd.Plane(origin=c + u * (length / 2.0), x_dir=u, z_dir=n) * bd.Rectangle(length, 2.0 * radius))
+    return strips
+
+
+def section_face(solid, origin, normal, depth: float) -> bd.Face:
+    """`solid`'s section by the plane `depth` in from the plane (origin, outward unit `normal`), carried back out onto
+    that plane - one face."""
+    o, n = bd.Vector(*origin), bd.Vector(*normal)
+    size = 4.0 * solid.bounding_box().diagonal
+    cut = solid & (bd.Plane(origin=o - n * depth, z_dir=n) * bd.Rectangle(size, size))
+    faces = cut.faces() if cut is not None else []
+    if len(faces) != 1:
+        raise ValueError(f"expected one face in the section, got {len(faces)}")
+    return faces[0].moved(bd.Location(tuple(n * depth)))
+
+
+def room_outline(solid, origin, normal, depths: tuple, wall: float) -> bd.Face:
+    """The outline, on the plane (origin, normal), of the room inside a plate standing over it: `solid`'s sections at
+    each of `depths` (the room's top and its floor - a side planar between them is nearest at one of the two), each
+    inset `wall`, all in common - so the room keeps `wall` off every side at every depth, slanted sides too."""
+    common = None
+    for depth in depths:
+        face = inset_face(section_face(solid, origin, normal, depth), wall)
+        common = face if common is None else common & face
+    faces = common.faces() if common is not None else []
+    if len(faces) != 1:
+        raise ValueError(f"expected one face for the room, got {len(faces)}")
+    return faces[0]
+
+
+def inset_face(face: bd.Face, amount: float) -> bd.Face:
+    """`face` (planar) with its outline offset `amount` inward, its corners kept sharp (Kind.INTERSECTION)."""
+    faces = bd.offset(face, amount=-amount, kind=bd.Kind.INTERSECTION).faces()
+    if len(faces) != 1:
+        raise ValueError(f"expected one face, got {len(faces)}")
+    return faces[0]
+
+
 def hull_faces(points, tol: float = 1e-6) -> list[list[tuple[float, float, float]]]:
     """The faces of the convex hull of a few 3D points (pure math, no kernel): each face the list of its corners, in
     order counter-clockwise seen from outside. Coplanar points merge into one face and a point inside a face or on an

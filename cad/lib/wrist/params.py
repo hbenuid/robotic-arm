@@ -230,23 +230,29 @@ class PancakeParams:
 @dataclass(frozen=True)
 class WristBackPanelParams:
     """[DESIGN] The wrist frame's removable back panel (parts/wrist/wrist_back_panel), the forearm roll frame's
-    (lib/forearm/params.py BackPanelParams) one joint further out: a plate flush with the frame's slanted rear over the
-    tower - from the tower's far side to the board's window, stopping at the plate's free face - in a step `t` deep,
-    over the shaft's bay bored through the rear: lift it off and the shaft, its clamp nuts and the stop are open to reach,
-    and the shaft goes in or out along R'. Located by a ring rim on its inner face inside the bay's bore, held by magnet
-    pairs (parts/wrist/wrist_back_magnets): one disc in a pocket in the step's floor, one in a pocket in the panel's inner
-    face, each pressed to its pocket's bottom. A notch at its edge toward the motor lets the gripper servo's cable out of
-    the rotor's bore (it joins the motor's cables there and crosses the wrist joint near its axis); a second over the MKS
-    board's near side plug's room. A grill of straight slots (lib/style.py GRILL_SLOT / GRILL_PITCH) is cut through it
-    over the bay, inside the rim, the turning shaft behind it. Positions are module (x, y), on the rear plane
-    (lib/wrist/roll.py rear_plane)."""
+    (lib/forearm/params.py BackPanelParams) one joint further out: a plate standing `proud` out of the frame's slanted
+    rear over the tower - from the tower's far side to the board's window, stopping at the plate's free face - over a
+    step `t` deep and the shaft's bay bored through the rear: lift it off and the shaft, its clamp nuts and the stop are
+    open to reach, and the shaft goes in or out along R'. The panel is a plate `t` thick lifted `proud` off the step's
+    floor - the room behind it that much deeper - closed by a skirt skirt_w wide down its outline to the floor; its
+    outline the frame's, its outer outline chamfered at 45 deg as tall as it stands, so the frame's outline chamfer runs
+    on out in one face. Held by magnet pairs (parts/wrist/wrist_back_magnets) - one disc in a pocket in the step's floor,
+    one in a pocket in a post (skirt_w round it) under the plate, each pressed to its pocket's bottom, both where they
+    were with the panel flush -, set by the plate's free face: no locating rim (the user's choice). A notch at its edge
+    toward the motor lets the gripper servo's cable out of the rotor's bore (it joins the motor's cables there and crosses
+    the wrist joint near its axis); a second over the MKS board's near side plug's room. A grill of straight slots
+    (lib/style.py GRILL_SLOT / GRILL_PITCH) is cut through it over the bay, grill_inset inside the bay's bore, the
+    turning shaft behind it. Positions are module (x, y), on the rear plane (lib/wrist/roll.py rear_plane)."""
 
-    t: float = 2.5                      # the panel's thickness = the step's depth, square to the rear plane
+    t: float = 2.5                      # the step's depth, square to the rear plane = the plate's thickness
+    proud: float = 3.0                  # the plate's outer face out past the rear plane (the user's pick of 0.6 .. 3.0; the
+    #                                     wrist pitch's upper limit, lib/params.py WRIST_PITCH_LIMITS_DEG, keeps it off the
+    #                                     forearm's wrist-pitch MKS board)
+    skirt_w: float = 1.6                # the skirt down the outline to the step's floor, and the posts round the magnets' pockets
+    #                                     (4 perimeters of a 0.4 nozzle); skirt_w off the plate's slanted facets too
+    post_join: float = 1.0              # a post nearer the skirt than this is joined to it (no slit a nozzle cannot print)
     side_clear: float = 0.1             # off the plate's free face
     gap: float = 0.2                    # its edge short of the board's window
-    rim_clear: float = 0.3              # the locating rim inside the bay's bore ...
-    rim_w: float = 1.6                  # ... this wide (4 perimeters) ...
-    rim_h: float = 3.0                  # ... this tall from the panel's inner face (the shaft's flange 10+ in front of it)
     magnet_dia: float = 3.0             # [DATASHEET] N52 NdFeB disc magnet, 3 x 2 mm (the forearm roll panel's)
     magnet_t: float = 2.0
     pocket_dia: float = 3.2             # each magnet's pocket (glued in, pressed to its bottom) ...
@@ -258,8 +264,9 @@ class WristBackPanelParams:
     notch_w: float = 6.0                # the gripper servo's cable's notch, from its edge toward the motor ...
     notch_reach: float = 9.0            # ... this far inside the bay's bore; a groove under it across the step's floor ...
     notch_groove: float = 2.0           # ... this deep, into the board's window
-    grill_clear: float = 1.6            # the grill's field (lib/wrist/roll.py back_grill): the octagon about R' with its corners this
-    #                                     far inside the ring rim's inner edge, its edge toward the motor this far short of the cable's notch
+    grill_inset: float = 3.5            # the grill's field (lib/wrist/roll.py back_grill): the octagon about R' with its corners this
+    #                                     far inside the bay's bore (where the locating ring's inner edge stood, 1.6 in) ...
+    grill_clear: float = 1.6            # ... its edge toward the motor this far short of the cable's notch
     grill_w: float = GRILL_SLOT         # the grill's slots (lib/style.py), along y (toward the motor), through along R' ...
     grill_pitch: float = GRILL_PITCH    # ... at this pitch along x, one on R'
 
@@ -435,9 +442,10 @@ class WristRollParams:
     #                                     carried up flush with the face (4.9 both sides); a 4.0 wall there would need a
     #                                     1.9 facet, which the outline's EDGE_CHAMFER does not build on
     rear_low: float = -18.5             # [DESIGN] the frame's rear behind the motor (module z): the plate's octagon cut there - as deep as
-    #                                     the wrist pitch's +38 deg limit allows (2.4 off the forearm's wrist board there, tests/test_sweeps.py)
+    #                                     keeps the frame 2.4 off the forearm's wrist board at wrist pitch +38 deg; the back panel standing
+    #                                     proud sets the upper limit below that (lib/params.py WRIST_PITCH_LIMITS_DEG, tests/test_sweeps.py)
     rear_bend: float = 25.0             # [DESIGN] the rear one slanted plane from the tower's far rear corner (z_rear) down to rear_low
-    #                                     this far from R' toward the motor - past the back panel's edge (the panel lies flat), flat beyond
+    #                                     this far from R' toward the motor - past the back panel's edge (the panel's plate lies flat), flat beyond
     bay_r: float = 22.7                 # [DESIGN] the shaft's bay behind bearing 1, bored on through the frame's rear:
     #                                     bearing 1 (r 21) passes through it with the shaft, in
     #                                     from behind (the back panel off)
@@ -447,7 +455,8 @@ class WristRollParams:
     #                                     collar (the M3 clamp's nuts) + its hub's length + bay_clear put it: held there when the rotor
     #                                     went to the M4s from behind (the shaft 4.6 shorter), so the frame did not change
     tower_wall: float = 2.0             # [DESIGN] behind the bay's floor: the frame's rear at the tower's far side (z_rear) - the station
-    #                                     the wrist pitch's +38 deg limit was set against (tests/test_sweeps.py)
+    #                                     that keeps the frame clear to wrist pitch +38 deg (the back panel standing proud sets the upper
+    #                                     limit below that: lib/params.py WRIST_PITCH_LIMITS_DEG, tests/test_sweeps.py)
     back: WristBackPanelParams = WristBackPanelParams()   # the back panel over the bay
     home: WristRollHomeParams = WristRollHomeParams()     # the home sensor beside the pulley's face
     # the rotor

@@ -1,13 +1,14 @@
 """The wrist frame's removable back panel (lib/wrist/params.py WristBackPanelParams): a printed plate (wrist_back_panel)
-flush with wrist_link's slanted rear in a step over the tower, over the shaft's bay bored through the rear, held by 4
-magnet pairs (wrist_back_magnets) - the forearm roll frame's (tests/forearm/test_roll_back_panel.py) one joint further
-out. Both are designed here with no reference (lib/reference.py NO_REFERENCE) - THIS file locks their numbers (pieces,
-volume, bounding box, measured on the build and written in) and what they are: the panel's outer face on the rear plane,
-one plane (it prints flat), on the step's floor, run_gap off the turning shaft, located by its rim in the
-bay's bore, its notches open (the gripper servo's cable's, any MKS board plug room under it), its grill's slots open
-onto the bay, grill_clear off the rim and the cable's notch; the frame's step and
-pockets; each magnet pressed to its pocket's bottom, the pair facing across the step's floor - and all of it clear of
-the rest of the drive."""
+standing proud of wrist_link's slanted rear over a step over the tower and the shaft's bay bored through the rear, held
+by 4 magnet pairs (wrist_back_magnets) - the forearm roll frame's (tests/forearm/test_roll_back_panel.py) one joint
+further out. Both are designed here with no reference (lib/reference.py NO_REFERENCE) - THIS file locks their numbers
+(pieces, volume, bounding box, measured on the build and written in) and what they are: the panel's outer face proud
+out past the rear plane, one plane (it prints flat), its outline chamfered as tall as it stands; the plate t thick over
+the room behind it, closed by the skirt, the magnets in posts on the step's floor; on the step's floor, run_gap off the
+turning shaft, no locating rim; its notches open (the gripper servo's cable's, any MKS board plug room under it), its
+grill's slots open onto the bay, grill_inset inside the bay's bore and grill_clear off the cable's notch; the frame's
+step and pockets; each magnet pressed to its pocket's bottom, the pair facing across the step's floor - and all of it
+clear of the rest of the drive."""
 import math
 
 import pytest
@@ -20,10 +21,12 @@ from lib import params as PARAMS
 from lib import reference as R
 from lib.datum import to_location
 from lib.geom import cylinder
+from lib.style import EDGE_CHAMFER
 from lib.wrist import DEFAULT
 from lib.wrist.layout import (
     board_plug_rooms,
     board_window,
+    far_face_x,
     module_frame_in_host,
     rear_line,
     rear_plane,
@@ -36,10 +39,11 @@ from tests.helpers import interference, is_inside
 
 D, S = DEFAULT.roll, stack_positions(DEFAULT)
 B = D.back
+PLATE = B.t / 2.0 - B.proud      # the plate's middle, in from the rear plane (out past it: negative)
 PANEL, MAGNETS = "wrist_back_panel", "wrist_back_magnets"
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    PANEL: (1, 5738.005, (-27.0, -30.0, -18.424332), (54.0, 53.932894, 8.799233)),
+    PANEL: (1, 5726.929, (-27.0, -30.0, -21.204624), (54.0, 53.932894, 9.110901)),
     MAGNETS: (8, 113.097, (-23.03, -18.99795, -17.781645), (46.06, 39.819558, 6.991984)),
 }
 
@@ -79,7 +83,8 @@ def test_they_are_designed_here_with_no_reference_on_the_stator():
 def test_the_magnets():
     """A pair at each point, the points mirrored about R' as the frame is (its far face the coupler face's mirror); the
     disc's datasheet size, the mass the modelled NdFeB; each disc in a pocket 0.2 wider and 0.1 deeper than it, the
-    panel's pocket leaving 0.4 of the panel outside it."""
+    panel's pocket where it was with the panel flush - its floor 0.4 in from the rear plane, the post's foot on the
+    step's floor."""
     mod = parts.load(MAGNETS)
     assert mod.PURCHASE_QTY == 2 * len(B.magnet_points) == LOCKS[MAGNETS][0] == 8
     assert sorted(B.magnet_points) == sorted((-x, y) for x, y in B.magnet_points)
@@ -156,29 +161,55 @@ def test_the_frames_step_and_pockets(frame):
 
 
 @pytest.mark.slow
-def test_the_panel_is_flush_flat_and_clear_of_the_shaft(module, frame):
-    """Its outer face on the rear plane, nothing of it past it, one plane (it prints flat, outer face down); on the step's
-    floor (contact, no overlap with the frame); run_gap or more off the shaft and its flange's sweep at any roll; its rim in
-    the bay's bore, rim_clear off it; its edge gap short of the board's window, side_clear off the plate."""
+def test_the_panel_stands_proud_flat_and_clear_of_the_shaft(module, frame):
+    """Its outer face proud out past the rear plane, nothing of it further, one plane (it prints flat, outer face down);
+    nothing of it deeper than the step's floor - no locating rim; on the step's floor (contact, no overlap with the
+    frame); run_gap or more off the shaft and its flange's sweep at any roll; its edge gap short of the board's window,
+    side_clear off the plate."""
     panel, shaft = _leaf(module, PANEL), _leaf(module, "wrist_roll_shaft")
     outs = [_out(v) for v in panel.vertices()]
-    assert max(outs) == pytest.approx(0.0, abs=1e-6)
+    assert max(outs) == pytest.approx(B.proud, abs=1e-6) and min(outs) == pytest.approx(-B.t, abs=1e-6)
     (_p, (_nx, ny, nz)) = rear_plane(DEFAULT)
     flats = [f for f in panel.faces() if f.geom_type == GeomType.PLANE and abs(f.normal_at().Y - ny) < 1e-6 and abs(f.normal_at().Z - nz) < 1e-6]
-    assert len(flats) == 1 and max(abs(_out(v)) for v in flats[0].vertices()) < 1e-6                 # one outer face, on the plane
+    outer = [f for f in flats if max(abs(_out(v) - B.proud) for v in f.vertices()) < 1e-6]
+    assert len(outer) == 1                                                                             # one outer face, flat
     assert interference(panel, frame) == pytest.approx(0.0, abs=1e-6) and closest_points(panel, frame).distance < 1e-6
     sweep = cylinder(D.collar_od / 2.0, S["z_bearing_1"] - S["z_shaft_end"], z0=S["z_shaft_end"])   # the shaft behind bearing 1, turning
     assert closest_points(panel, sweep).distance >= D.run_gap and closest_points(panel, shaft).distance >= D.run_gap
-    # the rim: a ring rim_clear inside the bay's bore, rim_w wide, rim_h in from the panel's inner face
-    mid = D.bay_r - B.rim_clear - B.rim_w / 2.0
-    for x, y in ((-mid, 0.0), (0.0, -mid), (mid, 0.0)):
-        assert is_inside(panel, *back_point(x, y, B.t + B.rim_h / 2.0, DEFAULT)), (x, y)
-        assert not is_inside(panel, *back_point(x, y, B.t + B.rim_h + 0.2, DEFAULT)), (x, y)
-    assert not is_inside(panel, *back_point(D.bay_r - B.rim_clear + 0.05, 0.0, B.t + B.rim_h / 2.0, DEFAULT))
     s = toward_motor(DEFAULT)
     w0, w1, _, _ = board_window(DEFAULT)
     bb = panel.bounding_box()
     assert (bb.max.Y if s > 0 else -bb.min.Y) == pytest.approx(s * (w0 if s > 0 else w1) - B.gap, abs=1e-6)
+
+
+@pytest.mark.slow
+def test_the_plate_its_chamfer_the_skirt_and_the_room(module):
+    """Probed across the far face's side on R' (y 0, clear of the grill, the notches and the magnets): the plate t thick
+    from proud out; its outline the frame's carried on - the far face's outline chamfer (EDGE_CHAMFER) on the rear plane
+    - and chamfered at 45 deg as tall as it stands, so the frame's chamfer runs on out in one face; behind it the room
+    proud deep, closed by the skirt - skirt_w thick where the chamfer leans in over the room's top, thicker below; each
+    magnet's post skirt_w round its pocket, the pocket open."""
+    panel = _leaf(module, PANEL)
+    xf = far_face_x(DEFAULT)
+    edge = xf - EDGE_CHAMFER                                    # the outline on the rear plane at the far face
+    for h in (0.05, B.proud / 2.0, B.proud - 0.05):             # out past the rear plane: the chamfer, inset h
+        assert is_inside(panel, *back_point(edge - h - 0.1, 0.0, -h, DEFAULT)), h
+        assert not is_inside(panel, *back_point(edge - h + 0.1, 0.0, -h, DEFAULT)), h
+    x = edge - B.proud - 0.5                                    # under the outer face, inside the room's footprint
+    for depth in (-B.proud + 0.1, B.t - B.proud - 0.1):
+        assert is_inside(panel, *back_point(x, 0.0, depth, DEFAULT)), depth                       # the plate
+    for depth in (B.t - B.proud + 0.1, B.t / 2.0, B.t - 0.1):
+        assert not is_inside(panel, *back_point(x, 0.0, depth, DEFAULT)), depth                   # the room
+    top = B.t - B.proud + 0.1                                   # just inside the room's top: the skirt at its thinnest
+    room_edge = edge - B.skirt_w - max(0.0, B.proud - B.t)
+    assert is_inside(panel, *back_point(room_edge + 0.1, 0.0, top, DEFAULT))
+    assert not is_inside(panel, *back_point(room_edge - 0.1, 0.0, top, DEFAULT))
+    outside_at_top = edge - (B.proud - B.t)                     # the chamfer's face there
+    assert outside_at_top - room_edge == pytest.approx(B.skirt_w)
+    for px, py in B.magnet_points:
+        assert not is_inside(panel, *back_point(px, py, B.t - 0.3, DEFAULT)), (px, py)            # the pocket
+        r = B.pocket_dia / 2.0 + B.skirt_w - 0.2
+        assert is_inside(panel, *back_point(px, py + math.copysign(r, -py), B.t - 0.3, DEFAULT)), (px, py)   # its post
 
 
 @pytest.mark.slow
@@ -188,8 +219,9 @@ def test_the_panels_notches(module):
     panel = _leaf(module, PANEL)
     s = toward_motor(DEFAULT)
     for y in (D.bay_r - B.notch_reach + 0.5, D.bay_r, D.bay_r + 1.0):
-        assert not is_inside(panel, *back_point(0.0, s * y, B.t / 2.0, DEFAULT)), y
-        assert is_inside(panel, *back_point(-(B.notch_w / 2.0 + 0.5), s * (D.bay_r - B.notch_reach + 0.5), B.t / 2.0, DEFAULT))
+        for depth in (PLATE, B.t - 0.3):                         # through the plate and the skirt
+            assert not is_inside(panel, *back_point(0.0, s * y, depth, DEFAULT)), (y, depth)
+        assert is_inside(panel, *back_point(-(B.notch_w / 2.0 + 0.5), s * (D.bay_r - B.notch_reach + 0.5), PLATE, DEFAULT))
     for name, (x0, x1, y0, y1, z0, z1) in board_plug_rooms(DEFAULT).items():
         room = Pos((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0) * Box(x1 - x0, y1 - y0, z1 - z0)
         assert interference(panel, room) < 1e-6, name
@@ -198,23 +230,23 @@ def test_the_panels_notches(module):
 @pytest.mark.slow
 def test_the_grill(module, frame):
     """The grill (lib/style.py GRILL_SLOT / GRILL_PITCH): one hole in the panel's outer face per slot, grill_w wide on R'
-    and every grill_pitch beside it, ribs between them; the field grill_clear off the ring rim (cut along R', as the rim
-    runs) and off the cable's notch, the magnets' pockets further; every slot opens onto the bay (nothing of the frame just
-    behind the panel)."""
+    and every grill_pitch beside it, ribs between them; the field's corners grill_inset inside the bay's bore (cut along
+    R'), the field grill_clear off the cable's notch, the magnets' pockets further; every slot opens through the room
+    onto the bay (nothing of the frame just behind the panel)."""
     panel = _leaf(module, PANEL)
     flats, _edge = back_grill_field(DEFAULT)
     n = int((flats - B.grill_w / 2.0) // B.grill_pitch)
-    outer = [f for f in panel.faces() if all(abs(_out(v)) < 1e-6 for v in f.vertices())]
+    outer = [f for f in panel.faces() if all(abs(_out(v) - B.proud) < 1e-6 for v in f.vertices())]
     assert len(outer) == 1 and len(outer[0].inner_wires()) == 2 * n + 1 == 9
     for k in range(-n, n + 1):
         x = k * B.grill_pitch
-        assert not is_inside(panel, *back_point(x, 0.0, B.t / 2.0, DEFAULT)), k
+        assert not is_inside(panel, *back_point(x, 0.0, PLATE, DEFAULT)), k
         assert not is_inside(frame, *back_point(x, 0.0, B.t + 0.5, DEFAULT)), k
-        assert not is_inside(panel, *back_point(x + B.grill_w / 2.0 - 0.05, 0.0, B.t / 2.0, DEFAULT)), k
-        assert is_inside(panel, *back_point(x + B.grill_w / 2.0 + 0.05, 0.0, B.t / 2.0, DEFAULT)), k
+        assert not is_inside(panel, *back_point(x + B.grill_w / 2.0 - 0.05, 0.0, PLATE, DEFAULT)), k
+        assert is_inside(panel, *back_point(x + B.grill_w / 2.0 + 0.05, 0.0, PLATE, DEFAULT)), k
     grill = back_grill(DEFAULT)                     # a prism along R' through everything
-    ring = cylinder(D.bay_r - B.rim_clear, 200.0, z0=-100.0) - cylinder(D.bay_r - B.rim_clear - B.rim_w, 200.0, z0=-100.0)
-    assert closest_points(grill, ring).distance == pytest.approx(B.grill_clear, abs=1e-3)
+    radii = [math.hypot(v.X, v.Y) for v in grill.vertices()]
+    assert max(radii) <= D.bay_r - B.grill_inset + 1e-6 and flats == pytest.approx((D.bay_r - B.grill_inset) * math.cos(math.pi / 8.0))
     s, notch_y = toward_motor(DEFAULT), D.bay_r - B.notch_reach
     notch = Pos(0.0, s * (notch_y + 20.0), 0.0) * Box(B.notch_w, 40.0, 200.0)
     assert closest_points(grill, notch).distance == pytest.approx(B.grill_clear, abs=1e-3)

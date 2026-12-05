@@ -64,7 +64,7 @@ OCCURRENCES = [
     ("mks_servo42d",         "wrist_roll", ((S["x_motor"], S["y_motor"], S["z_motor_rear"]), (0.0, 0.0, DEFAULT.roll.motor_spin_deg))),
     ("gt2_pulley_20t",        "wrist_roll", ((S["x_motor"], S["y_motor"], S["z_20t"]), (0.0, -90.0, 0.0))),   # hub face pulley_seat over the pilot, bore axis along +Z
     ("wrist_roll_belt",       "wrist_roll", ((S["x_motor"], S["y_motor"], S["z_ring_mid"]), (0.0, 0.0, 90.0 * DEFAULT.roll.side))),   # the 20T to the 40T: its frame's +X toward R'
-    # the back panel over the shaft's bay, flush in the frame's rear step, and its magnet pairs
+    # the back panel over the shaft's bay, standing proud of the frame's rear step, and its magnet pairs
     ("wrist_back_panel",      None, _at()),
     ("wrist_back_magnets",    None, _at()),
     # the home sensor (WristRollHomeParams): its fin on the far face's front corner (built at its station), the KY-003
@@ -85,8 +85,8 @@ BODIES = {"rotor": ROTOR, "stator": frozenset(part for part, _, _ in OCCURRENCES
 # Totals lock (tests/test_assembly.py, test_robot.py; robot/ inertials sum the same rows): whole module + per body.
 # Re-derive with totals() / totals("stator") after any geometry change.
 EXPECTED: dict[str, Any] = {
-    "leaves": 18, "solids": 62, "solid_volume": 92374.941,
-    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 68108.398},
+    "leaves": 18, "solids": 62, "solid_volume": 92363.864,
+    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 68097.322},
                "rotor": {"leaves": 5, "solids": 11, "solid_volume": 24266.542}},
 }
 
