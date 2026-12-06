@@ -1,7 +1,7 @@
 """The arm's shape, read from the CAD's robot description (cad/robot/arm.urdf), and its forward kinematics.
 
 The first piece of the kinematics layer (docs/architecture.md): `load()` reads the URDF's links, joints and meshes,
-and `forward()` places every link for a set of joint values. The dashboard's Twin tab draws the arm from it.
+and `forward()` places every link for a set of joint values. The dashboard's Twin draws the arm from it.
 
 The URDF is a file of this repo (`URDF`, found from this file's place in the checkout), so a copy of the package
 installed without the repo has no model: `load()` raises FileNotFoundError. Standard library only, like config.py.

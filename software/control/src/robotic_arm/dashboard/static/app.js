@@ -85,7 +85,7 @@ async function poll() {
     }
     ingest(st);
     render(st);
-    document.dispatchEvent(new CustomEvent("dashboard-state", { detail: st }));   // the Twin tab (twin.js)
+    document.dispatchEvent(new CustomEvent("dashboard-state", { detail: st }));   // the Twin (twin.js)
   } catch (e) {
     $("conn").textContent = `no answer: ${e.message}`;
     $("online-dot").classList.remove("on");
@@ -272,7 +272,7 @@ function render(st) {
   renderRoutine(st);
   renderMotors(st);
   renderSensors(st);
-  if (!S.graphPaused) drawGraph(st, u);
+  if (!S.graphPaused && $("graph").clientWidth) drawGraph(st, u);   // drawn while the Motor tab shows
 }
 
 // --- the motor cards ------------------------------------------------------------------------------------------------
@@ -1226,7 +1226,7 @@ function bind() {
       $$(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${tab.dataset.tab}`));
     };
   }
-  $$("#tabs button").find((t) => location.hash === `#${t.dataset.tab}`)?.click();   // a link to a tab: /#twin
+  $$("#tabs button").find((t) => location.hash === `#${t.dataset.tab}`)?.click();   // a link to a tab: /#homing
 
   $("board-apply").onclick = () => act("select", { joint: $("joint-select").value, can_id: int("canid-input") }, $("motion-msg"));
   $("joint-select").onchange = () => {

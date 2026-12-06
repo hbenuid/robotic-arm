@@ -273,7 +273,7 @@ class Rig:
 
     def state(self, samples_after: int = 0, log_after: int = 0, notices_after: int = 0,
               active: str | None = None) -> dict[str, Any]:
-        """The active motor's full state, plus a card for every motor and the Twin tab's tip (twin.tip). A page that
+        """The active motor's full state, plus a card for every motor and the Twin's tip (twin.tip). A page that
         still shows another motor (`active` differs) gets the active one's samples from the start."""
         with self._lock:
             key = self.active
