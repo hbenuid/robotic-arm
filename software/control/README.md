@@ -167,10 +167,12 @@ against them (`docs/architecture.md`), and the dashboard starts each joint there
 - the Speed limit, the Speed, the board ramp and the S-curve are trial values: try anything inside the motor's
   ceiling. The Arm settings block (Setup) lists each beside its saved value and marks one that differs
   (a • there, beside the Speed and Smoothing heads, and on the motor's card); **Save** writes the joint's to the file,
-  with the board settings read off its board at that moment;
+  with the board settings read off its board at that moment (in a board's first 10 s after it comes on, the saved
+  ones are kept);
 - a board whose own settings differ from the saved ones is flagged (a notice, "board differs" on its card, the list in
   Arm settings), and **Write saved settings to the board** puts them on it - nothing is written to a board without
-  that click.
+  that click. A board's settings are read 10 s after it comes on (first seen, or back after its power was off): just
+  after power-on every board reads back a working current of 160 mA, its own only seconds later.
 
 The file changes in the checkout the dashboard runs from; the block then says "Saved, not committed yet" until the
 change is committed, on a branch through a pull request like any other. `--fake` reads the file and writes nothing

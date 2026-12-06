@@ -100,7 +100,7 @@ Each replies `code status` (1 success, 0 failed) unless noted.
 |---|---|---|---|---|
 | `80` | `80 00` | calibrate the encoder, **unloaded**; replies 0 calibrating, then 1 success / 2 failed | | ✓ `calibrate` |
 | `82` | `82` mode | work mode 0-5: CR_OPEN, CR_CLOSE, CR_vFOC, SR_OPEN, SR_CLOSE, SR_vFOC | | |
-| `83` | `83` mA(uint16) [`00`] | working current; with the trailing `00` it is not saved (reply 2) | V1.0.7 (`00`) | |
+| `83` | `83` mA(uint16) [`00`] | working current; with the trailing `00` it is not saved (reply 2). **Measured (all six boards, V1.0.6 and V1.0.9, 2026-12-06):** read back (`00 83`) just after power-on it is `00 A0`, 160 mA, whatever is set; base_yaw's read its own 2000 mA 9.6 s later (when in between is not measured) - so the dashboard reads a board's settings 10 s after it comes on | V1.0.7 (`00`) | |
 | `84` | `84` microsteps | subdivision (default 16) | | |
 | `85` | `85` level | En pin: 0 low, 1 high, 2 hold (pulse mode only) | | |
 | `88` | `88` 0/1 | stall (overcurrent) protection | | |
