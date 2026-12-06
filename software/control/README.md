@@ -206,7 +206,8 @@ counts; if none comes, moves stay refused until you press Set zero. The Set zero
 
 **The Twin tab** draws the arm in 3D, posed from every board's encoder ten times a second. It only draws: it sends
 nothing. The model is the CAD's (`cad/robot/arm.urdf` and its meshes, read by `kinematics.py`), loaded the first time
-the tab opens. Drag to turn, right-drag to pan, scroll to zoom. Each link takes the colour of the joint that turns it:
+the tab opens; a link opens the page on it (http://127.0.0.1:8765/#twin, and `#homing`, `#tests` ... for the other
+tabs). Drag to turn, right-drag to pan, scroll to zoom. Each link takes the colour of the joint that turns it:
 grey live; amber not referenced (its angle counts from where the encoder was at power-on, as its card says); orange
 within 5° of a limit; red at or past one; dark grey no reading (no board, offline, or in bench mode: its last angle,
 else 0°). A faint blue arm shows where the moves under way are heading. Below it: the tip (the URDF's `tool0`,

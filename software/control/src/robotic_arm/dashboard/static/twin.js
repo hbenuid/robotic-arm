@@ -276,3 +276,4 @@ new MutationObserver(() => {   // app.js shows and hides the panes; the twin sta
   if (!T.started) start();
   else if (T.view) resize(T.view);
 }).observe($("tab-twin"), { attributes: true, attributeFilter: ["class"] });
+if (!$("tab-twin").classList.contains("hidden")) start();   // app.js ran first and opened it (a link to /#twin)
