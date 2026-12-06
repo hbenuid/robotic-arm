@@ -13,12 +13,14 @@ from pathlib import Path
 
 import pytest
 
-from robotic_arm import config, kinematics
+from robotic_arm import config, kinematics, settings
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import server, twin
 from robotic_arm.dashboard.bench import Bench
 from robotic_arm.dashboard.rig import Rig
+from robotic_arm.dashboard.saved import ArmSettingsFile
 from robotic_arm.fake import FakeBoards
+from robotic_arm.settings import JointSettings
 
 ELBOW = 3
 
@@ -163,7 +165,7 @@ def test_a_card_carries_the_joints_angle_target_and_limits(rig):
 def test_the_state_carries_the_tip_at_the_angles_and_at_the_targets(rig, model):
     b = rig.bench()
     b.set_reference(0.0)
-    tip = rig.state(active=rig.active)["twin"]
+    tip = rig.state(active=rig.active)["twin"]   # rig's settings: no offsets saved, so the CAD's 0
     assert tip["target_tip_mm"] is None
     assert tip["tip_mm"] == pytest.approx([v * 1000 for v in kinematics.position(model, {})], abs=0.05)
     b.enable(True)
@@ -174,13 +176,66 @@ def test_the_state_carries_the_tip_at_the_angles_and_at_the_targets(rig, model):
     b.stop()
 
 
-def test_the_tip_takes_each_joints_first_card_with_an_angle():
+def test_each_joint_stands_at_its_offset_plus_its_direction_times_its_first_cards_angle():
     cards = [{"joint": "elbow_pitch", "twin": {"deg": None, "target_deg": None}},
              {"joint": "elbow_pitch", "twin": {"deg": 20.0, "target_deg": 35.0}},
              {"joint": "base_yaw", "twin": {"deg": 5.0, "target_deg": None}},
              {"joint": "base_yaw", "twin": {"deg": 9.0, "target_deg": None}}]
-    assert twin.angles(cards) == {"elbow_pitch": 20.0, "base_yaw": 5.0}
-    assert twin.angles(cards, target=True) == {"elbow_pitch": 35.0, "base_yaw": 5.0}
+    arm = {"base_yaw": JointSettings(),                                              # nothing saved: the CAD's
+           "shoulder_pitch": JointSettings(urdf_offset_deg=-132.42, urdf_direction=-1),
+           "elbow_pitch": JointSettings(urdf_offset_deg=89.41, urdf_direction=-1)}
+    assert twin.urdf_angles(cards, arm) == {"base_yaw": 5.0, "shoulder_pitch": -132.42,     # no card: at its 0
+                                            "elbow_pitch": pytest.approx(69.41)}           # 89.41 - 20
+    assert twin.urdf_angles(cards, arm, target=True)["elbow_pitch"] == pytest.approx(54.41)
+
+
+# The mapping measured on 2026-12-05 (the arm homed, every joint at its preset 0; which way each + turns it), as
+# arm_settings.json got it: (urdf_offset_deg, urdf_direction).
+MEASURED = {"base_yaw": (0.0, 1), "shoulder_pitch": (-132.42, -1), "elbow_pitch": (89.41, -1),
+            "forearm_roll": (0.0, None), "wrist_pitch": (72.87, 1), "wrist_roll": (0.0, None)}
+MEASURED_ARM = {n: JointSettings(urdf_offset_deg=o, urdf_direction=d) for n, (o, d) in MEASURED.items()}
+
+
+def test_the_measured_mapping_draws_the_arms_preset_pose_and_turns_each_joint_its_way(model):
+    """At 0: upper arm level over the base's back, forearm straight up, the gripper square to it (the user's photos).
+    Each joint's +: the shoulder drops the upper arm, the elbow straightens the forearm, the wrist tips the gripper
+    down (the user's answers)."""
+    frames = kinematics.forward(model, twin.urdf_angles([], MEASURED_ARM))
+
+    def axis(link: str, i: int) -> tuple[float, ...]:   # a link's axis i in the base frame
+        return tuple(frames[link][r][i] for r in range(3))
+
+    assert near(axis("upper_arm_link", 0), (-1.0, 0.0, 0.0), 1e-3)   # shoulder -> elbow: level, toward -x
+    assert near(axis("forearm_link", 2), (0.0, 0.0, 1.0), 1e-3)      # along the forearm: straight up
+    assert abs(axis("wrist_roll_link", 2)[2]) < 1e-3                   # toward the tool: level, square to it
+
+    def after(joint: str, link: str) -> tuple[float, ...]:   # `link`'s place with `joint` at +10 on the dashboard
+        cards = [{"joint": joint, "twin": {"deg": 10.0, "target_deg": None}}]
+        return kinematics.position(model, twin.urdf_angles(cards, MEASURED_ARM), link)
+
+    zero = {link: kinematics.position(model, twin.urdf_angles([], MEASURED_ARM), link)
+            for link in ("elbow_link", "wrist_pitch_link", "tool0")}
+    assert after("shoulder_pitch", "elbow_link")[2] < zero["elbow_link"][2]          # the upper arm drops
+    assert after("elbow_pitch", "wrist_pitch_link")[0] < zero["wrist_pitch_link"][0]  # the forearm leans away (-x)
+    assert after("wrist_pitch", "tool0")[2] < zero["tool0"][2]                        # the gripper tips down
+
+
+def test_a_home_angle_change_moves_the_urdf_offset_so_the_drawing_stays(channel, sim):
+    arm = ArmSettingsFile(settings.defaults().with_joint("elbow_pitch", home_deg=-40.0, urdf_offset_deg=89.41,
+                                                         urdf_direction=-1))
+    can = CANInterface(channel, "virtual", bitrate=None)
+    b = Bench(can, joint="elbow_pitch", joint_speed=60.0, arm_settings=arm)
+    try:
+        wait_until(lambda: ready(b))
+        b.set_home(-30.0)   # every elbow angle reads 10 deg more; + is the URDF's -: the offset 10 deg more
+        joint = arm.joint("elbow_pitch")
+        assert joint.urdf_offset() == pytest.approx(99.41)
+        assert joint.to_urdf(-30.0) == pytest.approx(129.41)   # the switch: the same URDF angle as before (-40)
+        view = b.state()["joints"][2]
+        assert (view["name"], view["urdf_offset_deg"], view["urdf_direction"]) == ("elbow_pitch", 99.41, -1)
+    finally:
+        b.close()
+        can.close()
 
 
 # --- the server -----------------------------------------------------------------------------------------------------

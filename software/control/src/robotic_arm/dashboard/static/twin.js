@@ -1,7 +1,8 @@
 // The Twin tab: the arm in 3D, posed from the boards' encoders. It only draws: it sends nothing to the arm.
 // The model (links, joints, meshes; metres and radians) comes from /api/twin, the meshes from /mesh/<name>, and the
 // angles from each motor card's `twin` block in /api/state, which app.js passes on as a "dashboard-state" event.
-// Everything loads the first time the tab opens. A joint's angle is the software's, which is the URDF's.
+// Everything loads the first time the tab opens. Each joint is drawn at its URDF angle: arm_settings.json's
+// urdf_offset_deg + urdf_direction x its angle on the dashboard, so each joint's 0 draws where the arm stands at it.
 import * as THREE from "/vendor/three/three.module.js";
 import { OrbitControls } from "/vendor/three/orbit_controls.js";
 import { STLLoader } from "/vendor/three/stl_loader.js";
@@ -16,7 +17,7 @@ const COLORS = {             // style.css's palette; the legend's .twin-key swat
 };
 const WORDS = { live: "live", unref: "not referenced", near: "near a limit", at: "at a limit", off: "no reading" };
 const CHIP = { live: "ok", unref: "warn", near: "warn", at: "err", off: "" };
-const HOME_VIEW = { camera: [0.75, -0.8, 0.62], target: [0.08, 0, 0.3] };
+const HOME_VIEW = { camera: [0.12, 0.74, 0.42], target: [-0.14, 0, 0.23] };   // the motor side (+Y), as in the photos
 
 const $ = (id) => document.getElementById(id);
 const T = { started: false, model: null, joints: new Map(), view: null, solid: null, ghost: null, st: null, frame: 0 };
@@ -180,9 +181,11 @@ function pose(arm, values) {
 
 // --- the state ------------------------------------------------------------------------------------------------------
 
-// Each joint the arm has (config.JOINTS, in st.joints): its card's angle, target and limits, and what to call it.
+// Each joint the arm has (config.JOINTS, in st.joints): its card's angle, target and limits, what to call it, and how
+// its angle maps to the URDF's (settings.py: urdf_offset_deg + urdf_direction x the angle - so the arm's 0 draws as the
+// pose it stands in then, homed and at its preset, and its + turns the drawing the way it turns the arm).
 function jointStates(st) {
-  return st.joints.map(({ name }) => {
+  return st.joints.map(({ name, urdf_offset_deg, urdf_direction }) => {
     const cards = st.motors.filter((m) => m.joint === name);
     const card = cards.find((m) => m.twin && m.twin.deg !== null) || cards[0];
     const t = (card && card.twin) || {};
@@ -193,7 +196,7 @@ function jointStates(st) {
     else if ((t.min_deg !== null && deg <= t.min_deg + NEAR_DEG) || (t.max_deg !== null && deg >= t.max_deg - NEAR_DEG)) kind = "near";
     else if (!card.referenced) kind = "unref";
     return { name, card, deg, target: t.target_deg ?? null, min: t.min_deg ?? null, max: t.max_deg ?? null, kind,
-             referenced: !!(card && card.referenced) };
+             referenced: !!(card && card.referenced), offset: urdf_offset_deg ?? 0, dir: urdf_direction ?? 1 };
   });
 }
 
@@ -201,14 +204,12 @@ function update(st) {
   T.st = st;
   if (!T.model) return;
   const joints = jointStates(st);
-  const now = {}, goal = {};
+  const now = {}, goal = {};   // URDF degrees: a joint with no angle stands at its offset (its 0)
   let heading = false;
   for (const j of joints) {
-    if (j.deg !== null) now[j.name] = goal[j.name] = j.deg;
-    if (j.target !== null) {
-      goal[j.name] = j.target;
-      heading ||= j.deg === null || Math.abs(j.target - j.deg) >= GHOST_MIN_DEG;
-    }
+    now[j.name] = j.offset + j.dir * (j.deg ?? 0);
+    goal[j.name] = j.offset + j.dir * (j.target ?? j.deg ?? 0);
+    if (j.target !== null) heading ||= j.deg === null || Math.abs(j.target - j.deg) >= GHOST_MIN_DEG;
   }
   pose(T.solid, now);
   pose(T.ghost, goal);

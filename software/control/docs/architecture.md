@@ -44,7 +44,9 @@ normal speed and board ramp (`move_params`).
 program that drives the arm uses, in `src/robotic_arm/arm_settings.json` beside it, in the repo: for each joint its
 position limits (any angle, set on the arm; null = open), its preset (`preset_deg`: where the dashboard's
 homing ends, inside them; written only once set), its home angle (`home_deg`: the angle homing gives its switch;
-written only once set, 0 until then), its top speed (`max_speed_dps`) and normal speed
+written only once set, 0 until then), how its angle maps to the CAD's (`urdf_offset_deg`, `urdf_direction`: the URDF
+angle is offset + direction x the angle, measured on the arm; written only once set, 0 and +1 until then), its top
+speed (`max_speed_dps`) and normal speed
 (`speed_dps`), its board ramp (`acc`), the dashboard's S-curve (`smoothing`), and the settings its MKS board should
 have (`board`). The dashboard writes the file - its Min / Max, preset and home angle at once, the rest with Save - and the change is
 committed through a pull request like any other. `load()` checks every value against `config.JOINTS` and raises
@@ -59,8 +61,10 @@ takes its saved ones).
 
 **Kinematics** (`kinematics.py`: `load`, `forward`, `position`, `Model`). Reads `cad/robot/arm.urdf` - the links, the
 joints (origin, axis, limits, the jaws' mimic) and each link's mesh - with the standard library's XML reader, and
-places every link for a set of joint values: degrees for the revolute joints, mm for the prismatic jaws, the URDF's
-angle being the software's (config.py: a joint's positive is the URDF's direction). The file is the repo's, found
+places every link for a set of joint values: the URDF's angles, degrees for the revolute joints, mm for the prismatic
+jaws. The arm's own angles map to them through each joint's saved `urdf_offset_deg` and `urdf_direction`
+(`JointSettings.to_urdf`): the arm's 0 is where the user set it (every joint homed at its preset), not the CAD's
+capture pose, and a joint whose `sign` is not yet the URDF's turns the other way. The file is the repo's, found
 from the package's place in the checkout: an editable install has it, a copy of the package without the repo has no
 model (`load` raises FileNotFoundError). It calls no other layer: a caller hands it angles - the dashboard's Twin tab
 the boards' (`dashboard/twin.py`, which also serves the model and meshes to the page, where three.js draws them).

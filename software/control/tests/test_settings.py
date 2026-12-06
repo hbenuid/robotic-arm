@@ -59,6 +59,34 @@ def test_no_home_angle_is_set_until_one_is_saved_and_it_is_written_only_once_set
         base.with_joint("elbow_pitch", home_deg=float("inf"))
 
 
+def test_a_urdf_offset_is_0_until_one_is_saved_and_it_is_written_only_once_set(tmp_path):
+    base = settings.defaults()
+    assert base.joint("elbow_pitch").urdf_offset() == 0.0           # none saved: the arm's 0 is the CAD's
+    assert '"urdf_offset_deg"' not in settings.to_json(base)
+    offset = base.with_joint("elbow_pitch", urdf_offset_deg=89.41)
+    assert offset.joint("elbow_pitch").urdf_offset() == 89.41
+    assert '"urdf_offset_deg": 89.41,' in settings.to_json(offset)
+    path = tmp_path / "arm_settings.json"
+    settings.save(offset, path)
+    assert settings.load(path) == offset
+    with pytest.raises(SettingsError, match="urdf_offset_deg"):
+        base.with_joint("elbow_pitch", urdf_offset_deg=float("nan"))
+
+
+def test_a_urdf_direction_is_plus_1_until_one_is_saved_and_only_1_or_minus_1(tmp_path):
+    base = settings.defaults()
+    assert base.joint("elbow_pitch").urdf_dir() == 1 and '"urdf_direction"' not in settings.to_json(base)
+    flipped = base.with_joint("elbow_pitch", urdf_offset_deg=89.41, urdf_direction=-1)
+    assert flipped.joint("elbow_pitch").to_urdf(20.0) == pytest.approx(69.41)
+    assert '"urdf_direction": -1,' in settings.to_json(flipped)
+    path = tmp_path / "arm_settings.json"
+    settings.save(flipped, path)
+    assert settings.load(path) == flipped
+    for bad in (0, 2, 1.0, True):
+        with pytest.raises(SettingsError, match="urdf_direction"):
+            base.with_joint("elbow_pitch", urdf_direction=bad)
+
+
 def test_writing_and_reading_back_gives_the_same_settings(tmp_path):
     arm = settings.defaults().with_joint("elbow_pitch", min_deg=-40.0, max_deg=120.5, max_speed_dps=30.0,
                                          speed_dps=12.5, acc=7, smoothing={"kind": "scurve", "ease_s": 1.0},

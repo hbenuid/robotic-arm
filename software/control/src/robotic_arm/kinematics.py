@@ -8,7 +8,8 @@ installed without the repo has no model: `load()` raises FileNotFoundError. Stan
 
 Units: the URDF's metres and radians inside a `Model`. The values given to `forward()` are degrees for a revolute
 joint, as everywhere in this package, and millimetres for a prismatic one (the jaws). A joint's angle here is the
-URDF's, which is the software's joint angle (config.py: a joint's positive is the URDF's direction).
+URDF's. The arm's own angles (the dashboard's, the saved limits') map to it through each joint's saved
+urdf_offset_deg and urdf_direction (settings.JointSettings.to_urdf): the arm's 0 and its + were set on the arm.
 """
 
 from __future__ import annotations

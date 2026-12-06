@@ -283,5 +283,6 @@ class Rig:
                 samples_after = 0
             motors = [{"key": k, "active": k == key, **self.motors[k].card()} for k in self.ordered()]
             bench = self.motors[key]
+        arm = {c.name: self.arm_settings.joint(c.name) for c in config.JOINTS}
         return {**bench.state(samples_after, log_after, notices_after), "active": key, "motors": motors,
-                "twin": twin.tip(motors)}
+                "twin": twin.tip(motors, arm)}

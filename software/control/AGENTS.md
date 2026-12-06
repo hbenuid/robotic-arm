@@ -24,7 +24,10 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   `cad/robot/arm.urdf` (found from its own place in the checkout; standard library only) and places the links for
   given angles; it calls no other layer. The dashboard (`dashboard/`) sits on top.
 - The Twin tab (`dashboard/twin.py`, `static/twin.js`) only draws: it sends nothing, and the page gets its angles
-  from the motor cards it already polls (`Bench.twin_view`). `static/vendor/three/` is three.js 0.187.0 from the npm
+  from the motor cards it already polls (`Bench.twin_view`). It draws each joint at its URDF angle,
+  `JointSettings.to_urdf` - the saved `urdf_offset_deg` + `urdf_direction` x its angle - so the arm's 0 (homed, at
+  its preset) draws as the arm stands then; the mapping is measured on the arm, and it leaves `sign` and every saved
+  angle as they are (a joint whose + turns against the URDF's has direction -1). `static/vendor/three/` is three.js 0.187.0 from the npm
   package, served as the page's own files (the CSP takes scripts from the server only): never edited, except the two
   addons' `from 'three'` line, rewritten to `./three.module.js` (no import map: an inline script). A bump copies
   `build/three.module.js`, `build/three.core.js`, `examples/jsm/controls/OrbitControls.js` and
@@ -35,9 +38,10 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   (the angle homing gives its switch), top and normal speed, board ramp, S-curve and board settings. The limits and
   the home angle are set on the real arm, by the user's choice: nothing comes from the CAD and nothing is set until
   it is saved - a side not saved is open, and with no home angle saved the switch is 0 (`config.JOINTS`' limits and
-  home angles are the CAD's, kept for `cad/tests/test_robot.py`, used by no move). The preset and the home angle are
-  optional entries, written once set. A home angle change renames every joint angle: the saved limits and preset
-  move with it and keep their place on the arm (`Bench.set_home`). `Arm` loads the file by default and every move is
+  home angles are the CAD's, kept for `cad/tests/test_robot.py`, used by no move). The preset, the home angle and the
+  URDF mapping (`urdf_offset_deg`, `urdf_direction`: the arm's angle to the CAD's, for the Twin and any program that
+  needs the CAD's angles) are optional entries, written once set. A home angle change renames every joint angle: the
+  saved limits, preset and URDF offset move with it and keep their place on the arm (`Bench.set_home`). `Arm` loads the file by default and every move is
   checked against it; a caller's `JointLimits`
   narrow it, never widen it. The dashboard writes it - Min / Max here at once once the joint has a reference, the rest
   with Save (the user's choice: trial values on the page until then) - in the checkout it runs from, so a session that

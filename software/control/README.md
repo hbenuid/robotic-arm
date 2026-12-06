@@ -212,8 +212,12 @@ grey live; amber not referenced (its angle counts from where the encoder was at 
 within 5° of a limit; red at or past one; dark grey no reading (no board, offline, or in bench mode: its last angle,
 else 0°). A faint blue arm shows where the moves under way are heading. Below it: the tip (the URDF's `tool0`,
 between the jaw tips) in mm from the base's bottom face at the base_yaw axis, x forward, z up, and where it is heading.
-A joint is drawn only as right as its reference, home angle and `sign`; the jaws have no feedback (the MG996R is not
-on the bus), so they stay at 0, centred.
+Each joint is drawn at its angle mapped to the CAD's by `arm_settings.json`'s `urdf_offset_deg` (the CAD's angle where
+the joint reads 0) and `urdf_direction` (-1 where the joint's + turns it against the CAD's +): with every joint at 0 -
+homed and at its preset, or just powered on unreferenced - the twin shows the arm as it stands then, upper arm level
+over the base's back, forearm straight up, gripper square to it. A joint is drawn only as right as its reference and
+that mapping (measured from photos and the user's account of each +; the rolls' directions are not known yet); the
+jaws have no feedback (the MG996R is not on the bus), so they stay at 0, centred.
 
 **Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
 anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s

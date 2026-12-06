@@ -1053,7 +1053,7 @@ class Bench:
 
     def _rename(self, value: float | None, why: str) -> str:
         """Under the lock: the home angle at `value` (None: cleared, 0) - every joint angle renamed by the change: the
-        saved limits and preset (written with it, at once) and the reference. `why` starts the notice."""
+        saved limits, preset and URDF offset (written with it, at once) and the reference. `why` starts the notice."""
         cfg = self.joint_config
         saved = self.arm.joint(cfg.name)
         new = 0.0 if value is None else round(value, LIMIT_DECIMALS)
@@ -1064,6 +1064,10 @@ class Bench:
         if moved and delta:
             text += (f" - the saved {', '.join(s.removesuffix('_deg') for s in moved)} moved with it "
                      f"({delta:+.2f}°), in the same place on the arm")
+        if saved.urdf_offset_deg is not None and delta:   # the same place on the arm, renamed: the same URDF angle
+            shift = -saved.urdf_dir() * delta
+            moved["urdf_offset_deg"] = round(saved.urdf_offset_deg + shift, LIMIT_DECIMALS)
+            text += f"; the Twin's URDF offset by {shift:+.2f}°, drawing the arm where it is"
         result = self._write_saved(text, home_deg=None if value is None else new, **moved)
         count = self._homed_count()
         if count is not None:   # homed: the switch is at its new angle
@@ -1916,7 +1920,9 @@ class Bench:
                 "mode": self.mode,
                 "joint": cfg.name,
                 "joints": [{"name": c.name, "can_id": c.can_id, "gear_ratio": c.gear_ratio, "sign": c.sign,
-                            "home_deg": self.arm.joint(c.name).home()} for c in config.JOINTS],
+                            "home_deg": self.arm.joint(c.name).home(),
+                            "urdf_offset_deg": self.arm.joint(c.name).urdf_offset(),
+                            "urdf_direction": self.arm.joint(c.name).urdf_dir()} for c in config.JOINTS],
                 "can_id": self.can_id,
                 "config_can_id": cfg.can_id,
                 "gear_ratio": cfg.gear_ratio,
