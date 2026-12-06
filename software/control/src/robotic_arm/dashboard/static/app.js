@@ -348,10 +348,12 @@ function renderSensors(st) {
       detail.className = "s-detail";
       main.innerHTML = `<td><div class="sj-name"></div><div class="sub sj-id"></div></td>` +
         `<td><div class="sensor"><span class="led"></span><span class="s-text"></span></div><div class="sub s-raw"></div></td>` +
-        `<td class="s-home"><button class="btn ghost small qh" data-dir="-1"></button><button class="btn ghost small qh" data-dir="1"></button></td>`;
+        `<td class="s-home"><button class="btn ghost small qh" data-dir="-1"></button><button class="btn ghost small qh" data-dir="1"></button>` +
+        `<button class="btn danger small qh-cancel hidden" title="Stop this joint's homing now (STOP for this motor only)">Cancel</button></td>`;
       detail.innerHTML = `<td colspan="3"><span class="s-state"></span><button class="btn danger small s-zero hidden">Set zero</button>` +
         `<span class="s-edges"></span></td>`;
       for (const b of main.querySelectorAll(".qh")) b.onclick = () => homeClick(row.key, Number(b.dataset.dir));
+      main.querySelector(".qh-cancel").onclick = () => cancelHome(row.key);
       detail.querySelector(".s-zero").onclick = async () => {
         const res = await api("set_zero", { motor: row.key });
         if (!res.ok) toast(res.error, "err");
@@ -385,11 +387,15 @@ function renderSensors(st) {
     const unit = !m ? "" : m.mode !== "joint" ? " motor" : m.referenced ? "" : " from zero";
     dt.querySelector(".s-edges").textContent = m ?
       ` · on ${angle(m.switch_on_at)} · off ${angle(m.switch_off_at)}${unit} · ${m.switch_changes} changes` : "";
+    // while it homes, its − / + become one Cancel (the user's choice): one click, no arming
+    const homing = !!(test && running);
+    tr.querySelector(".qh-cancel").classList.toggle("hidden", !homing);
     for (const b of tr.querySelectorAll(".qh")) {
       const dir = Number(b.dataset.dir), sign = dir < 0 ? "−" : "+";
       const isArmed = !!(armed && armed.key === row.key && armed.dir === dir);
       b.textContent = isArmed ? `Home ${sign}?` : `${sign} Home`;
       b.classList.toggle("armed", isArmed);
+      b.classList.toggle("hidden", homing);
       b.disabled = !m || !m.online || running || offTarget(m);
       b.title = `Centre-home ${m ? m.joint : row.joint.name}, looking for its switch toward ${sign}`;
     }
@@ -407,6 +413,13 @@ function homeClick(key, dir) {
     S.armed = { key, dir, until: now + 3000 };
   }
   if (S.st) renderSensors(S.st);
+}
+
+// A joint's Cancel (its row, while it homes): STOP for that motor only; the others go on homing.
+async function cancelHome(key) {
+  const m = S.st && S.st.motors.find((x) => x.key === key);
+  const r = await api("cancel_homing", { motor: key });
+  toast(`${m ? m.joint : key}: ${r.ok ? r.message : r.error}`, r.ok ? "warn" : "err");
 }
 
 async function quickHome(key, dir) {

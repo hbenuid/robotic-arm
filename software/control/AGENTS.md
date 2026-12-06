@@ -48,7 +48,9 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   mode's speed limit and Speed per joint on this machine (`SavedJoints`, the machine's settings folder): only
   `server.main` opens the real ones, and a Bench or Rig given none keeps the arm's in memory (`settings.defaults()`)
   and bench mode's not at all - a test passes its own, never the real files. With a reference the limits are the
-  saved ones (`Bench._saved_bounds`), without one the run's own in counts; homing clears the reference while it runs.
+  saved ones (`Bench._saved_bounds`), without one the run's own in counts; homing clears the reference while it runs,
+  and a centre homing that ends without finding home brings it back (`restore_reference`: only while
+  `Bench._zero_epoch` - bumped by everything that moves, or may move, the encoder's zero - is unchanged).
   Speed and smoothing are each joint's own (`Bench.speeds`, `Bench.profile`), by the user's choice: nothing carries
   over from one joint to another, so a setting the page shows is the active motor's, held on the server.
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'

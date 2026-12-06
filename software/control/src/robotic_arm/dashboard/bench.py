@@ -324,6 +324,8 @@ class Bench:
         self._online = False
         self._offline_since: float | None = None
         self._zero_pending = True               # Set zero once the board answers, stopped (the module's notes)
+        self._zero_epoch = 0                    # bumped whenever the encoder's zero moves (or may have): a reference
+        #                                         kept from before one is wrong after it (restore_reference)
         self._zeroing = False
         self._zero_failed = False               # every automatic try failed: moves wait for Set zero or homing
         self._zero_replied = 0.0                # time.monotonic() of the last 0x92 status 1
@@ -671,6 +673,7 @@ class Bench:
             self.joint_config, self.can_id, self.sign = cfg, can_id, cfg.sign
             if changed:
                 self.zero_deg, self.reference = None, "not set"
+                self._zero_epoch += 1
                 self.readout = Readout()
                 self.switch = SwitchLog()
                 self._back_on_target()
@@ -975,6 +978,7 @@ class Bench:
                 self._require_idle("changing the sign")
             if sign != self.sign:
                 self.sign = sign
+                self._zero_epoch += 1   # a reference kept from before counts the other way
                 if self.zero_deg is not None:
                     self.zero_deg, self.reference = None, "not set"
                     self.notice("Sign changed: the reference is cleared - set it again", "warn")
@@ -1015,6 +1019,33 @@ class Bench:
             self.reference = why
             self._referenced()
 
+    def reference_snapshot(self) -> tuple[float | None, str, int]:
+        """The reference now, to bring back if what clears it ends without a new one (restore_reference)."""
+        with self._lock:
+            return self.zero_deg, self.reference, self._zero_epoch
+
+    def restore_reference(self, snapshot: tuple[float | None, str, int], why: str) -> bool:
+        """Bring back the reference of `snapshot` - only if there was one, there is none now, and the encoder's zero
+        has not moved (or may not have) since it was taken. True when it came back."""
+        zero_deg, reference, epoch = snapshot
+        with self._lock:
+            if zero_deg is None or self.zero_deg is not None or epoch != self._zero_epoch:
+                return False
+            self.zero_deg, self.reference = zero_deg, reference
+            self.notice(f"Reference back ({why})")
+            self._referenced()
+            return True
+
+    def cancel_homing(self) -> str:
+        """The Homing tab's Cancel: end this motor's homing and stop it at once - STOP's frames, to this board only
+        (the user's choice: the others go on homing). Centre homing brings back the reference it cleared."""
+        with self._lock:
+            r = self.routine
+            if r is None or not r.active or r.kind not in ("centre", "home"):
+                raise Refused(f"{self.joint_config.name} is not homing")
+        confirmed = self.halt("homing cancelled")
+        return "homing cancelled: stopped" + ("" if confirmed else " (no confirmation from the board)")
+
     def clear_switch_log(self) -> None:
         """The page's Clear: the home switch's count of changes and its last on / off angles start again."""
         with self._lock:
@@ -1027,6 +1058,7 @@ class Bench:
         mode the reference too: it counted from the old zero)."""
         with self._lock:
             self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
+            self._zero_epoch += 1
             self.switch.forget_counts()
             self._back_on_target()
             if self.mode == "joint":
@@ -1170,6 +1202,7 @@ class Bench:
                 self.switch.forget_counts()
                 self.switch.in1 = None   # its first read after the silence is no change seen
                 self._back_on_target()   # Set zero comes again (_zero_pending)
+                self._zero_epoch += 1    # it may have lost power: its zero may have moved
                 self._offline_since = None
                 self._zero_pending = True
             self._online = online
@@ -1459,6 +1492,7 @@ class Bench:
         self._status_command(bytes([Cmd.SET_ZERO]), "set zero")
         with self._lock:
             self._zero_pending = self._zero_failed = False
+            self._zero_epoch += 1
             self.readout.counts = 0
             lim = self.limits
             self.limits = replace(lim, count_lo=None if lim.count_lo is None else lim.count_lo - shift,
@@ -1518,6 +1552,7 @@ class Bench:
         """A 0x92 status 1 after its wait ran out: the board's zero is set, without set_zero's bookkeeping (a
         reference or limits counted from the old zero would be off: cleared). Under the lock."""
         self._zero_pending = self._zero_failed = False
+        self._zero_epoch += 1
         if self.zero_deg is not None:
             self.zero_deg, self.reference = None, "not set"
             self.notice("The reference is cleared: a late Set zero moved the encoder's zero - set it again", "warn")

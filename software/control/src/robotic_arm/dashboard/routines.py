@@ -655,7 +655,20 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
     max_search = _num(p, "max_search", hi - lo + 10, 1, 720)
     bench.speed_to_rpm(search)   # the speed cap, before anything moves
     bench.speed_to_rpm(speed)
+    before = bench.reference_snapshot()
     bench.clear_reference("centre homing sets it again")   # the saved limits pause: a switch past one is still found
+    try:
+        _centre_home(bench, r, toward, on, search, speed, acc, max_search)
+    except BaseException:
+        # cancelled, stopped or failed: the encoder's zero did not move, so the reference from before still holds
+        bench.restore_reference(before, "centre homing ended without finding home; it does not move the encoder's zero")
+        raise
+
+
+def _centre_home(bench: Bench, r: Routine, toward: int, on: int, search: float, speed: float, acc: int,
+                 max_search: float) -> None:
+    """centre_home's moves, from finding the switch to the reference at its middle."""
+    cfg = bench.joint_config
     way, back = ("-", "+") if toward < 0 else ("+", "-")
     passes: list[tuple[str, int, int]] = []   # (leg, on, off): the encoder's count at each edge
     with bench.poll_profile(*CENTRE_POLL):

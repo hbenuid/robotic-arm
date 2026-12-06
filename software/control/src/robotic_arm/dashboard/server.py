@@ -167,6 +167,8 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
             bench.set_recording(bool(b["on"]))
         case "routine":
             routines.start(bench, str(b["kind"]), dict(b.get("params") or {}))
+        case "cancel_homing":
+            return {"message": bench.cancel_homing()}
         case "routine_cancel":
             if bench.routine is not None and bench.routine.active:
                 bench.routine.cancel.set()

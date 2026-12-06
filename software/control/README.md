@@ -91,7 +91,11 @@ current, angle error), with position and speed graphed, and every CAN frame in a
 
 - home any joint and watch every joint's home sensor (the **Homing** tab). Each joint's − / + buttons centre-home
   it (below), turning toward that side to find its switch: the first click arms the button for 3 s, the second
-  starts it, so a stray click alone never moves the arm. Several joints may home at once; STOP stops them all. One
+  starts it, so a stray click alone never moves the arm. While a joint homes, its buttons become one **Cancel**: a
+  click stops that joint at once (STOP's frames, to its board only) and the others go on homing - for a joint you see
+  heading the wrong way. A centre homing that is cancelled, stopped or fails brings back the reference the joint had
+  before (it never moves the encoder's zero), so its saved limits apply again. Several joints may home at once; STOP
+  stops them all. One
   Find / Measure pair (10 / 4 °/s) serves every joint, held to each joint's own speed limit; a motor in bench mode
   goes to joint mode first. Each row shows the joint's homing as it runs, homed or not, or why it failed; its KY-003
   on its board's IN_1, lit while it sees the magnet (`magnet` / `IN_1 low`, else `clear` / `IN_1 high`); where the
