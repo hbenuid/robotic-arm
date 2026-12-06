@@ -158,6 +158,12 @@ zero (§7.1). A board that starts on the switch first backs off it.
   power-on spot, so `F5` to 0 stopped where `31` read 1551 and `F5` to 273 where it read 1817 (inside the arrival
   window). After `92`, `30` and `31` read 0 and `F5` to 546 landed at 539. The dashboard sends `92` when a board
   comes on.
+  **Measured (wrist_pitch, V1.0.9, 2026-12-05):** the two drift apart later too. After the joint stalled against
+  its stop, then STOP (`F7`) and two `3D`, every `F5` came to rest ~2035 counts past its target as `31` read it
+  (`F5` to 2108 stopped at 4141; to 2126, 2140 at 4171, 4175). A target given while moving was then never
+  answered `2`: at rest `F1` read 3 (slowing down) and `32` 0 until a ramped `F5` stop (answered 1, 2, then `F1` 1).
+  `92` put them back on one count: the next targets landed within 20 counts, answered `2`. The cause is not
+  known; the dashboard judges every move where it comes to rest, and centre homing sends `92` first.
 - **Direction:** the manual contradicts itself on which way the encoder counts (§5.1.1's example: +0x4000 after a
   CCW turn; §5.1.2: "after one turn clockwise, += 0x4000" but its example says CCW; §5.1.5: CW +). So each joint's
   `sign` in `config.JOINTS` is measured on the arm, not taken from the manual.

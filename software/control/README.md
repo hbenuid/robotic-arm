@@ -94,8 +94,11 @@ current, angle error), with position and speed graphed, and every CAN frame in a
   it (below), turning toward that side to find its switch: the first click arms the button for 3 s, the second
   starts it, so a stray click alone never moves the arm. While a joint homes, its buttons become one **Cancel**: a
   click stops that joint at once (STOP's frames, to its board only) and the others go on homing - for a joint you see
-  heading the wrong way. A centre homing that is cancelled, stopped or fails brings back the reference the joint had
-  before (it never moves the encoder's zero), so its saved limits apply again. With **then go to preset** on (the
+  heading the wrong way. A centre homing starts with Set zero (no motion; the reference follows it), so a board whose
+  target coordinate has drifted (below) homes all the same; a joint already marked off target waits for your Set zero
+  first, and a drift that shows during the homing stops it with "press Set zero, then home again". A centre homing
+  that is cancelled, stopped or fails brings back the reference the joint had before (it moves the encoder's zero only
+  by that first Set zero), so its saved limits apply again. With **then go to preset** on (the
   default; the box is kept in this browser), a joint whose homing finishes moves on to its saved preset (below) at its
   saved Speed and board ramp - Cancel and STOP stop that move too; a joint with no preset stays at home. Several
   joints may home at once; STOP stops them all. One
@@ -209,10 +212,13 @@ after its ramp should have ended gets STOP (the arm's V1.0.6 elbow board sometim
 slowly), and an S-curve move or jog ends with the immediate stop, from its crawl. Any motion or test stops if the page
 goes quiet for 2 s (tab closed, laptop asleep). The constant-speed run is bench mode's only, and it stops at a limit.
 Every move to a position is checked where it comes to rest: more than 1° of the joint from its target means the
-board's target coordinate has drifted from what it reads (the shoulder's V1.0.6 board: 8.37°, after jogs and STOPs),
-so every move - the limits too - would land that far off. The page warns, the card and the Homing tab say "off
-target", and that joint's moves, jogs and homing wait for Set zero (it does not move the motor; the Homing tab's row
-has the button) or the board's own homing.
+board's target coordinate has drifted from what it reads (the shoulder's V1.0.6 board: 8.37°, after jogs and STOPs;
+wrist_pitch's V1.0.9 board: 9.9°, after a stall, STOP and release-stall), so every move - the limits too - would land
+that far off. The page warns, the card and the Homing tab say "off target", and that joint's moves, jogs and homing
+wait for Set zero (it does not move the motor; the Homing tab's row has the button) or the board's own homing. A
+drifted board may never say a move has ended (wrist_pitch's read "slowing down" at 0 RPM, with no reply, until a
+stop): a move whose motor has stood still for 0.5 s while its board still reads it moving gets a ramped stop, which
+put that board right, and is checked like any other.
 A board that goes silent and comes back loses its reference and your limits, in case it lost power. The raw command
 box refuses the commands that move the motor, and the factory reset: its button sits folded away under Danger on the
 Advanced tab. Ctrl+C in the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
