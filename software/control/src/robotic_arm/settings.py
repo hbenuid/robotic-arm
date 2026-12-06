@@ -15,7 +15,7 @@
   URDF angle urdf_offset_deg + urdf_direction x its own. urdf_offset_deg is the URDF angle of the place where the
   joint reads 0; urdf_direction is +1 where the joint's + turns it as the URDF's +, -1 where it turns it the other
   way (its `sign` in config.py not yet set to the URDF's: the saved angles keep their meaning). The dashboard's Twin
-  tab draws the arm so; any program can turn the arm's angles into the CAD's with them. Measured on the arm (its pose
+  draws the arm so; any program can turn the arm's angles into the CAD's with them. Measured on the arm (its pose
   at each joint's 0 matched to the CAD, which way each + turns); written only once set (absent: 0 and +1, the CAD's).
   A home angle change moves the offset with the joint's angles.
 - max_speed_dps: the fastest it may turn (the dashboard's Speed limit), deg/s of the joint.
