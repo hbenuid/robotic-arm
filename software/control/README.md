@@ -51,9 +51,10 @@ one new board on the bus at a time: they all ship as id 1.
 
 [`src/robotic_arm/config.py`](src/robotic_arm/config.py):
 
-- `JOINTS`: one `JointConfig` per joint, holding its CAN id, `gear_ratio`, `sign`, hard limits and home angle. The
+- `JOINTS`: one `JointConfig` per joint, holding its CAN id, `gear_ratio`, `sign`, limits and home angle. The
   ratios, limits and home angles are the CAD's (`cad/lib/params.py`), and `cad/tests/test_robot.py` fails if they
-  drift. `gear_ratio` is **output turns per motor turn**, the reciprocal of the CAD's reductions (`1 / 22.5` for
+  drift; the limits and home angles are only the CAD's record - the arm's own are its saved settings, set on the arm
+  (below). `gear_ratio` is **output turns per motor turn**, the reciprocal of the CAD's reductions (`1 / 22.5` for
   the elbow). A joint with no board on the bus gets `can_id=None`. A joint's **+ is its motor turning clockwise seen
   from the motor's shaft end** (`cad/lib/params.py JOINT_DIRECTION`); `sign` says which way that board's encoder
   counts as it does: +1 up, -1 down. base_yaw's, forearm_roll's and wrist_roll's homes sit near their + ends
@@ -120,9 +121,10 @@ current, angle error), with position and speed graphed, and every CAN frame in a
   speed from the encoder or the board, the commanded speed over it, and 20 / 10 / 5 ms sampling;
 - home it (Setup → Homing). **Centre of the switch**, the default: the dashboard turns toward the switch (Find
   °/s; Toward starts at the end the joint's home is near), backs off, passes slowly through it one way and back (Measure °/s, IN_1 read every 10 ms) and sets the
-  joint's `home_deg` at the middle of the four places it turned on and off, then moves there. Each edge alone shifts
+  joint's home angle (its saved one, 0 until one is saved) at the middle of the four places it turned on and off, then
+  moves there. Each edge alone shifts
   with the sensor's switching point, the gap, the magnet and the temperature, and lies a hysteresis apart each way
-  (4.75° on wrist_pitch); their middle - where the magnet stands over the chip, what `home_deg` means - shifts with
+  (4.75° on wrist_pitch); their middle - where the magnet stands over the chip, what the home angle means - shifts with
   none of them. It needs the switch's whole zone inside the joint's travel, and joint mode; the encoder's zero
   stays. Either way the joint's reference is cleared while it runs and set again at its end, so the saved limits
   pause meanwhile: a switch past one is still found. **Edge**: the board's own homing (0x90 + 0x91) turns until the switch turns on and zeroes there,
@@ -141,18 +143,24 @@ joint's; without it they count from the encoder's zero. **Bench mode** works in 
 
 **The arm's settings** are the values every program that drives the arm uses, kept in the repo:
 [`src/robotic_arm/arm_settings.json`](src/robotic_arm/arm_settings.json) (`robotic_arm.settings` says what each field
-means). For each joint: its position limits (inside `config.JOINTS`' hard limits; a side not set is the hard limit),
-its preset (where it goes after homing, inside those limits; written only once set), its Speed limit, its Speed (what a move given none goes at), its board ramp and S-curve, and the board settings its
+means). For each joint: its position limits (any angle, set on the arm; a side not set is open - the CAD's limits in
+`config.JOINTS` cap nothing), its preset (where it goes after homing, inside those limits; written only once set), its
+home angle (the angle homing gives its switch: 0 until one is saved; written only once set), its Speed limit, its Speed (what a move given none goes at), its board ramp and S-curve, and the board settings its
 board should have (work mode, working current, microsteps, holding current). The package's `Arm` checks every move
 against them (`docs/architecture.md`), and the dashboard starts each joint there. On the page:
 
 - the limits save at once: home the joint (or set where it is), jog it to where a limit should be and press Here - or
-  type an angle - and that side is written to the file. × clears a side back to the hard limit, so a jog can run past
-  the old one to set a wider one. Before a reference the saved limits have no place yet, and the Limits box says so
-  ("this run"). The preset saves the same way (its row under max), and a limit that would leave it outside is refused
-  until the preset moves;
-- the Speed limit, the Speed, the board ramp and the S-curve are trial values: try anything inside the hard limits and
-  the motor's ceiling. The Arm settings block (Setup) lists each beside its saved value and marks one that differs
+  type an angle - and that side is written to the file. × clears a side (open), so a jog can run past the old one to
+  set a wider one (or switch the limits off, jog to the arm's real end and press Here). Before a reference the saved
+  limits have no place yet, and the Limits box says so ("this run"). The preset saves the same way (its row under
+  max), and a limit that would leave it outside is refused until the preset moves. A refused limit says why under
+  the Limits box;
+- the home angle saves at once too: type it in the Limits box's home row (× clears it: the switch is 0), or put the
+  homed joint where you know its angle and Set it (Setup → Sign & reference, "Joint is at") - the home angle follows.
+  Either way every angle is renamed by the change: the saved limits and preset move with it, in the same place on
+  the arm, and the joint's reading changes while it stays still;
+- the Speed limit, the Speed, the board ramp and the S-curve are trial values: try anything inside the motor's
+  ceiling. The Arm settings block (Setup) lists each beside its saved value and marks one that differs
   (a • there, beside the Speed and Smoothing heads, and on the motor's card); **Save** writes the joint's to the file,
   with the board settings read off its board at that moment;
 - a board whose own settings differ from the saved ones is flagged (a notice, "board differs" on its card, the list in

@@ -20,13 +20,20 @@ another joint takes that joint's. Bench mode's speed limit and Speed are this ma
 
 **Limits** (the user's choice: one switch, on by default): while on, every move and jog stays between a min and a max.
 Once the joint has a reference they are the arm's saved limits (the user's choice): the joint's min_deg / max_deg,
-the hard limit (config.JOINTS) on a side not set. Min / Max here (or a typed angle, joint mode) writes that side to
-the file at once and the × clears it back to the hard limit. Before a reference the saved limits have no place yet:
+set on the real arm - any angle: config.JOINTS' limits are the CAD's and cap nothing (the user's choice) - and open on
+a side not set. Min / Max here (or a typed angle, joint mode) writes that side to the file at once and the × clears
+it (open). Before a reference the saved limits have no place yet:
 the limits are then this run's own - set from where the motor is ("here") or typed, a side not set open - kept in
 encoder counts, so they stay with the physical position through a change of mode or sign; 0x92 shifts them with the
 zero, and homing or a power loss (the zero moves by an unknown amount) clears them, as a reference replaces them.
 Switched off, nothing limits the position: only the speed cap and STOP remain. Homing clears the reference while it
 runs (it sets it again), so a switch past a saved limit is still found.
+
+**The home angle** (the user's choice: set on the real arm) is the angle homing gives the switch - the joint's saved
+home_deg, 0 until one is saved (nothing is set until it is saved: config.JOINTS' home_deg is the CAD's, unused). The Limits box's home row types it, and Set reference on a
+joint homed since its encoder's zero last moved names it too (`_home_mark`: the switch's count). A change renames
+every joint angle by the same amount, so the saved limits and preset move with it and keep their place on the arm
+(the user's choice), and so does the reference (set_home).
 
 **The home switch** (the joint's KY-003 on IN_1, low while it sees the magnet) is read at a pace of its own, IO_S on
 the active motor and BACKGROUND_IO_S on the others, so the page shows the magnet passing; `switch` (SwitchLog) counts
@@ -101,6 +108,7 @@ from robotic_arm.settings import (
     SPEED_CEILING_RPM,
     BoardSettings,
     SettingsError,
+    span_text,
 )
 
 JOG_KEEPALIVE_S = 0.4     # a jog stops this long after the page's last keep-alive (it sends one every 0.1 s)
@@ -326,6 +334,8 @@ class Bench:
         self._zero_pending = True               # Set zero once the board answers, stopped (the module's notes)
         self._zero_epoch = 0                    # bumped whenever the encoder's zero moves (or may have): a reference
         #                                         kept from before one is wrong after it (restore_reference)
+        self._home_mark: tuple[int, int] | None = None   # the last homing's (switch's count, _zero_epoch then): the
+        #                                         switch's place while the epoch holds (set_reference, set_home)
         self._zeroing = False
         self._zero_failed = False               # every automatic try failed: moves wait for Set zero or homing
         self._zero_replied = 0.0                # time.monotonic() of the last 0x92 status 1
@@ -485,14 +495,31 @@ class Bench:
             self.notice("The board's settings differ from the arm's saved ones: " + self._diff_text(diff)
                         + " - Write saved settings (Setup) puts the saved ones on it", "warn")
 
-    def _saved_bounds(self) -> tuple[int, int] | None:
-        """The arm's saved limits in counts (lo, hi) under the reference - the hard limit on a side not set; None
+    def _saved_bounds(self) -> tuple[int | None, int | None] | None:
+        """The arm's saved limits in counts (lo, hi) under the reference - None on a side not set (open); None
         without a reference. Under the lock."""
         if self.zero_deg is None:
             return None
         joint = self.joint()
-        a, b = (joint.deg_to_counts(d) for d in self.arm.joint(self.joint_config.name).limits_deg(self.joint_config))
-        return min(a, b), max(a, b)
+        a, b = (joint.deg_to_counts(d) if math.isfinite(d) else None
+                for d in self.arm.joint(self.joint_config.name).limits_deg())
+        return (a, b) if self.sign > 0 else (b, a)   # sign -1: the joint's max is the low count end
+
+    def home_angle(self) -> float:
+        """The joint's angle at its home switch: its saved home_deg, else 0 (none saved: the switch is the zero)."""
+        return self.arm.joint(self.joint_config.name).home()
+
+    def _homed_count(self) -> int | None:
+        """The home switch's encoder count from the last homing, while the encoder's zero has not moved since (None
+        otherwise). Under the lock."""
+        mark = self._home_mark
+        return mark[0] if mark is not None and mark[1] == self._zero_epoch else None
+
+    def search_span(self) -> float:
+        """How far homing looks for the switch, joint degrees: the saved limits' span when both are set, else a
+        whole turn of the joint - a distance to look, not a limit."""
+        lo, hi = self.arm.joint(self.joint_config.name).limits_deg()
+        return hi - lo if math.isfinite(lo) and math.isfinite(hi) else 360.0
 
     def _bounds(self, *, even_off: bool = False) -> tuple[int | None, int | None]:
         """(lo, hi) in counts: with a reference the arm's saved limits, without one the limits set for this run (None
@@ -504,15 +531,17 @@ class Bench:
 
     def limit_view(self) -> dict[str, Any]:
         """The limits as the page shows them: min and max in the mode's unit (None: open); `arm`: they are the arm's
-        saved limits (a reference), each side's `*_set` False where it is the hard limit (`hard`, joint degrees)."""
+        saved limits (a reference), each side's `*_set` whether one is set; the preset; the home angle (joint
+        degrees: `home`, 0 unless `home_set`)."""
         with self._lock:
             lo, hi = self._bounds(even_off=True)
             low, high = (None if c is None else self.to_value(c) for c in (lo, hi))
             mn, mx = (low, high) if self._value_dir() > 0 else (high, low)
+            saved = self.arm.joint(self.joint_config.name)
             view = {"on": self.limits.on, "min": mn, "max": mx, "arm": self.zero_deg is not None,
-                    "hard": list(self.joint_config.limits_deg), "min_set": mn is not None, "max_set": mx is not None}
+                    "min_set": mn is not None, "max_set": mx is not None, "home": saved.home(),
+                    "home_set": saved.home_deg is not None}
             if view["arm"]:
-                saved = self.arm.joint(self.joint_config.name)
                 # the page's min / max are the joint's in joint mode; in bench mode (motor degrees) min is the low
                 # count end, the joint's min only with sign +1
                 low_side, high_side = ("min_deg", "max_deg") if self.sign > 0 else ("max_deg", "min_deg")
@@ -637,12 +666,9 @@ class Bench:
 
     def _limit_hint(self, side: str) -> str:
         """What the page's `side` limit ("min" / "max") is, and how to get past it. Under the lock."""
-        view = self.limit_view()
-        if not view["arm"]:
+        if not self.limit_view()["arm"]:
             return "switch the limits off to go past them"
-        if view[f"{side}_set"]:
-            return f"the arm's saved {side} - × beside it (Limits) clears it to the hard limit"
-        return f"{self.joint_config.name}'s hard limit (config.JOINTS)"
+        return f"the arm's saved {side} - set it again, × beside it (Limits) clears it, or switch the limits off"
 
     # --- page settings ----------------------------------------------------------------------------------------------
 
@@ -792,7 +818,7 @@ class Bench:
         s = self.arm.joint(self.joint_config.name)
         smoothing = {**asdict(Profile()), **s.smoothing}
         smoothing.pop("acc")
-        return {"min_deg": s.min_deg, "max_deg": s.max_deg, "preset_deg": s.preset_deg,
+        return {"min_deg": s.min_deg, "max_deg": s.max_deg, "preset_deg": s.preset_deg, "home_deg": s.home_deg,
                 "max_speed_dps": s.max_speed_dps, "speed_dps": s.speed_dps,
                 "acc": s.acc, "smoothing": smoothing, "board": asdict(s.board)}
 
@@ -904,8 +930,7 @@ class Bench:
     def set_limit(self, side: str, value: float | None = None, *, here: bool = False) -> str:
         """Set the min or max limit: where the motor is now (`here`), at `value` (the mode's unit), or clear it
         (`value` None). With a reference it is the arm's saved limit, written to the file at once (joint mode; a
-        cleared side is the hard limit); without one it is this run's (a cleared side is open). Returns what was
-        done."""
+        cleared side is open); without one it is this run's (a cleared side is open too). Returns what was done."""
         if side not in ("min", "max"):
             raise Refused("a limit is min or max")
         with self._lock:
@@ -936,22 +961,23 @@ class Bench:
         return self._save_limit(side, deg)
 
     def _save_limit(self, side: str, deg: float | None) -> str:
-        """The arm's saved `side` limit at `deg` (None: back to the hard limit), written to the file at once."""
-        cfg = self.joint_config
-        lo, hi = cfg.limits_deg
-        saved = self.arm.joint(cfg.name)
+        """The arm's saved `side` limit at `deg` - any angle (config.JOINTS' are the CAD's and cap nothing) - or
+        cleared (None: open that side), written to the file at once."""
+        saved = self.arm.joint(self.joint_config.name)
         if deg is not None:
             deg = round(deg, LIMIT_DECIMALS)
-            if not lo <= deg <= hi:
-                raise Refused(f"{deg:.2f} deg is past {cfg.name}'s hard limits {lo:g} .. {hi:g} (config.JOINTS): a "
-                              "saved limit lies inside them")
-            a, b = saved.limits_deg(cfg)
+            a, b = saved.limits_deg()
             if (side == "min" and deg >= b) or (side == "max" and deg <= a):
-                raise Refused(f"the min limit must be below the max ({a:g} .. {b:g} now)")
-        text = (f"{side} saved: {deg:.2f}°" if deg is not None
-                else f"{side} cleared: the hard limit, {lo if side == 'min' else hi:g}°")
+                raise Refused(f"the min limit must be below the max ({span_text(a, b)} now)")
+        text = f"{side} saved: {deg:.2f}°" if deg is not None else f"{side} cleared: open (no limit that side)"
+        return self._write_saved(text, **{f"{side}_deg": deg})
+
+    def _write_saved(self, text: str, **changes: Any) -> str:
+        """The joint's saved settings changed (`changes`) and written to the file at once; `text` says what, in a
+        notice and the result. A value the arm cannot take is Refused (nothing changes); a file that cannot be
+        written leaves the change for this run."""
         try:
-            self.arm.update(cfg.name, **{f"{side}_deg": deg})
+            self.arm.update(self.joint_config.name, **changes)
         except SettingsError as e:
             raise Refused(str(e)) from e
         except OSError as e:
@@ -981,22 +1007,47 @@ class Bench:
                 if not math.isfinite(value):
                     raise Refused(f"not a position: {value}")
                 value = round(value, LIMIT_DECIMALS)
-                lo, hi = self.arm.joint(cfg.name).limits_deg(cfg)
+                lo, hi = self.arm.joint(cfg.name).limits_deg()
                 if not lo <= value <= hi:
-                    raise Refused(f"{value:.2f}° is outside {cfg.name}'s limits {lo:g} .. {hi:g}: the preset lies "
+                    raise Refused(f"{value:.2f}° is outside {cfg.name}'s limits {span_text(lo, hi)}: the preset lies "
                                   "inside them")
         text = f"preset saved: {value:.2f}°" if value is not None else "preset cleared: homing ends at home"
-        try:
-            self.arm.update(cfg.name, preset_deg=value)
-        except SettingsError as e:
-            raise Refused(str(e)) from e
-        except OSError as e:
-            self.notice(f"{text} for this run, but the settings file could not be written: {e}", "warn")
-            return f"{text} (this run only: not written)"
-        if self.arm.path is None:
-            text += " (this run only: no settings file is written)"
-        self.notice(text)
-        return text
+        return self._write_saved(text, preset_deg=value)
+
+    def set_home(self, value: float | None) -> str:
+        """The joint's home angle - the angle homing gives its switch - at `value` (joint degrees), or cleared
+        (None: none saved, the switch is 0). The arm's saved setting, written to the file at once. It renames every
+        joint angle by the change (the user's choice): the saved limits and preset move with it, keeping their place
+        on the arm, and so does the reference."""
+        with self._lock:
+            self._require_idle("changing the home angle")
+            if self.mode != "joint":
+                raise Refused("the home angle is the joint's degrees: set it in joint mode")
+            if value is not None and not math.isfinite(value):
+                raise Refused(f"not an angle: {value}")
+            return self._rename(value, "")
+
+    def _rename(self, value: float | None, why: str) -> str:
+        """Under the lock: the home angle at `value` (None: cleared, 0) - every joint angle renamed by the change: the
+        saved limits and preset (written with it, at once) and the reference. `why` starts the notice."""
+        cfg = self.joint_config
+        saved = self.arm.joint(cfg.name)
+        new = 0.0 if value is None else round(value, LIMIT_DECIMALS)
+        delta = new - saved.home()
+        moved = {side: round(getattr(saved, side) + delta, LIMIT_DECIMALS)
+                 for side in ("min_deg", "max_deg", "preset_deg") if getattr(saved, side) is not None}
+        text = why + (f"home angle saved: {new:g}°" if value is not None else "home angle cleared: the switch is 0°")
+        if moved and delta:
+            text += (f" - the saved {', '.join(s.removesuffix('_deg') for s in moved)} moved with it "
+                     f"({delta:+.2f}°), in the same place on the arm")
+        result = self._write_saved(text, home_deg=None if value is None else new, **moved)
+        count = self._homed_count()
+        if count is not None:   # homed: the switch is at its new angle
+            self.zero_deg = new - self.sign * count / self.joint().counts_per_deg
+            self.reference = f"homed: the switch is at the home angle, {new:g}°"
+        elif self.zero_deg is not None:
+            self.zero_deg += delta
+        return result
 
     def _clear_user_limits(self, why: str) -> None:
         if self.limits.count_lo is not None or self.limits.count_hi is not None:
@@ -1007,8 +1058,8 @@ class Bench:
         """Under the lock: the joint has a reference now, so the arm's saved limits apply - they replace this run's."""
         had = self.limits.count_lo is not None or self.limits.count_hi is not None
         self.limits = replace(self.limits, count_lo=None, count_hi=None)
-        lo, hi = self.arm.joint(self.joint_config.name).limits_deg(self.joint_config)
-        self.notice(f"The arm's saved limits apply: {lo:g} to {hi:g}°" + (" (they replace this run's)" if had else ""))
+        lo, hi = self.arm.joint(self.joint_config.name).limits_deg()
+        self.notice(f"The arm's saved limits apply: {span_text(lo, hi)}°" + (" (they replace this run's)" if had else ""))
 
     def set_sign(self, sign: int, *, routine: bool = False) -> None:
         if sign not in (1, -1):
@@ -1023,8 +1074,10 @@ class Bench:
                     self.zero_deg, self.reference = None, "not set"
                     self.notice("Sign changed: the reference is cleared - set it again", "warn")
 
-    def set_reference(self, deg: float) -> None:
-        """The joint is at `deg` now: zero_deg follows from the encoder's count."""
+    def set_reference(self, deg: float) -> str:
+        """The joint is at `deg` now: zero_deg follows from the encoder's count. On a joint homed since its encoder's
+        zero last moved (joint mode), that names the switch's angle too: the joint's saved home angle follows, and its
+        saved limits and preset move with it, keeping their place on the arm (set_home). Returns what was done."""
         with self._lock:
             self._require_idle("setting the reference")
             if self._moving():
@@ -1032,14 +1085,24 @@ class Bench:
             counts = self.readout.counts
             if counts is None or self._stale("counts", 0.5):
                 raise Refused("no fresh encoder reading: is the board answering?")
-            lo, hi = self.joint_config.limits_deg
-            if not lo - 30 <= deg <= hi + 30:
-                raise Refused(f"{deg:g} deg is far outside {self.joint_config.name}'s range {lo:g}..{hi:g}")
+            if not math.isfinite(deg):
+                raise Refused(f"not an angle: {deg}")
             joint = self.joint()
-            self.zero_deg = deg - self.sign * counts / joint.counts_per_deg
+            zero_deg = deg - self.sign * counts / joint.counts_per_deg
+            homed = self._homed_count()
+            if homed is not None and self.mode == "joint":
+                had = self.zero_deg is not None
+                text = self._rename(zero_deg + self.sign * homed / joint.counts_per_deg,
+                                    f"{self.joint_config.name} is at {deg:g}° now: ")
+                if not had:
+                    self._referenced()
+                return text
+            self.zero_deg = zero_deg
             self.reference = f"set by hand: {deg:g} deg at {counts} counts"
-            self.notice(f"Reference set: {self.joint_config.name} is at {deg:g} deg now")
+            text = f"Reference set: {self.joint_config.name} is at {deg:g} deg now (this run: not homed, so no home angle)"
+            self.notice(text)
             self._referenced()
+            return text
 
     def clear_reference(self, why: str = "") -> None:
         """No reference: angles count from the encoder's zero, and the arm's saved limits pause until one is set
@@ -1052,11 +1115,12 @@ class Bench:
                         "is homed or its reference set", "warn")
 
     def reference_at(self, counts: int, deg: float, why: str) -> None:
-        """Centre homing's result: the joint is at `deg` where the encoder reads `counts`. The encoder's zero does not
-        move; the arm's saved limits apply from now."""
+        """Centre homing's result: the joint is at `deg` where the encoder reads `counts` - the switch's middle, its
+        home angle. The encoder's zero does not move; the arm's saved limits apply from now."""
         with self._lock:
             self.zero_deg = deg - self.sign * counts / self.joint().counts_per_deg
             self.reference = why
+            self._home_mark = (counts, self._zero_epoch)
             self._referenced()
 
     def reference_snapshot(self) -> tuple[float | None, str, int]:
@@ -1093,17 +1157,18 @@ class Bench:
             s.changes, s.on_counts, s.off_counts = 0, None, None
 
     def homed(self) -> None:
-        """Homing succeeded: the encoder's zero is the switch's edge - joint mode's reference is the joint's home_deg
+        """Homing succeeded: the encoder's zero is the switch's edge - joint mode's reference is the joint's home angle
         there, and the arm's saved limits apply; this run's limits, counted from the old zero, are cleared (in bench
         mode the reference too: it counted from the old zero)."""
         with self._lock:
             self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
             self._zero_epoch += 1
+            self._home_mark = (0, self._zero_epoch)
             self.switch.forget_counts()
             self._back_on_target()
             if self.mode == "joint":
-                self.zero_deg = self.joint_config.home_deg
-                self.reference = f"homed: the switch's edge is home_deg {self.joint_config.home_deg:g} deg"
+                self.zero_deg = home = self.home_angle()
+                self.reference = f"homed: the switch's edge is the home angle, {home:g} deg"
                 self._referenced()
             else:
                 self.zero_deg, self.reference = None, "not set"
@@ -1531,8 +1596,11 @@ class Bench:
             deg = self.to_value(shift) if self.mode == "joint" and self.zero_deg is not None else None
         self._status_command(bytes([Cmd.SET_ZERO]), "set zero")
         with self._lock:
+            homed = self._homed_count()
             self._zero_pending = self._zero_failed = False
             self._zero_epoch += 1
+            if homed is not None:   # the switch's count follows the zero, as the reference does
+                self._home_mark = (homed - shift, self._zero_epoch)
             self.readout.counts = 0
             lim = self.limits
             self.limits = replace(lim, count_lo=None if lim.count_lo is None else lim.count_lo - shift,
@@ -1790,14 +1858,13 @@ class Bench:
                 "mode": self.mode,
                 "joint": cfg.name,
                 "joints": [{"name": c.name, "can_id": c.can_id, "gear_ratio": c.gear_ratio, "sign": c.sign,
-                            "limits": c.limits_deg, "home_deg": c.home_deg} for c in config.JOINTS],
+                            "home_deg": self.arm.joint(c.name).home()} for c in config.JOINTS],
                 "can_id": self.can_id,
                 "config_can_id": cfg.can_id,
                 "gear_ratio": cfg.gear_ratio,
                 "sign": self.sign,
                 "config_sign": cfg.sign,
-                "hard_limits": cfg.limits_deg,
-                "home_deg": cfg.home_deg,
+                "home_deg": self.home_angle(),   # the saved home angle, else 0
                 "reference": self.reference,
                 "zero_deg": self.zero_deg,
                 "counts_per_joint_deg": joint.counts_per_deg,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import pathlib
 
 import pytest
@@ -16,15 +17,15 @@ from robotic_arm.settings import (
     SettingsError,
 )
 
-ELBOW = next(j for j in config.JOINTS if j.name == "elbow_pitch")   # 22.5:1, hard limits -47..144
+ELBOW = next(j for j in config.JOINTS if j.name == "elbow_pitch")   # 22.5:1, the CAD's limits -47..144, home -41
 
 
 def test_the_repos_file_holds_every_joint_and_the_arm_can_take_it():
     arm = settings.load()                                # raises on anything check() refuses
     assert list(arm.joints) == [j.name for j in config.JOINTS]
     for j in config.JOINTS:
-        lo, hi = arm.joint(j.name).limits_deg(j)
-        assert j.limits_deg[0] <= lo < hi <= j.limits_deg[1]   # inside the hard limits, as check() holds them
+        lo, hi = arm.joint(j.name).limits_deg()
+        assert lo < hi                                   # as check() holds them; open sides are -inf / inf
     assert settings.DEFAULT_PATH.read_text() == settings.to_json(arm)   # written by to_json: a change is one line
 
 
@@ -37,9 +38,25 @@ def test_settings_imports_only_the_standard_library_and_config():
                        "robotic_arm.config"}
 
 
-def test_a_side_not_set_is_the_hard_limit():
-    assert JointSettings().limits_deg(ELBOW) == (-47.0, 144.0)
-    assert JointSettings(max_deg=100.0).limits_deg(ELBOW) == (-47.0, 100.0)
+def test_a_side_not_set_is_open_and_a_saved_one_may_lie_past_the_cads():
+    assert JointSettings().limits_deg() == (-math.inf, math.inf)
+    assert JointSettings(max_deg=100.0).limits_deg() == (-math.inf, 100.0)
+    wide = settings.defaults().with_joint("elbow_pitch", min_deg=-200.0, max_deg=300.0)   # the CAD's: -47 .. 144
+    assert wide.joint("elbow_pitch").limits_deg() == (-200.0, 300.0)
+
+
+def test_no_home_angle_is_set_until_one_is_saved_and_it_is_written_only_once_set(tmp_path):
+    base = settings.defaults()
+    assert base.joint("elbow_pitch").home() == 0.0                 # none saved: the switch is 0 (not the CAD's -41)
+    assert '"home_deg"' not in settings.to_json(base)              # none saved: no line (the repo's file stays as it is)
+    homed = base.with_joint("elbow_pitch", home_deg=12.5)
+    assert homed.joint("elbow_pitch").home() == 12.5
+    assert '"home_deg": 12.5,' in settings.to_json(homed)
+    path = tmp_path / "arm_settings.json"
+    settings.save(homed, path)
+    assert settings.load(path) == homed
+    with pytest.raises(SettingsError, match="home_deg"):
+        base.with_joint("elbow_pitch", home_deg=float("inf"))
 
 
 def test_writing_and_reading_back_gives_the_same_settings(tmp_path):
@@ -55,8 +72,8 @@ def test_writing_and_reading_back_gives_the_same_settings(tmp_path):
 
 
 @pytest.mark.parametrize(("changes", "message"), [
-    ({"min_deg": -50.0}, "inside the hard limits"),       # past the elbow's -47
-    ({"max_deg": float("nan")}, "inside the hard limits"),
+    ({"max_deg": float("nan")}, "is not an angle"),
+    ({"min_deg": "low"}, "is not an angle"),
     ({"min_deg": 10.0, "max_deg": 5.0}, "below max_deg"),
     ({"max_speed_dps": 300.0}, "1000 RPM"),               # past 1000 RPM through 22.5:1, 266.7 deg/s
     ({"max_speed_dps": 0.0}, "max_speed_dps"),
@@ -81,8 +98,9 @@ def test_a_preset_lies_inside_the_joints_limits_and_is_written_only_once_set(tmp
     path = tmp_path / "arm_settings.json"
     settings.save(preset, path)
     assert settings.load(path) == preset
+    assert base.with_joint("elbow_pitch", preset_deg=150.0)   # past the CAD's 144: no limit saved, so open
     with pytest.raises(SettingsError, match="preset_deg"):
-        base.with_joint("elbow_pitch", preset_deg=150.0)  # past the elbow's 144
+        base.with_joint("elbow_pitch", max_deg=144.0, preset_deg=150.0)   # past the saved 144
     with pytest.raises(SettingsError, match="move or clear the preset"):
         preset.with_joint("elbow_pitch", max_deg=20.0)   # a limit that leaves the preset outside
 

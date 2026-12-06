@@ -121,7 +121,8 @@ PR. It checks and never writes (no hash gate, no snapshots, no commits). The run
 Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## Software (`software/`)
-- The arm's saved settings - each joint's limits inside the hard ones, speeds, ramps, board settings - are
+- The arm's saved settings - each joint's limits and home angle (set on the real arm: the CAD's cap nothing),
+  speeds, ramps, board settings - are
   `software/control/src/robotic_arm/arm_settings.json`, the values every program that drives the arm uses. The
   dashboard writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
   a branch and a pull request.
@@ -141,7 +142,7 @@ Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" hol
   `reference/`, `vendor/`) loads when you work there.
 - What the software has to match — the joints and links, the reductions (and which way round `config.py`'s
   `gear_ratio` reads), the home angles, which motor sits on which joint — is `cad/robot/AGENTS.md`; each joint's
-  encoder sign is unconfirmed and two boards run older firmware (`cad/docs/open_issues.md`).
+  encoder sign but base_yaw's is unconfirmed and two boards run older firmware (`cad/docs/open_issues.md`).
 
 ## Docs
 - The agent instructions are `AGENTS.md` files — this one, and one per folder that has rules of its own. Claude Code

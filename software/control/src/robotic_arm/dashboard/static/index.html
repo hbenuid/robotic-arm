@@ -90,6 +90,13 @@
         <button id="lim-preset-here" class="btn ghost small">Here</button>
         <button id="lim-preset-clear" class="btn ghost small icon">×</button>
       </div>
+      <div class="lim-row" title="The angle homing gives the joint at its home switch">
+        <span class="lim-name">home</span>
+        <input id="lim-home" type="number" step="0.1" class="grow">
+        <button class="btn ghost small lim-gap" tabindex="-1" aria-hidden="true">Here</button>
+        <button id="lim-home-clear" class="btn ghost small icon">×</button>
+      </div>
+      <div id="lim-msg" class="msg"></div>
       <div id="limits-note" class="muted small"></div>
     </div>
 
@@ -211,7 +218,7 @@
           <h3>Arm settings <span id="arm-joint" class="muted small"></span></h3>
           <button id="arm-save" class="btn small" title="Make the page's Speed limit, Speed, board ramp and S-curve this joint's saved settings, with the board settings read off the board now">Save</button>
         </div>
-        <p class="muted small">What every program that drives the arm uses (<span id="arm-file">arm_settings.json</span>). Limits save at once (Limits, left, once the joint has a reference); the rest are trial values on the page until Save. A <span class="warnline">•</span> marks a value that differs from the saved one.</p>
+        <p class="muted small">What every program that drives the arm uses (<span id="arm-file">arm_settings.json</span>). Limits, the preset and the home angle save at once (the Limits box, left; limits and preset once the joint has a reference); the rest are trial values on the page until Save. A <span class="warnline">•</span> marks a value that differs from the saved one.</p>
         <table class="kv" id="arm-table">
           <thead><tr><th></th><th>on the page</th><th>saved</th></tr></thead>
           <tbody id="arm-rows"></tbody>
@@ -258,7 +265,7 @@
         <div class="row tight">
           <span class="muted small">Joint is at</span>
           <input id="ref-deg" type="number" step="0.1" class="num">
-          <button id="ref-set" class="btn ghost small">Set</button>
+          <button id="ref-set" class="btn ghost small" title="The joint is at this angle now. On a homed joint it names the switch's angle too: the home angle is saved, and the saved limits and preset move with it">Set</button>
           <button id="ref-clear" class="btn ghost small">Clear</button>
         </div>
         <div id="ref-text" class="muted small"></div>

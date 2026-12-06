@@ -34,17 +34,19 @@ pair is `send()` and `parse()`. No gear ratios or angles at this layer.
 
 **3. Joint** (`Joint`, `JointLimits`, `LimitError`). Converts joint degrees to the board's encoder counts through
 `gear_ratio` (output turns per motor turn), `sign`, and `zero_deg` (the joint angle at the encoder's zero:
-`home_deg` once the board has homed). Converts deg/s to motor RPM. Checks a move against the arm's hard limits
-(`config.JOINTS`), narrowed by the joint's saved settings (its position limits and top speed), narrowed again by the
-caller's `JointLimits` (angles, deg/s, ramp) before anything is sent. A move given no speed or ramp takes the saved
+the saved home angle once the board has homed, 0 with none saved). Converts deg/s to motor RPM. Checks a move
+against the joint's saved settings (its position limits - open where none is saved - and top speed), narrowed by the
+caller's `JointLimits` (angles, deg/s, ramp) before anything is sent; `config.JOINTS`' limits are the CAD's and cap
+nothing. A move given no speed or ramp takes the saved
 normal speed and board ramp (`move_params`).
 
 **The arm's saved settings** (`settings.py`: `ArmSettings`, `JointSettings`, `SettingsError`). The values every
 program that drives the arm uses, in `src/robotic_arm/arm_settings.json` beside it, in the repo: for each joint its
-position limits (inside the hard limits; null = the hard limit), its preset (`preset_deg`: where the dashboard's
-homing ends, inside them; written only once set), its top speed (`max_speed_dps`) and normal speed
+position limits (any angle, set on the arm; null = open), its preset (`preset_deg`: where the dashboard's
+homing ends, inside them; written only once set), its home angle (`home_deg`: the angle homing gives its switch;
+written only once set, 0 until then), its top speed (`max_speed_dps`) and normal speed
 (`speed_dps`), its board ramp (`acc`), the dashboard's S-curve (`smoothing`), and the settings its MKS board should
-have (`board`). The dashboard writes the file - its Min / Max here at once, the rest with Save - and the change is
+have (`board`). The dashboard writes the file - its Min / Max, preset and home angle at once, the rest with Save - and the change is
 committed through a pull request like any other. `load()` checks every value against `config.JOINTS` and raises
 `SettingsError` for a missing or broken file: nothing guesses a limit. Standard library only, like `config.py`.
 
@@ -78,7 +80,7 @@ with CANInterface("can0", "socketcan", bitrate=None) as can:          # or ("/de
     arm.emergency_stop()
 ```
 
-The arm's own limits are `config.JOINTS`' hard ones and the saved settings inside them (`arm.settings`); a caller's
+The arm's own limits are its saved settings (`arm.settings`: set on the arm, open where none is saved); a caller's
 `JointLimits` narrow them for its run and never widen them, and an experiment's numbers stay with the experiment. In
 tests, run `FakeBoards(channel, ids)` and a `CANInterface(channel, "virtual", bitrate=None)` on the same channel name,
 in one process, and give the `Arm` its own settings (`settings=settings.defaults()`): the repo's file changes as the
@@ -88,7 +90,7 @@ arm is tuned.
 
 1. **Layers call down, never up.** A lower layer reports through return values, not imports.
 2. **The arm's constants live in `config.py`**, which mirrors the CAD's numbers (`cad/tests/test_robot.py` checks).
-   What is tuned on the arm - its own limits inside the hard ones, speeds, ramps, board settings - lives in
+   What is tuned on the arm - its limits and home angles (the CAD's cap nothing), speeds, ramps, board settings - lives in
    `arm_settings.json` (`settings.py`), written by the dashboard. The protocol's own constants (codes, ranges) live in
    `motor_driver.py`, beside the bytes they describe.
 3. **The emergency stop works at every layer**: `MotorDriver.emergency_stop`, `Arm.emergency_stop`, the dashboard's
@@ -104,7 +106,7 @@ From the club's design, adapted to this arm:
 
 - **Joint:** `start_move(deg)` / `wait_until_done()` (the second `F5` reply or `F1` polling), `is_moving()`,
   `start_home()`: `90` with hm_mode 0 for the joint's KY-003 switch, then `91`, then `3B` until it succeeds. After
-  that, `zero_deg = home_deg`.
+  that, `zero_deg` = the joint's saved home angle.
 - **Arm:** `home_all()` in a safe order (each switch's zone lies past its joint's lower end, `cad/robot/AGENTS.md`),
   `enable_all()`, `wait_all()`, a configured heartbeat (`98`) so a crashed host stops the arm.
 - **Kinematics:** forward and inverse kinematics from `cad/robot/arm.urdf`'s joint origins. The IK has to be

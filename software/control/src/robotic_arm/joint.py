@@ -1,9 +1,10 @@
 """Layer 3: one joint - joint degrees <-> its board's encoder counts, and the limits a move must keep.
 
-The arm's own hard limits come from config.JOINTS, narrowed by the joint's saved settings (settings.JointSettings:
-its position limits and top speed, the arm_settings.json every program uses); a caller narrows them again per run
-with JointLimits (an experiment's numbers stay with the experiment), never widens them. A move given no speed or ramp
-takes the saved ones. Every check runs before anything is sent.
+The arm's limits are the joint's saved settings (settings.JointSettings: its position limits, set on the real arm -
+open where none is saved - and its top speed: the arm_settings.json every program uses); config.JOINTS' limits_deg
+are the CAD's numbers and cap nothing. A caller narrows them per run with JointLimits (an experiment's numbers stay
+with the experiment), never widens them. A move given no speed or ramp takes the saved ones. Every check runs before
+anything is sent.
 """
 
 from __future__ import annotations
@@ -46,19 +47,21 @@ class JointSample(NamedTuple):
 class Joint:
     """A joint of the arm and the board that drives it (None when no board is mapped to it).
 
-    zero_deg is the joint angle at the board's encoder zero. It defaults to the config's home_deg, which holds once
-    the board has homed (0x91 marks the switch's edge as its zero); before that the zero is wherever the board
-    powered on or was last set (0x92), and a caller that knows the joint's angle there sets zero_deg itself.
+    zero_deg is the joint angle at the board's encoder zero. It defaults to the joint's home angle (the saved
+    home_deg, else 0: none saved, the switch is the zero), which holds once the board has homed (0x91 marks the switch's edge as its zero);
+    before that the zero is wherever the board powered on or was last set (0x92), and a caller that knows the joint's
+    angle there sets zero_deg itself.
 
-    settings: the joint's saved settings (arm.Arm passes the arm's); None = the hard limits alone, and every move
-    names its speed.
+    settings: the joint's saved settings (arm.Arm passes the arm's); None = no position limits nor top speed, and every
+    move names its speed.
     """
 
     def __init__(self, config: JointConfig, motor: MotorDriver | None = None, zero_deg: float | None = None,
                  settings: JointSettings | None = None):
         self.config = config
         self.motor = motor
-        self.zero_deg = config.home_deg if zero_deg is None else zero_deg
+        home = 0.0 if settings is None else settings.home()
+        self.zero_deg = home if zero_deg is None else zero_deg
         self.settings = settings
 
     def __repr__(self) -> str:
@@ -96,12 +99,12 @@ class Joint:
         return rpm * 6.0 * self.config.gear_ratio
 
     def limits(self, caller: JointLimits | None = None) -> JointLimits:
-        """The arm's hard limits, narrowed by the saved settings (position limits, top speed), narrowed by the
+        """The saved settings' limits (position limits - open where none is saved - and top speed), narrowed by the
         caller's."""
         if self.settings is None:
-            (lo, hi), speed = self.config.limits_deg, math.inf
+            (lo, hi), speed = (-math.inf, math.inf), math.inf
         else:
-            (lo, hi), speed = self.settings.limits_deg(self.config), self.settings.max_speed_dps
+            (lo, hi), speed = self.settings.limits_deg(), self.settings.max_speed_dps
         if caller is None:
             return JointLimits(lo, hi, speed)
         return JointLimits(max(lo, caller.min_deg), min(hi, caller.max_deg), min(speed, caller.max_speed_dps),

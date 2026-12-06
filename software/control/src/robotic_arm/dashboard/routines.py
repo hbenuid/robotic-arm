@@ -503,14 +503,16 @@ def switch_zone(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
                         ((lg == "A->B") == (b < a))]
         if toward_minus:
             home = toward_minus[0]
-            r.summary.append(f"turning toward -, it turns on at {home:.2f} deg - where homing stops; config's "
-                             f"home_deg is {bench.joint_config.home_deg:g} ({home - bench.joint_config.home_deg:+.2f})")
+            angle = bench.home_angle()
+            r.summary.append(f"turning toward -, it turns on at {home:.2f} deg - where homing stops; the home angle "
+                             f"is {angle:g} ({home - angle:+.2f})")
         bench.add_finding(f"{name}: home switch {r.summary[0]} at {speed:g} deg/s"
                           + (f"; {r.summary[-1]}" if r.summary[-1].startswith("turning toward") else ""))
 
 
 def home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
-    """0x90 + 0x91: the board searches its switch; in joint mode the reference follows (the edge is home_deg)."""
+    """0x90 + 0x91: the board searches its switch; in joint mode the reference follows (the edge is the home
+    angle)."""
     trigger = int(_num(p, "trigger", 0, 0, 1))
     direction_ = int(_num(p, "direction", 0, 0, 1))
     rpm = int(_num(p, "rpm", 10, 1, 3000))
@@ -522,8 +524,7 @@ def home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
         if dps > bench.speed_cap() + 1e-9:
             raise Refused(f"{rpm} RPM is {dps:.1f} deg/s at {bench.joint_config.name}, over the {bench.speed_cap():g} "
                           "deg/s cap")
-        lo, hi = bench.joint_config.limits_deg
-        timeout = (hi - lo) / dps * 1.3 + 10
+        timeout = bench.search_span() / dps * 1.3 + 10
     else:
         timeout = _num(p, "timeout", 60, 5, 600)
     bench.clear_reference("homing sets it again")   # it moves the encoder's zero, and the board ignores the limits
@@ -555,8 +556,8 @@ def home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
         raise Refused("the board reports homing failed")
     bench.homed()
     if bench.mode == "joint":
-        r.summary.append(f"Homed: the encoder's zero is the switch's edge, {bench.joint_config.home_deg:g} deg "
-                         f"(config's home_deg). Joint mode is referenced.")
+        r.summary.append(f"Homed: the encoder's zero is the switch's edge, the home angle {bench.home_angle():g} deg "
+                         f"({_home_source(bench)}). Joint mode is referenced.")
         _then_preset(bench, r, p)
     else:
         r.summary.append("Homed: the encoder's zero is the switch's edge.")
@@ -640,9 +641,10 @@ def _watch_move(bench: Bench, r: Routine, toward: int, travel: float, speed: flo
 def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
     """Centre homing - the dashboard's, not the board's 0x91: find the home switch, back off it, pass slowly through
     it one way and back, and set the joint's home angle at the middle of the four edges. That middle is where the
-    magnet stands over the chip, the home_deg config.JOINTS means. Each edge alone moves with the switch's operate
+    magnet stands over the chip, the home angle means. Each edge alone moves with the switch's operate
     point, the gap, the magnet and the temperature, and the edges each way lie a hysteresis apart; the middle of all
-    four moves with none of them. The encoder's zero is not moved: the reference is set from the middle's count."""
+    four moves with none of them. The encoder's zero is not moved: the reference is set from the middle's count, at
+    the joint's home angle (its saved one, else 0)."""
     if bench.mode != "joint":
         raise Refused("centre homing sets the joint's home angle: switch to joint mode")
     toward = -1 if _num(p, "toward", -1, -1, 1) < 0 else 1
@@ -651,9 +653,7 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
     search = min(_num(p, "search_speed", 10, 0.01), cap)
     speed = min(_num(p, "speed", 4, 0.01), cap)
     acc = int(_num(p, "acc", bench.profile.acc, 0, 255))
-    cfg = bench.joint_config
-    lo, hi = cfg.limits_deg
-    max_search = _num(p, "max_search", hi - lo + 10, 1, 720)
+    max_search = _num(p, "max_search", bench.search_span() + 10, 1, 720)
     bench.speed_to_rpm(search)   # the speed cap, before anything moves
     bench.speed_to_rpm(speed)
     before = bench.reference_snapshot()
@@ -665,6 +665,12 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
         bench.restore_reference(before, "centre homing ended without finding home; it does not move the encoder's zero")
         raise
     _then_preset(bench, r, p)
+
+
+def _home_source(bench: Bench) -> str:
+    """Where the joint's home angle comes from, for a summary."""
+    return ("the saved home angle" if bench.arm.joint(bench.joint_config.name).home_deg is not None
+            else "no home angle saved: the switch is 0")
 
 
 def _then_preset(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
@@ -724,21 +730,22 @@ def _centre_home(bench: Bench, r: Routine, toward: int, on: int, search: float, 
     if bench.wait_motion_end(seq, CENTRE_MAX_ZONE_DEG / speed + 5.0, r.cancel) is None:
         r.check()
         raise Refused("the move to the middle did not end")
-    bench.reference_at(centre, cfg.home_deg, f"centre homed: the switch's middle is home_deg {cfg.home_deg:g} deg")
+    home = bench.home_angle()
+    bench.reference_at(centre, home, f"centre homed: the switch's middle is the home angle, {home:g} deg")
     (on1, off1), (on2, off2) = ((bench.to_value(a), bench.to_value(b)) for _, a, b in passes)
     r.columns = ["leg", "edge", "position (deg)"]
     with r.lock:
         r.rows = [[passes[0][0], "on", round(on1, 3)], [passes[0][0], "off", round(off1, 3)],
                   [passes[1][0], "on", round(on2, 3)], [passes[1][0], "off", round(off2, 3)],
-                  ["middle", "home_deg", cfg.home_deg]]
-    r.summary.append(f"Homed at the middle of the switch: {cfg.home_deg:g} deg (config's home_deg). Joint mode is "
+                  ["middle", "home angle", home]]
+    r.summary.append(f"Homed at the middle of the switch: {home:g} deg ({_home_source(bench)}). Joint mode is "
                      "referenced, and the arm's saved limits apply; the encoder's zero did not move.")
     r.summary.append(f"Toward {way} it turns on at {on1:.2f} and off at {off1:.2f}; toward {back}, on at {on2:.2f} "
                      f"and off at {off2:.2f} deg. Hysteresis: {abs(off2 - on1):.2f} and {abs(off1 - on2):.2f} deg.")
     r.summary.append(f"The board's edge homing toward {way} would stop near {on1:.2f} deg, "
-                     f"{on1 - cfg.home_deg:+.2f} from the middle.")
+                     f"{on1 - home:+.2f} from the middle.")
     bench.add_finding(f"{cfg.name}: centre homing at {speed:g} deg/s - on {on1:.2f} / off {off1:.2f} toward {way}, "
-                      f"on {on2:.2f} / off {off2:.2f} toward {back} deg; the middle set to home_deg {cfg.home_deg:g}")
+                      f"on {on2:.2f} / off {off2:.2f} toward {back} deg; the middle set to the home angle {home:g}")
 
 
 def calibrate(bench: Bench, r: Routine, _p: dict[str, Any]) -> None:

@@ -2,10 +2,15 @@
 
 `arm_settings.json` holds, for each joint of config.JOINTS:
 
-- min_deg / max_deg: its own position limits, joint degrees, inside config.JOINTS' hard limits; null = the hard limit
-  that side.
+- min_deg / max_deg: its position limits, joint degrees, set on the real arm; null = open (no limit that side).
+  config.JOINTS' limits_deg are the CAD's numbers and cap nothing here (the user's choice: the arm's limits come from
+  the arm, not the CAD).
 - preset_deg: where it goes after homing (the dashboard's Homing tab), inside those limits; written only once set
   (absent = none).
+- home_deg: the angle homing gives the joint at its home switch (the switch's middle for centre homing, its edge for
+  the board's own); written only once set (absent = none: the switch is 0 deg - config.JOINTS' home_deg is the CAD's
+  and is not used, the user's choice: nothing is set until it is saved). Joint degrees count from it, so the limits
+  and the preset are angles under it.
 - max_speed_dps: the fastest it may turn (the dashboard's Speed limit), deg/s of the joint.
 - speed_dps: its normal speed - what a move given none goes at - never above max_speed_dps.
 - acc: its board ramp (0-255, the MKS acc: 0 no ramp, larger steeper) - what a move given none ramps with.
@@ -14,7 +19,8 @@
 - board: the settings its MKS board should have - work_mode, current_ma, holding_current (0-8 = 10-90 %), microsteps;
   null = not recorded. The boards keep their own; the dashboard compares them and writes these on request.
 
-The dashboard writes the file - Min / Max here at once, the rest with its Save button - in the checkout it runs from,
+The dashboard writes the file - Min / Max, the preset and the home angle at once, the rest with its Save button - in
+the checkout it runs from,
 and the change reaches main through a branch and a pull request like any other. arm.Arm loads it by default and every
 joint.Joint it makes checks each move against it; a caller narrows it for a run (joint.JointLimits), never widens it.
 
@@ -42,6 +48,7 @@ DEFAULT_MAX_SPEED_DPS = 50.0   # a joint with nothing saved (defaults(): tests, 
 DEFAULT_SPEED_DPS = 5.0
 BOARD_RANGES = {"work_mode": (0, 5), "current_ma": (0, 3000), "holding_current": (0, 8), "microsteps": (1, 255)}
 SMOOTHING_TYPES: dict[str, type] = {"kind": str, "curve": str, "ease_s": float, "rate_hz": float, "follow_acc": int}
+OPTIONAL = ("preset_deg", "home_deg")   # a joint's entries written only once set: the file gains a line only then
 ABOUT = ("The arm's saved settings, which every program that drives the arm uses: robotic_arm/settings.py says what "
          "each field means. The dashboard writes this file (Min / Max here at once, the rest with Save); commit it "
          "through a branch and a pull request.")
@@ -68,16 +75,20 @@ class JointSettings:
     min_deg: float | None = None
     max_deg: float | None = None
     preset_deg: float | None = None
+    home_deg: float | None = None
     max_speed_dps: float = DEFAULT_MAX_SPEED_DPS
     speed_dps: float = DEFAULT_SPEED_DPS
     acc: int = DEFAULT_ACC
     smoothing: Mapping[str, Any] = field(default_factory=dict)
     board: BoardSettings = field(default_factory=BoardSettings)
 
-    def limits_deg(self, config: JointConfig) -> tuple[float, float]:
-        """The range a move must keep: these limits, the hard limit where a side is not set."""
-        lo, hi = config.limits_deg
-        return (lo if self.min_deg is None else self.min_deg, hi if self.max_deg is None else self.max_deg)
+    def limits_deg(self) -> tuple[float, float]:
+        """The range a move must keep: these limits, -inf / inf where a side is open (not set)."""
+        return (-math.inf if self.min_deg is None else self.min_deg, math.inf if self.max_deg is None else self.max_deg)
+
+    def home(self) -> float:
+        """The joint's angle at its home switch: the saved home_deg, else 0 (none saved: the switch is the zero)."""
+        return 0.0 if self.home_deg is None else self.home_deg
 
 
 @dataclass(frozen=True)
@@ -104,7 +115,8 @@ def speed_ceiling_dps(config: JointConfig) -> float:
 
 
 def defaults() -> ArmSettings:
-    """Every joint with nothing saved: the hard limits, DEFAULT_MAX_SPEED_DPS, DEFAULT_SPEED_DPS, DEFAULT_ACC."""
+    """Every joint with nothing saved: no position limits, no home angle (the switch is 0), DEFAULT_MAX_SPEED_DPS,
+    DEFAULT_SPEED_DPS, DEFAULT_ACC."""
     return ArmSettings({c.name: JointSettings() for c in JOINTS})
 
 
@@ -128,22 +140,27 @@ def check(settings: ArmSettings) -> None:
         _check_joint(config, settings.joints[config.name])
 
 
+def span_text(lo: float, hi: float) -> str:
+    """A range of joint degrees for a message: "-30 .. 120", an open side as "open"."""
+    return " .. ".join(f"{v:g}" if math.isfinite(v) else "open" for v in (lo, hi))
+
+
 def _check_joint(config: JointConfig, s: JointSettings) -> None:
-    name, (lo, hi) = config.name, config.limits_deg
+    name = config.name
 
     def bad(what: str) -> SettingsError:
         return SettingsError(f"{name}.{what}")
 
-    for side in ("min_deg", "max_deg"):
+    for side in ("min_deg", "max_deg", "home_deg"):
         v = getattr(s, side)
-        if v is not None and not (_number(v) and lo <= v <= hi):
-            raise bad(f"{side}: {v!r} is not an angle inside the hard limits {lo:g}..{hi:g} (config.JOINTS)")
-    a, b = s.limits_deg(config)
+        if v is not None and not _number(v):
+            raise bad(f"{side}: {v!r} is not an angle")
+    a, b = s.limits_deg()
     if not a < b:
         raise bad(f"min_deg {a:g} must be below max_deg {b:g}")
     if s.preset_deg is not None and not (_number(s.preset_deg) and a <= s.preset_deg <= b):
-        raise bad(f"preset_deg: {s.preset_deg!r} is not inside the joint's limits {a:g}..{b:g} - move or clear the "
-                  "preset first")
+        raise bad(f"preset_deg: {s.preset_deg!r} is not inside the joint's limits {span_text(a, b)} - move or clear "
+                  "the preset first")
     ceiling = speed_ceiling_dps(config)
     if not (_number(s.max_speed_dps) and 0 < s.max_speed_dps <= ceiling + 1e-9):
         raise bad(f"max_speed_dps: {s.max_speed_dps!r} is not 0..{ceiling:g} deg/s (the motor's {SPEED_CEILING_RPM} "
@@ -177,7 +194,7 @@ def parse(data: object) -> ArmSettings:
     if not isinstance(joints, dict):
         raise SettingsError("no joints table")
     out = {}
-    optional = {"preset_deg"}   # written only once set
+    optional = set(OPTIONAL)   # written only once set
     keys = {f.name for f in fields(JointSettings)}
     board_keys = {f.name for f in fields(BoardSettings)}
     for name, values in joints.items():
@@ -197,7 +214,7 @@ def parse(data: object) -> ArmSettings:
             raise SettingsError(f"{name}.smoothing: not a table")
         out[str(name)] = JointSettings(
             min_deg=_float_or_none(values["min_deg"]), max_deg=_float_or_none(values["max_deg"]),
-            preset_deg=_float_or_none(values.get("preset_deg")),
+            preset_deg=_float_or_none(values.get("preset_deg")), home_deg=_float_or_none(values.get("home_deg")),
             max_speed_dps=_float(values["max_speed_dps"]), speed_dps=_float(values["speed_dps"]), acc=values["acc"],
             smoothing={k: _float(v) if SMOOTHING_TYPES.get(k) is float else v for k, v in smoothing.items()},
             board=BoardSettings(**board))
@@ -239,7 +256,7 @@ def to_json(settings: ArmSettings) -> str:
     for config in JOINTS:
         s = settings.joints[config.name]
         values = {f.name: getattr(s, f.name) for f in fields(JointSettings)
-                  if not (f.name == "preset_deg" and s.preset_deg is None)}   # written only once set
+                  if not (f.name in OPTIONAL and getattr(s, f.name) is None)}   # written only once set
         values["smoothing"] = {k: s.smoothing[k] for k in SMOOTHING_TYPES if k in s.smoothing}   # check(): no others
         values["board"] = {f.name: getattr(s.board, f.name) for f in fields(BoardSettings)}
         lines = ",\n".join(f"      {json.dumps(k)}: {json.dumps(v)}" for k, v in values.items())

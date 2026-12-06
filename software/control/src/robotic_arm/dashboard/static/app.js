@@ -505,8 +505,8 @@ function renderProfile(st) {
     (st.mode === "joint" ? `, ${fmt(st.speed_factor * 6 * st.gear_ratio, 3)} °/s at ${st.joint}.` : ".");
 }
 
-// The limits: with a reference the arm's saved ones (Here, a typed angle or × writes arm_settings.json at once; a side
-// not saved is the hard limit), without one this run's own (a side not set is open).
+// The limits: with a reference the arm's saved ones (Here, a typed angle or × writes arm_settings.json at once), without
+// one this run's own; a side not set is open either way. The home angle: the saved one, else 0 (the switch).
 function renderLimits(st) {
   const L = st.limits, arm = L.arm, joint = st.mode === "joint";
   $("limits-box").classList.toggle("off", !L.on);
@@ -519,15 +519,14 @@ function renderLimits(st) {
   kind.className = `chip small-chip ${arm ? "ok" : "warn"}`;
   kind.title = arm ? "The arm's saved limits (arm_settings.json): every program that drives the arm keeps them" :
     "The saved limits are not active: the joint has no reference. These limits are this run's only";
-  const [hlo, hhi] = L.hard;
   for (const side of ["min", "max"]) {
-    const input = $(`lim-${side}`), v = L[side], set = L[`${side}_set`], hard = side === "min" ? hlo : hhi;
+    const input = $(`lim-${side}`), v = L[side], set = L[`${side}_set`];
     if (document.activeElement !== input) input.value = v === null ? "" : round(v, 2);
-    input.title = v === null ? "no limit this side" : arm && !set ? "the hard limit (config.JOINTS): nothing saved this side" : "";
+    input.title = v === null ? "no limit this side" : "";
     input.disabled = arm && !joint;
     const clear = $(`lim-${side}-clear`);
     clear.disabled = arm ? !set || !joint : v === null;
-    clear.title = arm ? `Clear the saved ${side}: back to the hard limit, ${hard}° (saved at once)` : `Clear the ${side}: no limit that side`;
+    clear.title = arm ? `Clear the saved ${side}: no limit that side (saved at once)` : `Clear the ${side}: no limit that side`;
     const here = $(`lim-${side}-here`);
     here.disabled = arm && !joint;
     here.title = arm ? `Save the ${side} limit where the joint is now (written to arm_settings.json at once)` :
@@ -542,8 +541,15 @@ function renderLimits(st) {
     "The preset is the joint's angle: home the joint first";
   $("lim-preset-clear").disabled = !presetOk || L.preset === null;
   $("lim-preset-clear").title = "Clear the preset: homing ends at home (saved at once)";
+  const home = $("lim-home");
+  if (document.activeElement !== home) home.value = round(L.home, 2);
+  home.disabled = !joint;
+  home.title = (L.home_set ? "The saved home angle" : "No home angle saved: homing calls the switch 0°") +
+    ". Type the angle the switch should read: saved at once, and the saved limits, preset and reference move with it";
+  $("lim-home-clear").disabled = !joint || !L.home_set;
+  $("lim-home-clear").title = "Clear the home angle: the switch is 0° (saved at once; the limits and preset move with it)";
   $("limits-note").textContent = !L.on ? "Off: free movement. Only the speed cap and STOP apply." :
-    arm && joint ? `Saved for the arm: Here or a typed angle saves at once, × goes back to the hard limit (${hlo} / ${hhi}°).` :
+    arm && joint ? "Saved for the arm: Here or a typed angle saves at once, × clears it (no limit that side)." :
     arm ? "The arm's saved limits, in motor degrees: set them in joint mode." :
     `Saved limits not active: no reference (home the joint). These are this run's${L.min === null && L.max === null ? ": none set" : ""}.`;
 }
@@ -565,13 +571,13 @@ function boardValue(st, field, v) {
 
 function renderArm(st) {
   const A = st.arm_settings, t = A.trial, s = A.saved, u = new Set(A.unsaved), joint = st.mode === "joint";
-  const [hlo, hhi] = st.hard_limits;
-  const lim = `${s.min_deg === null ? `${hlo} (hard)` : fmt(s.min_deg, 2)} … ${s.max_deg === null ? `${hhi} (hard)` : fmt(s.max_deg, 2)}°`;
+  const lim = `${s.min_deg === null ? "open" : `${fmt(s.min_deg, 2)}°`} … ${s.max_deg === null ? "open" : `${fmt(s.max_deg, 2)}°`}`;
   const shape = (p) => (p.kind === "scurve" ? `S-curve ${p.curve}, ${p.ease_s} s` : "board ramp only");
   const recorded = Object.values(s.board).some((v) => v !== null);
   const rows = [
     ["Limits", st.limits.arm ? "saved at once" : "not active: no reference", lim, false],
     ["Preset", "saved at once", s.preset_deg === null ? "none: homing ends at home" : `${fmt(s.preset_deg, 2)}°`, false],
+    ["Home angle", "saved at once", s.home_deg === null ? "none: the switch is 0°" : `${fmt(s.home_deg, 2)}°`, false],
     ["Speed limit", `${fmt(t.max_speed_dps, 1)} °/s`, `${fmt(s.max_speed_dps, 1)} °/s`, u.has("max_speed_dps")],
     ["Speed", `${fmt(t.speed_dps, 2)} °/s`, `${fmt(s.speed_dps, 2)} °/s`, u.has("speed_dps")],
     ["Board ramp", `acc ${t.acc}`, `acc ${s.acc}`, u.has("acc")],
@@ -928,7 +934,7 @@ function homeNow(el) {
   const st = S.st;
   if ($("home-method").value === "centre") {
     const way = $("centre-toward").value === "1" ? "+" : "−";
-    if (confirm(`Centre-home ${st.joint}: it turns toward ${way} at ${$("centre-search").value} °/s until the switch turns on, backs off, passes through the switch at ${$("centre-speed").value} °/s one way and back, and sets home_deg ${st.home_deg}° at the middle.\n\nWatch it, and press STOP if it heads away from the switch. (Homing settings: Setup tab.)`)) {
+    if (confirm(`Centre-home ${st.joint}: it turns toward ${way} at ${$("centre-search").value} °/s until the switch turns on, backs off, passes through the switch at ${$("centre-speed").value} °/s one way and back, and sets the home angle, ${st.home_deg}°, at the middle.\n\nWatch it, and press STOP if it heads away from the switch. (Homing settings: Setup tab.)`)) {
       startTest("centre", el);
     }
     return;
@@ -1191,14 +1197,14 @@ function bind() {
   $("step-plus").onclick = () => stepBy(1);
   $("limits-toggle").onclick = () => {
     const on = !!(S.st && S.st.limits.on);
-    act("limits_on", { on: !on }, $("motion-msg"), on ? "limits off: free movement" : "limits on");
+    act("limits_on", { on: !on }, $("lim-msg"), on ? "limits off: free movement" : "limits on");
   };
-  for (const side of ["min", "max"]) {
+  for (const side of ["min", "max"]) {   // their messages under the Limits box (the user's choice)
     const input = $(`lim-${side}`);
-    $(`lim-${side}-here`).onclick = () => act("limit", { side, here: true }, $("motion-msg"));   // the server says what
-    $(`lim-${side}-clear`).onclick = () => act("limit", { side, value: null }, $("motion-msg"));   // it did (saved or not)
+    $(`lim-${side}-here`).onclick = () => act("limit", { side, here: true }, $("lim-msg"));   // the server says what
+    $(`lim-${side}-clear`).onclick = () => act("limit", { side, value: null }, $("lim-msg"));   // it did (saved or not)
     input.addEventListener("change", () => {
-      act("limit", { side, value: input.value === "" ? null : parseFloat(input.value) }, $("motion-msg"));
+      act("limit", { side, value: input.value === "" ? null : parseFloat(input.value) }, $("lim-msg"));
     });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
   }
@@ -1235,12 +1241,17 @@ function bind() {
     const body = S.st.mode === "joint" ? { joint_speed: num("lim-jspeed") } : { bench_rpm: num("lim-brpm") };
     act("speed_limits", body, $("limits-msg"), "applied").then((r) => { if (r.ok) S.context = null; });
   };
-  $("lim-preset-here").onclick = () => act("preset", { here: true }, $("motion-msg"));
-  $("lim-preset-clear").onclick = () => act("preset", { value: null }, $("motion-msg"));
+  $("lim-preset-here").onclick = () => act("preset", { here: true }, $("lim-msg"));
+  $("lim-preset-clear").onclick = () => act("preset", { value: null }, $("lim-msg"));
   $("lim-preset").addEventListener("change", () => {
-    act("preset", { value: $("lim-preset").value === "" ? null : parseFloat($("lim-preset").value) }, $("motion-msg"));
+    act("preset", { value: $("lim-preset").value === "" ? null : parseFloat($("lim-preset").value) }, $("lim-msg"));
   });
   $("lim-preset").addEventListener("keydown", (e) => { if (e.key === "Enter") $("lim-preset").blur(); });
+  $("lim-home-clear").onclick = () => act("home_angle", { value: null }, $("lim-msg"));
+  $("lim-home").addEventListener("change", () => {   // an emptied box puts the shown angle back (× clears it)
+    if ($("lim-home").value !== "") act("home_angle", { value: parseFloat($("lim-home").value) }, $("lim-msg"));
+  });
+  $("lim-home").addEventListener("keydown", (e) => { if (e.key === "Enter") $("lim-home").blur(); });
   // the Homing tab's "then go to preset": on unless turned off in this browser
   $("qh-preset").checked = localStorage.getItem("homing.then_preset") !== "off";
   $("qh-preset").onchange = () => localStorage.setItem("homing.then_preset", $("qh-preset").checked ? "on" : "off");

@@ -23,8 +23,14 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   arm's constants, `settings` the arm's saved settings, `fake` simulates boards. The dashboard (`dashboard/`) sits on
   top.
 - The arm's saved settings (`settings.py`, `arm_settings.json` beside it, committed) are what every program that
-  drives the arm uses: each joint's position limits inside the hard ones, preset (where its homing ends, inside
-  them; the only optional entry, written once set), top and normal speed, board ramp, S-curve and board settings. `Arm` loads the file by default and every move is checked against it; a caller's `JointLimits`
+  drives the arm uses: each joint's position limits, preset (where its homing ends, inside them) and home angle
+  (the angle homing gives its switch), top and normal speed, board ramp, S-curve and board settings. The limits and
+  the home angle are set on the real arm, by the user's choice: nothing comes from the CAD and nothing is set until
+  it is saved - a side not saved is open, and with no home angle saved the switch is 0 (`config.JOINTS`' limits and
+  home angles are the CAD's, kept for `cad/tests/test_robot.py`, used by no move). The preset and the home angle are
+  optional entries, written once set. A home angle change renames every joint angle: the saved limits and preset
+  move with it and keep their place on the arm (`Bench.set_home`). `Arm` loads the file by default and every move is
+  checked against it; a caller's `JointLimits`
   narrow it, never widen it. The dashboard writes it - Min / Max here at once once the joint has a reference, the rest
   with Save (the user's choice: trial values on the page until then) - in the checkout it runs from, so a session that
   runs the dashboard from its worktree saves there. Like `config.py`, `settings.py` imports only the standard library
@@ -58,10 +64,11 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
   ratios, limits and home angles against `cad/lib/params.py` (`tests/test_config.py` checks the imports). What the
   table must match - the joints, the reductions and which way round `gear_ratio` reads (output turns per motor
-  turn), the home angles - is `cad/robot/AGENTS.md`. Each `sign` is unconfirmed (`cad/docs/open_issues.md`).
+  turn), the home angles - is `cad/robot/AGENTS.md`. Each `sign` but base_yaw's (-1, measured) is unconfirmed
+  (`cad/docs/open_issues.md`).
 - Every MKS byte follows the manual V1.0.9, checked against it (never from memory); `tests/test_motor_driver.py`
   holds the manual's example frames. The boards run mixed firmware (V1.0.9, and V1.0.6 on shoulder_pitch and
   elbow_pitch: `cad/docs/open_issues.md`): a command or byte the version notes date goes in its docstring, and the
   driver takes either reply where the manual shows they differ.
-- An experiment's limits are its own: `JointLimits` passed in by the caller. `config.JOINTS` holds only the arm's
-  hard limits; the arm's own narrower ones are its saved settings.
+- An experiment's limits are its own: `JointLimits` passed in by the caller. The arm's own limits are its saved
+  settings; `config.JOINTS` holds only the CAD's numbers.
