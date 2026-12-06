@@ -19,6 +19,7 @@ from typing import Any
 
 from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
+from robotic_arm.dashboard import twin
 from robotic_arm.dashboard.bench import (
     REPLY_S,
     Bench,
@@ -272,8 +273,8 @@ class Rig:
 
     def state(self, samples_after: int = 0, log_after: int = 0, notices_after: int = 0,
               active: str | None = None) -> dict[str, Any]:
-        """The active motor's full state, plus a card for every motor. A page that still shows another motor
-        (`active` differs) gets the active one's samples from the start."""
+        """The active motor's full state, plus a card for every motor and the Twin tab's tip (twin.tip). A page that
+        still shows another motor (`active` differs) gets the active one's samples from the start."""
         with self._lock:
             key = self.active
             if key is None:
@@ -282,4 +283,6 @@ class Rig:
                 samples_after = 0
             motors = [{"key": k, "active": k == key, **self.motors[k].card()} for k in self.ordered()]
             bench = self.motors[key]
-        return {**bench.state(samples_after, log_after, notices_after), "active": key, "motors": motors}
+        arm = {c.name: self.arm_settings.joint(c.name) for c in config.JOINTS}
+        return {**bench.state(samples_after, log_after, notices_after), "active": key, "motors": motors,
+                "twin": twin.tip(motors, arm)}

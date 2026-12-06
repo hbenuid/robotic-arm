@@ -11,6 +11,13 @@
   the board's own); written only once set (absent = none: the switch is 0 deg - config.JOINTS' home_deg is the CAD's
   and is not used, the user's choice: nothing is set until it is saved). Joint degrees count from it, so the limits
   and the preset are angles under it.
+- urdf_offset_deg, urdf_direction: how the joint's angle maps to the CAD's (cad/robot/arm.urdf's): it stands at the
+  URDF angle urdf_offset_deg + urdf_direction x its own. urdf_offset_deg is the URDF angle of the place where the
+  joint reads 0; urdf_direction is +1 where the joint's + turns it as the URDF's +, -1 where it turns it the other
+  way (its `sign` in config.py not yet set to the URDF's: the saved angles keep their meaning). The dashboard's Twin
+  tab draws the arm so; any program can turn the arm's angles into the CAD's with them. Measured on the arm (its pose
+  at each joint's 0 matched to the CAD, which way each + turns); written only once set (absent: 0 and +1, the CAD's).
+  A home angle change moves the offset with the joint's angles.
 - max_speed_dps: the fastest it may turn (the dashboard's Speed limit), deg/s of the joint.
 - speed_dps: its normal speed - what a move given none goes at - never above max_speed_dps.
 - acc: its board ramp (0-255, the MKS acc: 0 no ramp, larger steeper) - what a move given none ramps with.
@@ -48,7 +55,7 @@ DEFAULT_MAX_SPEED_DPS = 50.0   # a joint with nothing saved (defaults(): tests, 
 DEFAULT_SPEED_DPS = 5.0
 BOARD_RANGES = {"work_mode": (0, 5), "current_ma": (0, 3000), "holding_current": (0, 8), "microsteps": (1, 255)}
 SMOOTHING_TYPES: dict[str, type] = {"kind": str, "curve": str, "ease_s": float, "rate_hz": float, "follow_acc": int}
-OPTIONAL = ("preset_deg", "home_deg")   # a joint's entries written only once set: the file gains a line only then
+OPTIONAL = ("preset_deg", "home_deg", "urdf_offset_deg", "urdf_direction")   # written only once set
 ABOUT = ("The arm's saved settings, which every program that drives the arm uses: robotic_arm/settings.py says what "
          "each field means. The dashboard writes this file (Min / Max here at once, the rest with Save); commit it "
          "through a branch and a pull request.")
@@ -76,6 +83,8 @@ class JointSettings:
     max_deg: float | None = None
     preset_deg: float | None = None
     home_deg: float | None = None
+    urdf_offset_deg: float | None = None
+    urdf_direction: int | None = None
     max_speed_dps: float = DEFAULT_MAX_SPEED_DPS
     speed_dps: float = DEFAULT_SPEED_DPS
     acc: int = DEFAULT_ACC
@@ -89,6 +98,18 @@ class JointSettings:
     def home(self) -> float:
         """The joint's angle at its home switch: the saved home_deg, else 0 (none saved: the switch is the zero)."""
         return 0.0 if self.home_deg is None else self.home_deg
+
+    def urdf_offset(self) -> float:
+        """The URDF angle where the joint reads 0: the saved urdf_offset_deg, else 0 (the CAD's zero)."""
+        return 0.0 if self.urdf_offset_deg is None else self.urdf_offset_deg
+
+    def urdf_dir(self) -> int:
+        """+1 where the joint's + turns it as the URDF's +, -1 the other way: the saved urdf_direction, else +1."""
+        return 1 if self.urdf_direction is None else self.urdf_direction
+
+    def to_urdf(self, deg: float) -> float:
+        """The URDF angle of the joint's angle `deg`."""
+        return self.urdf_offset() + self.urdf_dir() * deg
 
 
 @dataclass(frozen=True)
@@ -151,10 +172,12 @@ def _check_joint(config: JointConfig, s: JointSettings) -> None:
     def bad(what: str) -> SettingsError:
         return SettingsError(f"{name}.{what}")
 
-    for side in ("min_deg", "max_deg", "home_deg"):
+    for side in ("min_deg", "max_deg", "home_deg", "urdf_offset_deg"):
         v = getattr(s, side)
         if v is not None and not _number(v):
             raise bad(f"{side}: {v!r} is not an angle")
+    if s.urdf_direction is not None and not (_integer(s.urdf_direction) and s.urdf_direction in (1, -1)):
+        raise bad(f"urdf_direction: {s.urdf_direction!r} is not 1 or -1")
     a, b = s.limits_deg()
     if not a < b:
         raise bad(f"min_deg {a:g} must be below max_deg {b:g}")
@@ -215,6 +238,7 @@ def parse(data: object) -> ArmSettings:
         out[str(name)] = JointSettings(
             min_deg=_float_or_none(values["min_deg"]), max_deg=_float_or_none(values["max_deg"]),
             preset_deg=_float_or_none(values.get("preset_deg")), home_deg=_float_or_none(values.get("home_deg")),
+            urdf_offset_deg=_float_or_none(values.get("urdf_offset_deg")), urdf_direction=values.get("urdf_direction"),
             max_speed_dps=_float(values["max_speed_dps"]), speed_dps=_float(values["speed_dps"]), acc=values["acc"],
             smoothing={k: _float(v) if SMOOTHING_TYPES.get(k) is float else v for k, v in smoothing.items()},
             board=BoardSettings(**board))

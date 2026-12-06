@@ -9,11 +9,11 @@ The repo splits CAD from everything else: `cad/` (the build123d CAD, its own uv 
 `.claude/`, git config, the VS Code workspace).
 
 The CAD is the main work. `software/control/` is the one home of the arm's software: other projects install it as a
-package (`uv add --editable <path>/software/control`), and its layers past the arm's basic commands (homing,
+package (`uv add --editable <path>/software/control`), and its layers past the arm's basic commands (homing, inverse
 kinematics) are planned (`software/control/docs/architecture.md`). It stays in this repo on purpose — it needs the
 CAD's robot description (`cad/robot/arm.urdf`, the joint table, the drive ratios, the home angles) to agree with
-`software/control/src/robotic_arm/config.py` (`cad/tests/test_robot.py` checks), and one repo keeps both sides in one
-commit.
+`software/control/src/robotic_arm/config.py` (`cad/tests/test_robot.py` checks), it reads `arm.urdf` and its meshes
+at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both sides in one commit.
 
 ## Git workflow
 - Work on a branch — `cad/<topic>` for CAD work, `<area>/<topic>` otherwise — and push the **branch**.

@@ -222,7 +222,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; bor
 
 /* --- right panel ---------------------------------------------------------------------------------------------- */
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 -16px 14px; padding: 0 12px; }
-.tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 9px 12px; cursor: pointer; font-weight: 600; }
+.tabs button { flex: 1 1 auto; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 9px 4px; cursor: pointer; font-weight: 600; white-space: nowrap; }   /* six share the panel's width */
 .tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
 .block { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .block:last-child { border-bottom: 0; }
@@ -255,6 +255,21 @@ table.kv td:first-child { color: var(--muted); }
 #arm-table tr.differs td:nth-child(2) { color: var(--warn); }
 #arm-table tr.differs td:first-child::after, .unsaved::after { content: " •"; color: var(--warn); }
 #arm-table thead th { position: static; }
+
+/* --- the Twin tab (twin.js) ------------------------------------------------------------------------------------- */
+.twin-view { position: relative; aspect-ratio: 1 / 1; margin: 6px 0 8px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--bg); }
+.twin-view canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.twin-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: var(--muted); }
+.twin-tip td:first-child { white-space: nowrap; width: 1%; }
+.twin-joints td { vertical-align: middle; }
+.twin-joints .tj-deg, .twin-joints .tj-target { text-align: right; white-space: nowrap; }
+.twin-key { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+.twin-key:first-child { margin-left: 0; }
+.twin-key.live { background: #c9ced8; }
+.twin-key.unref { background: #f5b942; }
+.twin-key.near { background: #f59e5b; }
+.twin-key.at { background: #f87171; }
+.twin-key.off { background: #4a5160; }
 .mc-sub .warn { color: var(--warn); }
 .logbox { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; }
 #log-table td { font-family: ui-monospace, Menlo, monospace; white-space: nowrap; font-size: 11px; }
