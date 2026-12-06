@@ -944,6 +944,7 @@ def test_homing_references_joint_mode_and_the_switch_zone_finds_home(bench):
 def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     bench.enable(True)
     move_with_the_page_on(bench, -50, 30)                # inside the fake's zone (-41 .. -61): off it first
+    wait_until(lambda: not bench._moving())              # the end reply can come before the status poll reads stopped
     bench.set_reference(-50.0)                           # a reference: the saved limits apply, and a saved min of
     bench.arm.update("elbow_pitch", min_deg=-20.0)       # -20 leaves the switch outside them - homing clears the
     lo, hi = sim.boards[ELBOW].switch_zone               # reference while it runs; the encoder's zero is the shaft's
@@ -994,6 +995,53 @@ def test_a_stopped_move_is_not_off_target_and_a_tests_next_leg_catches_one(bench
     r = run(bench, "repeat", a=0, b=10, cycles=1, speed=30, acc=250, dwell=0)
     assert r.status == "failed" and "press Set zero" in (r.error or "")
     assert bench.off_target == pytest.approx(-3.0)
+
+
+def test_cancel_stops_one_joints_homing_at_once_and_brings_its_reference_back(bench, sim):
+    bench.enable(True)
+    bench.set_reference(0.0)                             # homing clears it while it runs; a Cancel brings it back
+    zero = bench.zero_deg
+    with pytest.raises(Refused, match="not homing"):
+        bench.cancel_homing()
+    r = routines.start(bench, "centre", {"toward": 1, "search_speed": 30, "speed": 10, "acc": 250})   # the wrong way:
+    wait_until(lambda: bench._moving() and bench.motion == "move")                                   # the zone is at -
+    assert bench.zero_deg is None
+    stops = len(frames(sim, Cmd.EMERGENCY_STOP))
+    assert bench.cancel_homing() == "homing cancelled: stopped"
+    assert len(frames(sim, Cmd.EMERGENCY_STOP)) == stops + 1   # STOP's F7, to this board
+    wait_until(lambda: not r.active)
+    assert r.status == "cancelled" and bench.motion is None
+    assert bench.zero_deg == zero and bench.limit_view()["arm"]   # the zero never moved: the reference holds again
+    assert any(n["text"].startswith("Reference back") for n in bench.notices)
+
+
+def test_a_cancel_stops_only_its_own_joint(rig, sim):
+    wrist = rig.add_motor("wrist_pitch", 5)
+    for key in ("m1", wrist):
+        wait_until(lambda key=key: rig.bench(key).readout.counts is not None and zeroed(rig.bench(key)))
+        rig.bench(key).enable(True)
+    elbow, other = rig.bench("m1"), rig.bench(wrist)
+    for b in (elbow, other):                             # both turn away from their switches, at search speed
+        routines.start(b, "centre", {"toward": 1, "search_speed": 20, "speed": 10, "acc": 250})
+    wait_until(lambda: elbow._moving() and other._moving())
+    elbow.cancel_homing()
+    wait_until(lambda: elbow.routine is not None and not elbow.routine.active)
+    assert other.routine is not None and other.routine.active and other.motion == "move"   # still homing
+    assert frames(sim, Cmd.EMERGENCY_STOP, can_id=5) == []
+    rig.halt_all()
+
+
+def test_a_reference_comes_back_only_while_the_encoders_zero_has_not_moved(bench):
+    bench.set_reference(5.0)
+    kept = bench.reference_snapshot()
+    bench.clear_reference()
+    bench.set_zero()                                     # the zero moves: the old reference would be off
+    assert not bench.restore_reference(kept, "test") and bench.zero_deg is None
+    assert not bench.restore_reference((None, "not set", bench.reference_snapshot()[2]), "test")   # none to bring back
+    bench.set_reference(5.0)
+    kept = bench.reference_snapshot()
+    bench.clear_reference()
+    assert bench.restore_reference(kept, "test") and bench.zero_deg == kept[0]
 
 
 def test_centre_homing_that_finds_no_switch_stops_and_says_so(bench, sim):
