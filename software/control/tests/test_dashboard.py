@@ -33,6 +33,12 @@ from robotic_arm.settings import BoardSettings
 ELBOW = 3
 
 
+@pytest.fixture(autouse=True)
+def board_settles_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A board that came on is read for its settings at once (no BOARD_SETTLE_S): the tests that time it set theirs."""
+    monkeypatch.setattr(bench_module, "BOARD_SETTLE_S", 0.0)
+
+
 def wait_until(pred: Callable[[], object], timeout: float = 3.0) -> None:
     deadline = time.monotonic() + timeout
     while not pred():
@@ -341,6 +347,37 @@ def test_the_boards_own_settings_are_compared_with_the_saved_and_written_only_on
         assert b.board_diff() == [] and b.write_saved_board() == "the board has the saved settings already"
         b.write_setting(0x84, 32)                        # a setting the saved ones do not record: no difference
         assert b.board_now is not None and b.board_now["microsteps"] == 32 and b.board_diff() == []
+
+
+def test_a_board_that_came_on_is_read_for_its_settings_only_once_it_settles(channel, monkeypatch):
+    monkeypatch.setattr(bench_module, "BOARD_SETTLE_S", 1.5)
+    booting = {0x82: b"\x05", 0x83: (160).to_bytes(2, "big"), 0x84: b"\x10", 0x9B: b"\x04"}   # as the arm's read
+    board = FakeBoard(ELBOW, params=dict(booting))       # just after power-on: 160 mA, its own 1600 seconds later
+    arm = ArmSettingsFile(settings.defaults().with_joint("elbow_pitch", board=BoardSettings(current_ma=1600)))
+    with FakeBoards(channel, [board]) as sim, bench_on(channel, arm_settings=arm) as b:
+        for came_on in ("first seen", "back from a power cut"):
+            reads = len(frames(sim, Cmd.READ_PARAM))
+            wait_until(lambda: b._online and b.readout.counts is not None)
+            since = known(b._came_on_at)
+            assert b.board_now is None, came_on
+            assert len(frames(sim, Cmd.READ_PARAM)) == reads, came_on   # not read yet
+            text = b.save_arm_settings()                 # Save keeps the saved ones: nothing read, nothing written
+            assert "board settings not read (the board just came on: they are read 1.5 s after)" in text, came_on
+            assert arm.joint("elbow_pitch").board == BoardSettings(current_ma=1600)
+            assert len(frames(sim, Cmd.READ_PARAM)) == reads
+            with pytest.raises(Refused, match="just came on"):
+                b.write_saved_board()
+            assert known(b.read_settings()["83"])["value"] == 160   # the Settings panel shows the board's answer ...
+            assert b.board_now is None and not b.card()["board_differs"]   # ... and flags nothing
+            board.params[0x83] = (1600).to_bytes(2, "big")   # settled
+            wait_until(lambda: b.board_now is not None)
+            assert time.monotonic() - since >= 1.5
+            assert known(b.board_now)["current_ma"] == 1600 and b.board_diff() == []
+            assert not any("differ from the arm's saved ones" in n["text"] for n in b.notices)
+            board.respond = False                        # a power cut: back, it reads 160 mA again
+            wait_until(lambda: not b._online, 2.5)
+            board.params = dict(booting)
+            board.respond = True
 
 
 def test_bench_mode_values_stay_this_machines_and_an_older_files_joint_values_are_left_out(channel, tmp_path):

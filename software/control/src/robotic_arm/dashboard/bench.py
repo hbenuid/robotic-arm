@@ -12,11 +12,12 @@ BENCH_RPM_CEILING).
 arm uses) are where each joint starts: its Speed limit, Speed, board ramp and S-curve. On the page those are trial
 values - the user's choice: tried freely inside the hard limits and the motor's ceiling, each one that differs from
 the saved one marked (`unsaved`) - until Save (`save_arm_settings`) writes them, with the board settings read off the
-board then. The board settings its board has (`board_now`, read when it comes on) are compared with the saved ones
-(`board_diff`); `write_saved_board` puts the saved ones on the board, only when asked. Speed and smoothing are each
-joint's own (the user's choice: nothing carries over from one joint to another): the Speed a move or jog goes at, one
-per mode (`speeds`, never above the cap), and its smoothing (`profile`: the board ramp or the S-curve); a card given
-another joint takes that joint's. Bench mode's speed limit and Speed are this machine's (saved.SavedJoints).
+board then. The board settings its board has (`board_now`, read BOARD_SETTLE_S after it comes on) are compared with
+the saved ones (`board_diff`); `write_saved_board` puts the saved ones on the board, only when asked. Speed and
+smoothing are each joint's own (the user's choice: nothing carries over from one joint to another): the Speed a move
+or jog goes at, one per mode (`speeds`, never above the cap), and its smoothing (`profile`: the board ramp or the
+S-curve); a card given another joint takes that joint's. Bench mode's speed limit and Speed are this machine's
+(saved.SavedJoints).
 
 **Limits** (the user's choice: one switch, on by default): while on, every move and jog stays between a min and a max.
 Once the joint has a reference they are the arm's saved limits (the user's choice): the joint's min_deg / max_deg,
@@ -65,6 +66,12 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   powered may go quiet and answer late: the arm's shoulder board (V1.0.6) answered for 15 ms, sent no encoder
   reading for the next 2.5 s, and answered its 0x92 1.4-1.8 s late. So 0x92 is tried for up to ZERO_WINDOW_S, only
   while the encoder answers, a late status 1 counts, and if none comes, moves wait for Set zero or homing.
+- A board that comes on is not read for its settings (`board_now`) until BOARD_SETTLE_S later - not by the tick, nor
+  by Save, nor into `board_now` by the Settings panel's read: just after power-on every board of the arm (V1.0.6 and
+  V1.0.9) read back a working current of 160 mA (0x00 83: 00 A0), and base_yaw's its own 2000 mA 9.6 s later
+  (2026-12-06), so a read then flagged a difference that was not there, and a Save would have written 160 mA to the
+  arm's settings. When it switches back is not measured: the wait is generous. Until the read, 16 microsteps are
+  assumed (speed_factor).
 """
 
 from __future__ import annotations
@@ -125,6 +132,7 @@ REPLY_S = 0.15            # the dashboard's commands wait this long for their re
 STOP_CHECK_S = 0.5        # a board still running this long after a stop's ramp should have ended gets STOP's frames
 ZERO_WINDOW_S = 10.0      # a board that just came on gets Set zero for up to this long (the module's notes) ...
 ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
+BOARD_SETTLE_S = 10.0     # a board that came on is read for its settings this long after (the module's notes)
 BENCH_RPM_CEILING = SPEED_CEILING_RPM   # the manual: no immediate stop (F7, acc 0) above 1000 RPM - the fastest either mode goes
 DEFAULT_JOINT_SPEED = DEFAULT_MAX_SPEED_DPS   # joint mode's speed limit with nothing saved (a Bench given no file), deg/s
 DEFAULT_SPEED = {"joint": DEFAULT_SPEED_DPS, "bench": 60.0}   # the Speed with none saved: deg/s, RPM (never past the cap)
@@ -339,6 +347,8 @@ class Bench:
         self._last_page = time.monotonic()
         self._last_page_halt = 0.0
         self._online = False
+        self._came_on_at: float | None = None   # time.monotonic() the board came on (first seen, or back from a
+        #                                         silence): its settings are read BOARD_SETTLE_S after (_settle_left)
         self._offline_since: float | None = None
         self._zero_pending = True               # Set zero once the board answers, stopped (the module's notes)
         self._zero_epoch = 0                    # bumped whenever the encoder's zero moves (or may have): a reference
@@ -503,9 +513,17 @@ class Bench:
                 self.microsteps = got["microsteps"]
         return got
 
+    def _settle_left(self, now: float | None = None) -> float:
+        """Seconds until a board that came on may be read for its settings (BOARD_SETTLE_S after; the module's
+        notes); 0 once it may, or while it has not answered yet (a read then gets no reply anyway)."""
+        if self._came_on_at is None:
+            return 0.0
+        return max(0.0, BOARD_SETTLE_S - ((time.monotonic() if now is None else now) - self._came_on_at))
+
     def _read_board(self) -> None:
-        """The tick's read of the board settings, once the board answers (`board_now`; tried again in 5 s while a read
-        gets no reply): it says when the microsteps scale the speeds, and when the settings differ from the saved."""
+        """The tick's read of the board settings, BOARD_SETTLE_S after the board came on (`board_now`; tried again in
+        5 s while a read gets no reply): it says when the microsteps scale the speeds, and when the settings differ
+        from the saved."""
         got = self._read_board_values()
         if got is None:
             return
@@ -880,10 +898,11 @@ class Bench:
 
     def save_arm_settings(self) -> str:
         """Save: the page's Speed limit, Speed, board ramp and S-curve become the joint's saved settings, with the
-        board settings read off the board now (the saved ones kept when it does not answer); written to the file at
-        once. Returns what was saved."""
+        board settings read off the board now (the saved ones kept when it does not answer, or came on less than
+        BOARD_SETTLE_S ago: the module's notes); written to the file at once. Returns what was saved."""
         name = self.joint_config.name
-        got = self._read_board_values()
+        settling = self._settle_left()
+        got = None if settling else self._read_board_values()
         changes: dict[str, Any] = self.trial()
         if got is not None:
             with self._lock:
@@ -892,7 +911,9 @@ class Bench:
         t = changes
         shape = (f"S-curve {t['smoothing']['curve']} {t['smoothing']['ease_s']:g} s" if t["smoothing"]["kind"] == "scurve"
                  else "no S-curve")
-        board = ("board settings not read (no reply): the saved ones kept" if got is None else
+        board = (f"board settings not read (the board just came on: they are read {BOARD_SETTLE_S:g} s after): the "
+                 "saved ones kept" if settling else
+                 "board settings not read (no reply): the saved ones kept" if got is None else
                  "board " + ", ".join(self._board_value(f, got[f]) for f in BOARD_CODES))
         text = (f"Saved: speed limit {t['max_speed_dps']:g} °/s, speed {t['speed_dps']:g} °/s, board ramp {t['acc']}, "
                 f"{shape}; {board}")
@@ -912,6 +933,9 @@ class Bench:
         """Write the saved board settings that differ from the board's own (board_diff) to the board, work mode first;
         each write is checked (write_setting). Returns what was written."""
         if self.board_now is None:
+            if left := self._settle_left():
+                raise Refused(f"the board just came on: its settings are read {BOARD_SETTLE_S:g} s after - try again "
+                              f"in {math.ceil(left)} s")
             raise Refused("the board's settings are not read yet: is it answering?")
         diff = self.board_diff()
         if not diff:
@@ -1352,7 +1376,9 @@ class Bench:
             if online and self.readout.version is None and now - self._version_asked > 2.0:
                 self._version_asked = now
                 self.worker.send(self.can_id, bytes([Cmd.READ_VERSION]))
-            if online and self.board_now is None and now - self._board_asked > 5.0:
+            if online and not self._online:   # first seen, or back from a silence: read its settings once it settles,
+                self._came_on_at, self._board_asked = now, 0.0   # whenever the last read before was
+            if online and self.board_now is None and now - self._board_asked > 5.0 and not self._settle_left(now):
                 self._board_asked = now   # blocking reads: off the bus thread
                 threading.Thread(target=self._read_board, name="dashboard-board-settings", daemon=True).start()
             if self._online and not online:
@@ -1816,7 +1842,8 @@ class Bench:
             value = None if raw == b"\xff\xff" or not raw else int.from_bytes(raw, "big")
             out[f"{code:02X}"] = {"raw": raw.hex(" "), "value": value}
         board = {name: out[f"{code:02X}"] for name, code in BOARD_CODES.items()}
-        if all(v is not None for v in board.values()):   # every one answered: the board's own, now
+        # every one answered: the board's own, now - unless it came on just before (the module's notes)
+        if all(v is not None for v in board.values()) and not self._settle_left():
             with self._lock:
                 self.board_now = {name: v["value"] for name, v in board.items()}
         return out
