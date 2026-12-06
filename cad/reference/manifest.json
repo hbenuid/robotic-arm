@@ -508,21 +508,21 @@
   "forearm_roll_block": {
    "bbox_min": [
     -32.0,
-    -116.0,
-    -42.0
+    -103.0,
+    -24.116
    ],
    "bbox_size": [
     62.0,
-    146.0,
-    75.85
+    133.0,
+    57.966
    ],
-   "bytes": 581719,
+   "bytes": 474560,
    "file": "native/forearm_roll_block.step",
    "kind": "native",
    "origin": "native",
    "product": "forearm_roll_block - the forearm roll drive's STATOR - the roll frame (the elbow block), which the elbow's output",
-   "sha256": "6c58bb01a1b415d31694639232ea2870efedf3c9de48b01bbd2c19f9c04802ae",
-   "solid_volume": 226677.477,
+   "sha256": "45fcc29092ddf5f57c050b07e342b2e9630dc9109a90cd259a7c0f71e8ab12af",
+   "solid_volume": 186369.185,
    "solids": 1,
    "source": "lib/forearm/roll.py:build_block(DEFAULT)",
    "units": "mm"

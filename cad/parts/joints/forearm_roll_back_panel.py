@@ -1,10 +1,9 @@
 """forearm_roll_back_panel - the forearm roll frame's removable back panel: a plate standing proud of the frame's
-slanted rear face (the rear line) over a step cut across the face's full width, from the tower's top down, over the
-shaft's bay and the opening grown down below the bay's bore - lift it off and the roll shaft and its clamp nuts are open
-to reach. A plate lifted off the step, the room behind it closed by a skirt - its sides the frame's side faces carried
+slanted rear face (the rear line) over a step cut across the face's full width, from the tower's top down to just under
+the shaft's bay - it covers the bay alone; lift it off and the roll shaft and its clamp nuts are open to reach. A plate lifted off the step, the room behind it closed by a skirt - its sides the frame's side faces carried
 on, its top end and corners the tower's facets, its outer outline chamfered -, clear of the turning shaft, held by 4
 magnet pairs (roll_back_magnets: one disc in a pocket in the frame's step, one in a pocket in a post under the plate),
-no locating rim. A grill of straight slots up the face is cut through it over the bay and the opening - the turning
+no locating rim. A grill of straight slots up the face is cut through it over the bay, inside its bore - the turning
 shaft shows behind it (lib/forearm/roll.py back_grill). Nothing passes through
 it: the forearm's cables take another route.
 

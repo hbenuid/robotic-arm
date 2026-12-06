@@ -132,9 +132,9 @@
   </link>
   <link name="elbow_link">
     <inertial>
-      <origin xyz="0.00526 -0.017747 0.015539" rpy="0 0 0" />
-      <mass value="0.766704" />
-      <inertia ixx="1.124030e-03" ixy="1.176526e-04" ixz="-1.827471e-05" iyy="6.194948e-04" iyz="5.998496e-05" izz="1.049562e-03" />
+      <origin xyz="0.007884 -0.019924 0.015199" rpy="0 0 0" />
+      <mass value="0.710765" />
+      <inertia ixx="1.041405e-03" ixy="7.929807e-05" ixz="-2.706409e-05" iyy="5.096611e-04" iyz="6.756510e-05" izz="9.047681e-04" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />

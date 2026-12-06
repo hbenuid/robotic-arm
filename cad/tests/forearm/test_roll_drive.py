@@ -36,7 +36,7 @@ from lib.forearm import (
     side_plug_room,
     stack_positions,
 )
-from lib.forearm.roll import rear_line
+from lib.forearm.roll import back_point, rear_drop, rear_line
 from lib.style import EDGE_CHAMFER
 from robot import frames as F
 from tests import built
@@ -234,9 +234,12 @@ def test_stack():
     assert hole_in - D.shaft_slit / 2.0 >= 5.0
     # the board's side plugs face the walls (the side wall, the floor): a groove inside each, plug_clear round the
     # header, from the plug down out through the bottom and motor_drop back behind it (the slide), plug_skin of wall left
-    # outside - each cable bent straight down at its plug: the straight room it leaves (8.5) short of MKS_PLUG_ROOM
+    # outside - each cable bent straight down at its plug: the straight room it leaves short of MKS_PLUG_ROOM, 8.5 to the
+    # skin less the 1.0 the groove's chamfered inside corner (plug_corner, at the frame's vertical face) reaches past
+    # plug_clear at the header's end: 7.5 (the user's pick)
     rooms = side_plug_room(DEFAULT)
-    assert set(rooms) == {"side_neg_x", "side_pos_x"} and all(r == pytest.approx(8.5) for r in rooms.values())
+    assert D.plug_corner - D.plug_clear == pytest.approx(1.0)
+    assert set(rooms) == {"side_neg_x", "side_pos_x"} and all(r == pytest.approx(7.5) for r in rooms.values())
     assert all(r < PARAMS.MKS_PLUG_ROOM[n] for n, r in rooms.items())
     for ((hx0, hx1, _hy0, hy1, hz0, hz1), way), (gx0, gx1, gy0, gy1, gz0, gz1) in zip(side_headers(DEFAULT).values(), plug_slots(DEFAULT), strict=True):
         assert (gx1 == pytest.approx(D.block_x[1] - D.plug_skin) and gx0 < S["x_side"] and hx1 < S["x_side"]) if way > 0 else \
@@ -389,53 +392,56 @@ def test_frame_features(module):
         for r, inside in ((D.tower_y - 0.5, True), (D.tower_y + 0.5, False)):
             assert is_inside(block, r * u[0], r * u[1], S["z_lip"] + 1.0) is inside
     assert is_inside(block, 0.0, D.tower_y - 0.5, S["z_lip"] + 1.0) and is_inside(block, D.block_x[1] - 0.5, 0.0, S["z_lip"] + 1.0)
-    # the octagonal end about the elbow axis: a flat on each axis end_r off it (round j1_link's round end) behind the motor's
-    # pocket, nothing past it; the end's two corners between them, end_r / cos(180 / end_sides) out; nothing behind the
-    # rear line (roll.py rear_line, the elbow motor's board's nearest at the elbow's lower limit: tests below) - probed in
-    # the side wall's skin, beside the pocket's opening through the bottom and outside the plug's groove, the points inside
-    # at least `inner` in from the outline: past its chamfer (lib/style.py EDGE_CHAMFER)
+    # round the motor: under the back panel the frame's rear one vertical face down from rear_drop (the MKS board out past
+    # it), nothing behind it; the bottom end_bottom under the elbow axis, nothing under it; its two corners cut at 45 deg
+    # (bottom_facet) - the rear one probed in the side wall's skin outside the plug's groove, the front one in the plate
+    # clear of the shaft's slit, the screws' holes and the front face's facets -, material `inner` inside each, none 0.5
+    # past it; the rear line (roll.py rear_line, rear_in in: the elbow motor's board's nearest at the elbow's lower
+    # limit, tests below) the face under the back panel's step, its ledge; the points inside at least `inner` in from the
+    # outline: past its chamfer (lib/style.py EDGE_CHAMFER)
     ye, xw, inner = S["y_elbow"], D.block_x[1] - 0.5, EDGE_CHAMFER + 0.5
-    assert is_inside(block, xw, ye, -(D.end_r - inner)) and not is_inside(block, xw, ye, -(D.end_r + 1.0))
-    assert is_inside(block, xw, ye - (D.end_r - inner), 0.0) and not is_inside(block, xw, ye - (D.end_r + 1.0), 0.0)
-    corner = D.end_r / math.cos(math.pi / D.end_sides)
-    for deg in (180.0 - 180.0 / D.end_sides, 180.0 + 180.0 / D.end_sides):
-        u, v = math.cos(math.radians(deg)), math.sin(math.radians(deg))
-        assert is_inside(block, xw, ye + (corner - inner) * u, (corner - inner) * v)
-        assert not is_inside(block, xw, ye + (corner + 0.5) * u, (corner + 0.5) * v)
-    (nu, nv), dist = rear_line(DEFAULT)
-    assert is_inside(block, xw, ye + (dist - inner) * nu, (dist - inner) * nv)
-    assert not is_inside(block, xw, ye + (dist + 0.5) * nu, (dist + 0.5) * nv)
-    # the chamfer itself: the side face's outline cut back at 45 deg - none on the flat's edge, material a chamfer in
-    assert not is_inside(block, D.block_x[1] - 0.3, ye - (D.end_r - 0.3), 0.0)
-    assert is_inside(block, D.block_x[1] - 0.3, ye - (D.end_r - EDGE_CHAMFER), 0.0)
+    (y_v, z_v), y_b, f, k = rear_drop(DEFAULT), S["y_elbow"] - D.end_bottom, D.bottom_facet, math.sqrt(0.5)
+    assert -D.bay_r - 6.0 < y_v < -D.bay_r and z_v < S["z_motor_board"] - D.board_stack / 2.0   # just under the bay; the board out past it
+    assert is_inside(block, xw, ye, z_v + inner) and not is_inside(block, xw, ye, z_v - 0.5)
+    assert is_inside(block, xw, ye - (D.end_bottom - inner), 0.0) and not is_inside(block, xw, ye - D.end_bottom - 0.5, 0.0)
+    for (cy, cz), (uy, uz), x in (((y_b + f / 2.0, z_v + f / 2.0), (k, k), xw),
+                                   ((y_b + f / 2.0, S["z_front"] - f / 2.0), (k, -k), 10.0)):
+        assert is_inside(block, x, cy + inner * uy, cz + inner * uz) and not is_inside(block, x, cy - 0.5 * uy, cz - 0.5 * uz)
+    ledge = D.back.bottom - D.back.ledge / 2.0
+    assert is_inside(block, *back_point(10.0, ledge, 0.5)) and not is_inside(block, *back_point(10.0, ledge, -0.5))
+    # the chamfer itself: the side face's outline cut back at 45 deg - none on the bottom's edge, material a chamfer in
+    assert not is_inside(block, D.block_x[1] - 0.3, ye - (D.end_bottom - 0.3), 0.0)
+    assert is_inside(block, D.block_x[1] - 0.3, ye - (D.end_bottom - EDGE_CHAMFER), 0.0)
     bb = block.bounding_box()
-    assert math.isclose(bb.min.Y, ye - D.end_r, abs_tol=0.01) and math.isclose(bb.min.Z, -D.end_r, abs_tol=0.01)
+    assert math.isclose(bb.min.Y, y_b, abs_tol=0.01) and math.isclose(bb.min.Z, z_v, abs_tol=0.01)
     # the motor's pocket: the floor and the side wall either side of it - the side face closed -, the space, open down
-    # through the octagon's bottom between the walls; its top and back round it - its back below the idler nut's way in
-    # (its upper part set back: tests/forearm/test_roll_idler.py)
+    # through the bottom between the walls and open at the back (the vertical face in front of the pocket's old back,
+    # pocket_rear behind the board); its top round it - under the idler nut's way in (its upper part set back:
+    # tests/forearm/test_roll_idler.py)
     _y0, y1, z0, _z1 = motor_pocket(DEFAULT)
     z_back = roll_idler_setback()[2] - (roll_idler_setback()[1] - y1) - 1.0
     assert is_inside(block, S["x_cradle"] - 1.0, ye, 0.0) and not is_inside(block, S["x_cradle"] + 1.0, ye, 0.0)
     assert is_inside(block, S["x_side"] + 1.0, ye, 0.0) and not is_inside(block, S["x_side"] - 1.0, ye, 0.0)
     assert is_inside(block, D.block_x[1] - 0.5, ye, 0.0)
     assert is_inside(block, 10.0, y1 + 1.0, z_back) and not is_inside(block, 10.0, y1 - 1.0, z_back)
-    assert not is_inside(block, 10.0, ye - D.end_r + 1.0, 0.0) and is_inside(block, S["x_side"] + 3.0, ye - D.end_r + 1.0, 0.0)
-    assert is_inside(block, 10.0, ye, z0 - 1.0) and not is_inside(block, 10.0, ye, z0 + 1.0)
+    assert not is_inside(block, 10.0, y_b + 1.0, 0.0) and is_inside(block, S["x_side"] + 3.0, y_b + 1.0, 0.0)
+    assert z_v > z0 and not is_inside(block, 10.0, ye, z_v + 1.0) and not is_inside(block, S["x_side"] + 3.0, y1 - 6.0, z_v - 0.5)
+    assert is_inside(block, S["x_side"] + 3.0, y1 - 6.0, z_v + inner)
     # the side plugs' grooves inside the walls: open from the pocket out to the skin, from the plug down out through the
     # bottom; the skin outside, the wall over each
     for (gx0, gx1, _gy0, gy1, gz0, gz1), (_h, way) in zip(plug_slots(DEFAULT), side_headers(DEFAULT).values(), strict=True):
         zg, xg = (gz0 + gz1) / 2.0, (gx0 + gx1) / 2.0
         outer = (D.block_x[1] - 0.5) if way > 0 else (D.block_x[0] + 0.5)
-        for yg in (gy1 - 1.0, ye - 35.0):                                       # (the octagon's lower facet cuts it off further down)
+        for yg in (gy1 - 1.0, ye - 15.0):                                       # (the bottom's rear facet cuts it off further down)
             assert not is_inside(block, xg, yg, zg) and is_inside(block, outer, yg, zg)
         assert is_inside(block, xg, gy1 + 1.0, zg)
     # the plate, the pocket's front wall: material beside the pilot hole, the hole, the pocket behind, the 20T's room in front
     assert is_inside(block, 10, ye - 10, S["z_motor_face"] + 1.5) and not is_inside(block, 0, ye, S["z_motor_face"] + 1.5)
     assert not is_inside(block, 10, ye - 10, S["z_motor_face"] - 1.5) and not is_inside(block, 10, ye - 10, S["z_front"] + 1.0)
     # the shaft's slit: open through the plate from the pilot hole down out through the bottom, the plate either side of it
-    # (lower down the octagon's lower front facet cuts the plate's front back)
+    # (lower down the bottom's front facet cuts the plate's front back)
     zp = S["z_motor_face"] + D.pad_t / 2.0
-    for y in (ye - 15.0, ye - 25.0):
+    for y in (ye - 15.0, ye - 20.0):
         assert not is_inside(block, 0, y, zp) and is_inside(block, D.shaft_slit / 2.0 + 1.0, y, zp)
         assert is_inside(block, -D.shaft_slit / 2.0 - 1.0, y, zp)
     # the shaft's bay behind bearing 1: bored on through the frame's back (past the tower's rear, the outline's), the
