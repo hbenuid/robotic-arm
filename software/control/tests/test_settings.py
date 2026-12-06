@@ -73,6 +73,20 @@ def test_a_value_the_arm_cannot_take_is_refused(changes, message):
         settings.defaults().with_joint("elbow_pitch", **changes)
 
 
+def test_a_preset_lies_inside_the_joints_limits_and_is_written_only_once_set(tmp_path):
+    base = settings.defaults()
+    assert '"preset_deg"' not in settings.to_json(base)   # none set: no line for it (the repo's file stays as it is)
+    preset = base.with_joint("elbow_pitch", preset_deg=30.0)
+    assert '"preset_deg": 30.0,' in settings.to_json(preset)
+    path = tmp_path / "arm_settings.json"
+    settings.save(preset, path)
+    assert settings.load(path) == preset
+    with pytest.raises(SettingsError, match="preset_deg"):
+        base.with_joint("elbow_pitch", preset_deg=150.0)  # past the elbow's 144
+    with pytest.raises(SettingsError, match="move or clear the preset"):
+        preset.with_joint("elbow_pitch", max_deg=20.0)   # a limit that leaves the preset outside
+
+
 def test_every_joint_must_be_there_and_no_other():
     joints = dict(settings.defaults().joints)
     del joints["wrist_roll"]

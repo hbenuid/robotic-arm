@@ -84,6 +84,12 @@
         <button id="lim-max-here" class="btn ghost small" title="Set the max limit where the motor is now">Here</button>
         <button id="lim-max-clear" class="btn ghost small icon">×</button>
       </div>
+      <div class="lim-row" title="Where the joint goes after homing (Homing tab: then go to preset)">
+        <span class="lim-name">preset</span>
+        <input id="lim-preset" type="number" step="0.1" placeholder="none" class="grow">
+        <button id="lim-preset-here" class="btn ghost small">Here</button>
+        <button id="lim-preset-clear" class="btn ghost small icon">×</button>
+      </div>
       <div id="limits-note" class="muted small"></div>
     </div>
 
@@ -360,6 +366,7 @@
         <div class="row tight wrap">
           <label class="inline small">Find °/s <input id="qh-search" type="number" min="0.1" step="0.5" value="10" class="qh-num"></label>
           <label class="inline small">Measure °/s <input id="qh-speed" type="number" min="0.1" step="0.5" value="4" class="qh-num"></label>
+          <label class="inline small" title="When a joint's homing finishes, it moves to its saved preset (Limits: preset) at its saved Speed. A joint with no preset stays at home."><input id="qh-preset" type="checkbox" checked> then go to preset</label>
         </div>
         <p class="muted small"><b>− / +</b> centre-home a joint, turning toward that side to find its switch (the Homing block on Setup explains it): click once to arm, again within 3 s to start. While a joint homes its buttons become <b>Cancel</b>: it stops that joint at once and the others go on. Several may home at once; STOP stops them all. Each joint goes no faster than its own speed limit.</p>
         <table id="sensor-table">

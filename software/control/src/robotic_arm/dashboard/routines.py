@@ -557,6 +557,7 @@ def home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
     if bench.mode == "joint":
         r.summary.append(f"Homed: the encoder's zero is the switch's edge, {bench.joint_config.home_deg:g} deg "
                          f"(config's home_deg). Joint mode is referenced.")
+        _then_preset(bench, r, p)
     else:
         r.summary.append("Homed: the encoder's zero is the switch's edge.")
 
@@ -663,6 +664,33 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
         # cancelled, stopped or failed: the encoder's zero did not move, so the reference from before still holds
         bench.restore_reference(before, "centre homing ended without finding home; it does not move the encoder's zero")
         raise
+    _then_preset(bench, r, p)
+
+
+def _then_preset(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
+    """After a homing that set the joint's reference: its move to the saved preset (settings.JointSettings.preset_deg),
+    when the page asks (`then_preset`, the Homing tab's switch) and one is saved - at the joint's saved Speed and board
+    ramp, held to its speed cap (the user's choices). Cancel and STOP stop it as they stop the homing; a refused move
+    leaves the joint homed where it is and says why."""
+    if not p.get("then_preset") or bench.mode != "joint" or bench.zero_deg is None:
+        return
+    saved = bench.arm.joint(bench.joint_config.name)
+    if saved.preset_deg is None:
+        r.summary.append("No preset saved: it stays at home.")
+        return
+    speed, here = min(saved.speed_dps, bench.speed_cap()), bench.value_now()
+    r.say(f"to its preset {saved.preset_deg:g}° at {speed:g}°/s")
+    try:
+        seq = bench.move_to(saved.preset_deg, speed, saved.acc, routine=True)
+    except Refused as e:
+        r.summary.append(f"The move to its preset {saved.preset_deg:g}° was refused: {e}")
+        bench.notice(f"Homed, but the move to the preset was refused: {e}", "warn")
+        return
+    timeout = (0.0 if here is None else abs(saved.preset_deg - here)) / speed * 1.5 + 5.0
+    if bench.wait_motion_end(seq, timeout, r.cancel) is None:
+        r.check()
+        raise Refused("the move to the preset did not end")
+    r.summary.append(f"Then to its preset: {saved.preset_deg:g}°.")
 
 
 def _centre_home(bench: Bench, r: Routine, toward: int, on: int, search: float, speed: float, acc: int,

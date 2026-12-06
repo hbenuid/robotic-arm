@@ -4,6 +4,8 @@
 
 - min_deg / max_deg: its own position limits, joint degrees, inside config.JOINTS' hard limits; null = the hard limit
   that side.
+- preset_deg: where it goes after homing (the dashboard's Homing tab), inside those limits; written only once set
+  (absent = none).
 - max_speed_dps: the fastest it may turn (the dashboard's Speed limit), deg/s of the joint.
 - speed_dps: its normal speed - what a move given none goes at - never above max_speed_dps.
 - acc: its board ramp (0-255, the MKS acc: 0 no ramp, larger steeper) - what a move given none ramps with.
@@ -65,6 +67,7 @@ class JointSettings:
 
     min_deg: float | None = None
     max_deg: float | None = None
+    preset_deg: float | None = None
     max_speed_dps: float = DEFAULT_MAX_SPEED_DPS
     speed_dps: float = DEFAULT_SPEED_DPS
     acc: int = DEFAULT_ACC
@@ -138,6 +141,9 @@ def _check_joint(config: JointConfig, s: JointSettings) -> None:
     a, b = s.limits_deg(config)
     if not a < b:
         raise bad(f"min_deg {a:g} must be below max_deg {b:g}")
+    if s.preset_deg is not None and not (_number(s.preset_deg) and a <= s.preset_deg <= b):
+        raise bad(f"preset_deg: {s.preset_deg!r} is not inside the joint's limits {a:g}..{b:g} - move or clear the "
+                  "preset first")
     ceiling = speed_ceiling_dps(config)
     if not (_number(s.max_speed_dps) and 0 < s.max_speed_dps <= ceiling + 1e-9):
         raise bad(f"max_speed_dps: {s.max_speed_dps!r} is not 0..{ceiling:g} deg/s (the motor's {SPEED_CEILING_RPM} "
@@ -171,15 +177,18 @@ def parse(data: object) -> ArmSettings:
     if not isinstance(joints, dict):
         raise SettingsError("no joints table")
     out = {}
+    optional = {"preset_deg"}   # written only once set
     keys = {f.name for f in fields(JointSettings)}
     board_keys = {f.name for f in fields(BoardSettings)}
     for name, values in joints.items():
         if not isinstance(values, dict):
             raise SettingsError(f"{name}: not a table")
-        if set(values) != keys:
-            raise SettingsError(f"{name}: the entries must be {', '.join(sorted(keys))}"
-                                + (f"; missing {sorted(keys - set(values))}" if keys - set(values) else "")
-                                + (f"; unknown {sorted(set(values) - keys)}" if set(values) - keys else ""))
+        missing, unknown = keys - optional - set(values), set(values) - keys
+        if missing or unknown:
+            raise SettingsError(f"{name}: the entries must be {', '.join(sorted(keys - optional))} (and "
+                                f"{', '.join(sorted(optional))} once set)"
+                                + (f"; missing {sorted(missing)}" if missing else "")
+                                + (f"; unknown {sorted(unknown)}" if unknown else ""))
         board = values["board"]
         if not isinstance(board, dict) or set(board) != board_keys:
             raise SettingsError(f"{name}.board: the entries must be {', '.join(sorted(board_keys))}")
@@ -188,6 +197,7 @@ def parse(data: object) -> ArmSettings:
             raise SettingsError(f"{name}.smoothing: not a table")
         out[str(name)] = JointSettings(
             min_deg=_float_or_none(values["min_deg"]), max_deg=_float_or_none(values["max_deg"]),
+            preset_deg=_float_or_none(values.get("preset_deg")),
             max_speed_dps=_float(values["max_speed_dps"]), speed_dps=_float(values["speed_dps"]), acc=values["acc"],
             smoothing={k: _float(v) if SMOOTHING_TYPES.get(k) is float else v for k, v in smoothing.items()},
             board=BoardSettings(**board))
@@ -228,7 +238,8 @@ def to_json(settings: ArmSettings) -> str:
     blocks = []
     for config in JOINTS:
         s = settings.joints[config.name]
-        values = {f.name: getattr(s, f.name) for f in fields(JointSettings)}
+        values = {f.name: getattr(s, f.name) for f in fields(JointSettings)
+                  if not (f.name == "preset_deg" and s.preset_deg is None)}   # written only once set
         values["smoothing"] = {k: s.smoothing[k] for k in SMOOTHING_TYPES if k in s.smoothing}   # check(): no others
         values["board"] = {f.name: getattr(s.board, f.name) for f in fields(BoardSettings)}
         lines = ",\n".join(f"      {json.dumps(k)}: {json.dumps(v)}" for k, v in values.items())

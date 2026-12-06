@@ -430,7 +430,7 @@ async function quickHome(key, dir) {
     if (!r.ok) { toast(`${name}: ${r.error}`, "err"); return; }
   }
   const r = await api("routine", { kind: "centre", motor: key,
-    params: { trigger: 0, toward: dir, search_speed: num("qh-search"), speed: num("qh-speed") } });
+    params: { trigger: 0, toward: dir, search_speed: num("qh-search"), speed: num("qh-speed"), then_preset: $("qh-preset").checked } });
   if (!r.ok) toast(`${name}: ${r.error}`, "err");
 }
 
@@ -533,6 +533,15 @@ function renderLimits(st) {
     here.title = arm ? `Save the ${side} limit where the joint is now (written to arm_settings.json at once)` :
       `Set the ${side} limit where the motor is now (this run only: the joint has no reference)`;
   }
+  const preset = $("lim-preset"), presetOk = arm && joint;
+  if (document.activeElement !== preset) preset.value = L.preset === null ? "" : round(L.preset, 2);
+  preset.disabled = !presetOk;
+  preset.placeholder = presetOk ? "none" : arm ? "joint mode" : "home first";
+  $("lim-preset-here").disabled = !presetOk;
+  $("lim-preset-here").title = presetOk ? "Save the preset where the joint is now: homing ends there (written at once)" :
+    "The preset is the joint's angle: home the joint first";
+  $("lim-preset-clear").disabled = !presetOk || L.preset === null;
+  $("lim-preset-clear").title = "Clear the preset: homing ends at home (saved at once)";
   $("limits-note").textContent = !L.on ? "Off: free movement. Only the speed cap and STOP apply." :
     arm && joint ? `Saved for the arm: Here or a typed angle saves at once, × goes back to the hard limit (${hlo} / ${hhi}°).` :
     arm ? "The arm's saved limits, in motor degrees: set them in joint mode." :
@@ -562,6 +571,7 @@ function renderArm(st) {
   const recorded = Object.values(s.board).some((v) => v !== null);
   const rows = [
     ["Limits", st.limits.arm ? "saved at once" : "not active: no reference", lim, false],
+    ["Preset", "saved at once", s.preset_deg === null ? "none: homing ends at home" : `${fmt(s.preset_deg, 2)}°`, false],
     ["Speed limit", `${fmt(t.max_speed_dps, 1)} °/s`, `${fmt(s.max_speed_dps, 1)} °/s`, u.has("max_speed_dps")],
     ["Speed", `${fmt(t.speed_dps, 2)} °/s`, `${fmt(s.speed_dps, 2)} °/s`, u.has("speed_dps")],
     ["Board ramp", `acc ${t.acc}`, `acc ${s.acc}`, u.has("acc")],
@@ -901,10 +911,10 @@ function testParams(kind) {
     case "home": {
       const mode = $("home-mode").value;
       return { trigger: int("home-trig"), direction: int("home-dir"), rpm: int("home-rpm"), end_limit: int("home-end"),
-               hm_mode: mode === "none" ? null : parseInt(mode, 10) };
+               hm_mode: mode === "none" ? null : parseInt(mode, 10), then_preset: $("qh-preset").checked };
     }
     case "centre": return { trigger: int("home-trig"), toward: int("centre-toward"), search_speed: num("centre-search"),
-                            speed: num("centre-speed"), acc: int("acc-num") };
+                            speed: num("centre-speed"), acc: int("acc-num"), then_preset: $("qh-preset").checked };
     default: return {};
   }
 }
@@ -1225,6 +1235,15 @@ function bind() {
     const body = S.st.mode === "joint" ? { joint_speed: num("lim-jspeed") } : { bench_rpm: num("lim-brpm") };
     act("speed_limits", body, $("limits-msg"), "applied").then((r) => { if (r.ok) S.context = null; });
   };
+  $("lim-preset-here").onclick = () => act("preset", { here: true }, $("motion-msg"));
+  $("lim-preset-clear").onclick = () => act("preset", { value: null }, $("motion-msg"));
+  $("lim-preset").addEventListener("change", () => {
+    act("preset", { value: $("lim-preset").value === "" ? null : parseFloat($("lim-preset").value) }, $("motion-msg"));
+  });
+  $("lim-preset").addEventListener("keydown", (e) => { if (e.key === "Enter") $("lim-preset").blur(); });
+  // the Homing tab's "then go to preset": on unless turned off in this browser
+  $("qh-preset").checked = localStorage.getItem("homing.then_preset") !== "off";
+  $("qh-preset").onchange = () => localStorage.setItem("homing.then_preset", $("qh-preset").checked ? "on" : "off");
   $("arm-save").onclick = () => act("save_settings", {}, $("arm-msg"));
   $("arm-board-write").onclick = () => {
     const st = S.st, diff = st.arm_settings.board_diff;
