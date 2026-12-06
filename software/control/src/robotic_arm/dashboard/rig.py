@@ -1,7 +1,7 @@
 """Several motors on one CAN bus: the dashboard's Rig.
 
 One BusWorker polls every board, and each motor is a Bench sharing it - its own joint, units, limits, Speed and
-smoothing, reference and tests. One motor is active: the page's panels drive and graph it, and it is polled fastest (the
+smoothing, reference and tests - and the arm's saved settings (saved.ArmSettingsFile), one for every motor. One motor is active: the page's panels drive and graph it, and it is polled fastest (the
 others every BACKGROUND_FAST_S). STOP stops them all, ahead of everything queued. A move together checks every motor's
 target first - one refused and nothing moves - then sends the F5s back to back, each motor's speed scaled so they all
 arrive at the same time, each with its own smoothing; if a board does not take its move, every motor is stopped.
@@ -26,7 +26,7 @@ from robotic_arm.dashboard.bench import (
     Refused,
 )
 from robotic_arm.dashboard.bus import BusWorker
-from robotic_arm.dashboard.saved import SavedJoints
+from robotic_arm.dashboard.saved import ArmSettingsFile, SavedJoints
 from robotic_arm.motor_driver import Cmd, move_to_axis_request
 
 WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page whether a board answers
@@ -36,12 +36,14 @@ class Rig:
     """The motors on the page, listed by CAN id (`ordered`); `active` is the one the panels drive."""
 
     def __init__(self, can: CANInterface, *, joint_speed: float | None = None,
-                 priority_estop: bool = False, label: str = "", saved: SavedJoints | None = None):
+                 priority_estop: bool = False, label: str = "", saved: SavedJoints | None = None,
+                 arm_settings: ArmSettingsFile | None = None):
         self.worker = BusWorker(can)
         self.notices = Notices()
         self.worker.notify = self.notices.add   # the adapter lost and back (bus.py)
         self.joint_speed, self.priority_estop, self.label = joint_speed, priority_estop, label   # each card's start
-        self.saved = saved   # what the page sets for each joint, kept for the next run (Bench)
+        self.saved = saved   # bench mode's speed limit and Speed per joint, kept on this machine (Bench)
+        self.arm_settings = arm_settings if arm_settings is not None else ArmSettingsFile()   # the arm's (Bench)
         self.motors: dict[str, Bench] = {}
         self.active: str | None = None
         self._next = 1
@@ -86,7 +88,7 @@ class Rig:
             self._next += 1
             bench = Bench(worker=self.worker, notices=self.notices, joint=joint, can_id=can_id,
                           joint_speed=self.joint_speed, priority_estop=self.priority_estop, label=self.label,
-                          saved=self.saved)
+                          saved=self.saved, arm_settings=self.arm_settings)
             bench.tagged = True
             self.motors[key] = bench
             self._taken_off.discard(can_id)

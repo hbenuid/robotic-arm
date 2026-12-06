@@ -13,6 +13,7 @@ this arm.
   motor driver (2)      motor_driver.py  the MKS protocol for one board: frames, check bytes, replies
   CAN interface (1)     can_interface.py python-can: frames with receive timestamps
   config                config.py     the arm's constants: bus defaults, the joint table
+  settings              settings.py   the arm's saved settings (arm_settings.json): limits, speeds, ramps, boards
   fake boards           fake.py       simulated boards on python-can's virtual bus, for tests
 ```
 
@@ -34,12 +35,24 @@ pair is `send()` and `parse()`. No gear ratios or angles at this layer.
 **3. Joint** (`Joint`, `JointLimits`, `LimitError`). Converts joint degrees to the board's encoder counts through
 `gear_ratio` (output turns per motor turn), `sign`, and `zero_deg` (the joint angle at the encoder's zero:
 `home_deg` once the board has homed). Converts deg/s to motor RPM. Checks a move against the arm's hard limits
-(`config.JOINTS`) narrowed by the caller's `JointLimits` (angles, deg/s, ramp) before anything is sent.
+(`config.JOINTS`), narrowed by the joint's saved settings (its position limits and top speed), narrowed again by the
+caller's `JointLimits` (angles, deg/s, ramp) before anything is sent. A move given no speed or ramp takes the saved
+normal speed and board ramp (`move_params`).
 
-**4. Arm** (`Arm`). The `config.JOINTS` joints on one bus. A joint with `can_id=None` has no board and is skipped.
+**The arm's saved settings** (`settings.py`: `ArmSettings`, `JointSettings`, `SettingsError`). The values every
+program that drives the arm uses, in `src/robotic_arm/arm_settings.json` beside it, in the repo: for each joint its
+position limits (inside the hard limits; null = the hard limit), its top speed (`max_speed_dps`) and normal speed
+(`speed_dps`), its board ramp (`acc`), the dashboard's S-curve (`smoothing`), and the settings its MKS board should
+have (`board`). The dashboard writes the file - its Min / Max here at once, the rest with Save - and the change is
+committed through a pull request like any other. `load()` checks every value against `config.JOINTS` and raises
+`SettingsError` for a missing or broken file: nothing guesses a limit. Standard library only, like `config.py`.
+
+**4. Arm** (`Arm`). The `config.JOINTS` joints on one bus, each checked against the arm's saved settings (`settings`:
+by default `settings.load()`, the repo's file). A joint with `can_id=None` has no board and is skipped.
 Every multi-board operation sends all its frames first and only then waits, so a silent board delays nobody:
 `send_all` / `collect` / `request_all`, `emergency_stop` (`F7` to every mapped board), `read_positions` (angles with
-timestamps), `move_joints` (all targets checked first: one bad target and nothing moves).
+timestamps), `move_joints` (all targets checked first: one bad target and nothing moves; a joint given no speed or ramp
+takes its saved ones).
 
 **Fake boards** (`FakeBoards`, `FakeBoard`). A thread on a virtual channel answering the driver's commands from a
 small state model. It records every frame it saw. Tests and the dashboard's `--fake` use it; it is not the firmware.
@@ -54,23 +67,29 @@ uv add --editable <path>/software/control        # imports as robotic_arm
 from robotic_arm import Arm, CANInterface, JointLimits, Cmd
 
 with CANInterface("can0", "socketcan", bitrate=None) as can:          # or ("/dev/ttyACM0", "slcan")
-    arm = Arm(can)
+    arm = Arm(can)                                                     # checks every move against arm_settings.json
     replies = arm.request_all(bytes([Cmd.READ_VERSION]), timeout=0.2)  # name -> Reply, each with .timestamp
     sent = arm.send_all(bytes([Cmd.READ_ENCODER]))                     # send now ...
     replies = arm.collect(Cmd.READ_ENCODER, sent, timeout=0.05)        # ... collect later
+    arm.move_joints({"elbow_pitch": -30.0})                            # the joint's saved speed and ramp
     arm.move_joints({"elbow_pitch": -30.0}, speed_dps=10.0, acc=2,
                     limits={"elbow_pitch": JointLimits(min_deg=-41.0, max_deg=-20.0, max_speed_dps=15.0)})
     arm.emergency_stop()
 ```
 
-The caller owns its limits: `config.JOINTS` holds only the arm's own. In tests, run `FakeBoards(channel, ids)` and a
-`CANInterface(channel, "virtual", bitrate=None)` on the same channel name, in one process.
+The arm's own limits are `config.JOINTS`' hard ones and the saved settings inside them (`arm.settings`); a caller's
+`JointLimits` narrow them for its run and never widen them, and an experiment's numbers stay with the experiment. In
+tests, run `FakeBoards(channel, ids)` and a `CANInterface(channel, "virtual", bitrate=None)` on the same channel name,
+in one process, and give the `Arm` its own settings (`settings=settings.defaults()`): the repo's file changes as the
+arm is tuned.
 
 ## Design rules
 
 1. **Layers call down, never up.** A lower layer reports through return values, not imports.
 2. **The arm's constants live in `config.py`**, which mirrors the CAD's numbers (`cad/tests/test_robot.py` checks).
-   The protocol's own constants (codes, ranges) live in `motor_driver.py`, beside the bytes they describe.
+   What is tuned on the arm - its own limits inside the hard ones, speeds, ramps, board settings - lives in
+   `arm_settings.json` (`settings.py`), written by the dashboard. The protocol's own constants (codes, ranges) live in
+   `motor_driver.py`, beside the bytes they describe.
 3. **The emergency stop works at every layer**: `MotorDriver.emergency_stop`, `Arm.emergency_stop`, the dashboard's
    STOP and Ctrl+C. It goes to every board before waiting for any reply.
 4. **Check before sending.** Limits are checked before the first frame of a move goes out; a bad argument raises.
@@ -102,7 +121,7 @@ From the club's design, adapted to this arm:
 ## A move, top to bottom
 
 1. The caller asks `arm.move_joints({"elbow_pitch": -30.0}, 10.0, 2, limits)`.
-2. `Joint.check_move` checks −30° against the arm's −47..144 and the caller's limits, then turns it into counts
+2. `Joint.check_move` checks −30° against the arm's −47..144, its saved limits and the caller's, then turns it into counts
    (`(−30 − zero_deg) × 1024` at 22.5:1) and 10 deg/s into 38 RPM.
 3. `move_to_axis_request` builds `F5`, speed, acc, int24 position; `MotorDriver.send` adds the check byte.
 4. `CANInterface.send` puts the frame on the bus; the board starts the move and replies `F5 01`.

@@ -30,10 +30,10 @@ from urllib.parse import parse_qs, urlparse
 
 from serial.tools import list_ports
 
-from robotic_arm import config
+from robotic_arm import config, settings
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import routines, saved
-from robotic_arm.dashboard.bench import BENCH_RPM_CEILING, DEFAULT_JOINT_SPEED, Refused
+from robotic_arm.dashboard.bench import BENCH_RPM_CEILING, Refused
 from robotic_arm.dashboard.rig import Rig
 
 DEFAULT_PORT = 8765
@@ -121,9 +121,12 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
             bench.set_limits_on(bool(b["on"]))
         case "limit":
             value = b.get("value")
-            bench.set_limit(str(b["side"]), None if value in (None, "") else float(value), here=bool(b.get("here")))
-        case "arm_limits":
-            bench.use_arm_limits()
+            return {"message": bench.set_limit(str(b["side"]), None if value in (None, "") else float(value),
+                                               here=bool(b.get("here")))}
+        case "save_settings":
+            return {"message": bench.save_arm_settings()}
+        case "write_saved_board":
+            return {"message": bench.write_saved_board()}
         case "sign":
             bench.set_sign(_int(b["sign"]))
         case "reference":
@@ -295,7 +298,8 @@ def find_can_port() -> str:
 def fake_boards(channel: str):  # -> FakeBoards
     """Simulated boards for --fake: one per joint at its config id, moving in time, its home switch's zone running
     20 deg past home_deg toward the joint's end it is near - the lower end, or the upper where home_deg is positive
-    (the shaft's zero is the joint at 0 deg)."""
+    (the shaft's zero is the joint at 0 deg) - and README's board settings to read back (SR_vFOC, 1600 mA, 16
+    microsteps, holding 50 %)."""
     from robotic_arm.fake import FakeBoard, FakeBoards
     from robotic_arm.joint import Joint
 
@@ -306,7 +310,9 @@ def fake_boards(channel: str):  # -> FakeBoards
         joint = Joint(cfg)
         edge = round(cfg.sign * cfg.home_deg * joint.counts_per_deg)
         far = round(cfg.sign * (cfg.home_deg + (20 if cfg.home_deg > 0 else -20)) * joint.counts_per_deg)
-        boards.append(FakeBoard(cfg.can_id, simulate=True, switch_zone=(min(edge, far), max(edge, far)), io=1))
+        params = {0x82: b"\x05", 0x83: (1600).to_bytes(2, "big"), 0x84: b"\x10", 0x9B: b"\x04"}
+        boards.append(FakeBoard(cfg.can_id, simulate=True, switch_zone=(min(edge, far), max(edge, far)), io=1,
+                                params=params))
     return FakeBoards(channel, boards)
 
 
@@ -321,9 +327,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="the joint the page starts on (it can be changed there)")
     parser.add_argument("--can-id", type=lambda s: int(s, 0), help="the board's CAN id (default: the joint's in config)")
     parser.add_argument("--max-joint-speed", type=float,
-                        help="every joint's speed limit at the start, deg/s (default: the one the page last set for the "
-                             f"joint, kept in {saved.default_path()}, else {DEFAULT_JOINT_SPEED:g}); the page changes "
-                             f"it, up to the motor's {BENCH_RPM_CEILING} RPM through the joint's gearing")
+                        help="every joint's speed limit at the start, deg/s (default: the joint's saved one, in "
+                             f"{settings.DEFAULT_PATH.name}); the page changes it, up to the motor's "
+                             f"{BENCH_RPM_CEILING} RPM through the joint's gearing")
     parser.add_argument("--priority-estop", action="store_true",
                         help="STOP sends V1.0.9's immediate form (F7 01) - once the boards are known to run it")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"the page's port (default {DEFAULT_PORT})")
@@ -351,10 +357,19 @@ def main(argv: list[str] | None = None) -> None:
     except Exception as e:  # noqa: BLE001 - serial, python-can or OS: any failure to open ends the run
         sys.exit(f"Failed to open the CAN bus: {e}")
     label = f"{args.channel} ({args.interface}{f', {bitrate} bps' if bitrate else ''})" + (" - SIMULATED" if fake else "")
+    try:   # the arm's saved settings: --fake reads them and writes nothing
+        arm = saved.ArmSettingsFile.open(write=not args.fake)
+    except settings.SettingsError as e:
+        can.close()
+        if fake is not None:
+            fake.close()
+        sys.exit(f"The arm's saved settings cannot be used: {e}\nFix the file (git diff shows what changed) and start "
+                 "again: the dashboard does not drive the arm without its limits.")
     joints = saved.SavedJoints(saved.default_path(fake=args.fake))
     if joints.problem:
-        print(f"Saved joint settings not read: {joints.problem}. The page's next change writes the file afresh.")
-    rig = Rig(can, joint_speed=args.max_joint_speed, priority_estop=args.priority_estop, label=label, saved=joints)
+        print(f"Saved bench settings not read: {joints.problem}. The page's next change writes the file afresh.")
+    rig = Rig(can, joint_speed=args.max_joint_speed, priority_estop=args.priority_estop, label=label, saved=joints,
+              arm_settings=arm)
     first = next(j for j in config.JOINTS if j.name == args.joint)
     rig.add_motor(args.joint, args.can_id or first.can_id or 1)
     try:
@@ -364,6 +379,7 @@ def main(argv: list[str] | None = None) -> None:
         can.close()
         sys.exit(f"Cannot listen on 127.0.0.1:{args.port} ({e}): is a dashboard running already? --port picks another")
     print(f"Connected to {label}")
+    print(f"The arm's saved settings: {settings.DEFAULT_PATH}" + (" (read only: --fake writes nothing)" if fake else ""))
     if not args.no_scan:
         added = rig.discover(1, 16)
         names = [f"{rig.motors[k].joint_config.name} (id {rig.motors[k].can_id})" for k in rig.ordered()]

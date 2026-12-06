@@ -2,24 +2,31 @@
 
 Two modes. **Joint mode**: joint degrees through the joint's gear ratio and sign (config.JOINTS), at no more than the
 page's speed limit - it starts at `start_joint_speed` deg/s when that is given (--max-joint-speed), else at the
-limit last set for the joint (saved.SavedJoints, kept on this machine between runs), else DEFAULT_JOINT_SPEED, and
-the page sets it, up to BENCH_RPM_CEILING of the motor through the joint's gearing (joint_speed_ceiling). With a
-reference (the joint angle at the encoder's zero: homing, or the user saying where the joint is) the angles are the
-joint's; without one they count from the encoder's zero. **Bench mode**: degrees and RPM of the motor's own shaft, at no more than the page's RPM limit (up to
+joint's saved one (the arm's settings, saved.ArmSettingsFile), and the page sets it, up to BENCH_RPM_CEILING of the
+motor through the joint's gearing (joint_speed_ceiling). With a reference (the joint angle at the encoder's zero:
+homing, or the user saying where the joint is) the angles are the joint's; without one they count from the encoder's
+zero. **Bench mode**: degrees and RPM of the motor's own shaft, at no more than the page's RPM limit (up to
 BENCH_RPM_CEILING).
 
-**Speed and smoothing** are each joint's own (the user's choice: nothing carries over from one joint to another): the
-Speed a move or jog goes at, one per mode (`speeds`, never above the cap), and its smoothing (`profile`: the board
-ramp or the S-curve). A joint with none saved starts at DEFAULT_SPEED and shaping.Profile's defaults; the page's
-changes are saved for the joint (saved.SavedJoints) and come back on the next run, and a card given another joint
-takes that joint's.
+**The arm's saved settings** (robotic_arm.settings, the repo's arm_settings.json: what every program that drives the
+arm uses) are where each joint starts: its Speed limit, Speed, board ramp and S-curve. On the page those are trial
+values - the user's choice: tried freely inside the hard limits and the motor's ceiling, each one that differs from
+the saved one marked (`unsaved`) - until Save (`save_arm_settings`) writes them, with the board settings read off the
+board then. The board settings its board has (`board_now`, read when it comes on) are compared with the saved ones
+(`board_diff`); `write_saved_board` puts the saved ones on the board, only when asked. Speed and smoothing are each
+joint's own (the user's choice: nothing carries over from one joint to another): the Speed a move or jog goes at, one
+per mode (`speeds`, never above the cap), and its smoothing (`profile`: the board ramp or the S-curve); a card given
+another joint takes that joint's. Bench mode's speed limit and Speed are this machine's (saved.SavedJoints).
 
 **Limits** (the user's choice: one switch, on by default): while on, every move and jog stays between a min and a max.
-Each is the user's own - set from where the motor is ("here") or typed - or, if not set, the arm's limit from
-config.JOINTS once joint mode has a reference; with neither, that side is open. They are kept in encoder counts, so
-they stay with the physical position through a change of mode, sign or reference; 0x92 shifts them with the zero,
-and homing or a power loss (the zero moves by an unknown amount) clears them. Switched off, nothing limits the
-position: only the speed cap and STOP remain.
+Once the joint has a reference they are the arm's saved limits (the user's choice): the joint's min_deg / max_deg,
+the hard limit (config.JOINTS) on a side not set. Min / Max here (or a typed angle, joint mode) writes that side to
+the file at once and the × clears it back to the hard limit. Before a reference the saved limits have no place yet:
+the limits are then this run's own - set from where the motor is ("here") or typed, a side not set open - kept in
+encoder counts, so they stay with the physical position through a change of mode or sign; 0x92 shifts them with the
+zero, and homing or a power loss (the zero moves by an unknown amount) clears them, as a reference replaces them.
+Switched off, nothing limits the position: only the speed cap and STOP remain. Homing clears the reference while it
+runs (it sets it again), so a switch past a saved limit is still found.
 
 **The home switch** (the joint's KY-003 on IN_1, low while it sees the magnet) is read at a pace of its own, IO_S on
 the active motor and BACKGROUND_IO_S on the others, so the page shows the magnet passing; `switch` (SwitchLog) counts
@@ -65,7 +72,7 @@ from robotic_arm import config
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.config import ENCODER_COUNTS_PER_REV, JointConfig
 from robotic_arm.dashboard.bus import BusWorker
-from robotic_arm.dashboard.saved import SavedJoints
+from robotic_arm.dashboard.saved import ArmSettingsFile, SavedJoints
 from robotic_arm.dashboard.shaping import CURVES, Profile, Shaper
 from robotic_arm.joint import Joint
 from robotic_arm.motor_driver import (
@@ -88,6 +95,13 @@ from robotic_arm.motor_driver import (
     move_to_axis_request,
     speed_request,
 )
+from robotic_arm.settings import (
+    DEFAULT_MAX_SPEED_DPS,
+    DEFAULT_SPEED_DPS,
+    SPEED_CEILING_RPM,
+    BoardSettings,
+    SettingsError,
+)
 
 JOG_KEEPALIVE_S = 0.4     # a jog stops this long after the page's last keep-alive (it sends one every 0.1 s)
 JOG_LEAD_S = 2.0          # a jog's target runs this much travel ahead of the motor; keep-alives move it on
@@ -98,9 +112,15 @@ REPLY_S = 0.15            # the dashboard's commands wait this long for their re
 STOP_CHECK_S = 0.5        # a board still running this long after a stop's ramp should have ended gets STOP's frames
 ZERO_WINDOW_S = 10.0      # a board that just came on gets Set zero for up to this long (the module's notes) ...
 ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
-BENCH_RPM_CEILING = 1000  # the manual: no immediate stop (F7, acc 0) above 1000 RPM - the fastest either mode goes
-DEFAULT_JOINT_SPEED = 50.0   # joint mode's speed limit at the start with none saved for the joint, deg/s
-DEFAULT_SPEED = {"joint": 5.0, "bench": 60.0}   # the Speed with none saved for the joint: deg/s, RPM (never past the cap)
+BENCH_RPM_CEILING = SPEED_CEILING_RPM   # the manual: no immediate stop (F7, acc 0) above 1000 RPM - the fastest either mode goes
+DEFAULT_JOINT_SPEED = DEFAULT_MAX_SPEED_DPS   # joint mode's speed limit with nothing saved (a Bench given no file), deg/s
+DEFAULT_SPEED = {"joint": DEFAULT_SPEED_DPS, "bench": 60.0}   # the Speed with none saved: deg/s, RPM (never past the cap)
+# The board settings the arm's saved settings hold (settings.BoardSettings), by their codes; work mode first, so a
+# write of all of them sets it before the rest.
+BOARD_CODES = {"work_mode": 0x82, "current_ma": 0x83, "microsteps": 0x84, "holding_current": 0x9B}
+BOARD_NAMES = {"work_mode": "work mode", "current_ma": "working current", "microsteps": "microsteps",
+               "holding_current": "holding current"}
+LIMIT_DECIMALS = 2        # a saved limit's degrees are rounded to this (a hundredth of a joint degree)
 MOTOR_DEG_PER_COUNT = 360.0 / ENCODER_COUNTS_PER_REV
 # F4 / F5 take a position as int24: a move, step or jog reaches no further than this from the encoder's zero (a speed
 # run, F6, has no such end - 0x31's count is int48). A jog this close to the end (its minimum lead) is at it.
@@ -239,14 +259,16 @@ class Bench:
     routines and the bus thread all call in.
 
     Alone it runs its own bus thread on `can`; on a Rig it shares the rig's `worker` and `notices` with the others.
-    `saved` keeps what the page sets for each joint - its speed limits, Speed and smoothing - for the next run;
-    `joint_speed` (deg/s), when given, is every joint's start speed limit instead of the saved one.
+    `arm_settings`: the arm's saved settings (default: settings.defaults(), kept for this run only - a test's);
+    `saved` keeps bench mode's speed limit and Speed for the next run on this machine; `joint_speed` (deg/s), when
+    given, is every joint's start speed limit instead of the saved one.
     """
 
     def __init__(self, can: CANInterface | None = None, *, joint: str = config.JOINTS[0].name,
                  can_id: int | None = None, joint_speed: float | None = None,
                  priority_estop: bool = False, checksum: Checksum = Checksum.SUM8, label: str = "",
-                 worker: BusWorker | None = None, notices: Notices | None = None, saved: SavedJoints | None = None):
+                 worker: BusWorker | None = None, notices: Notices | None = None, saved: SavedJoints | None = None,
+                 arm_settings: ArmSettingsFile | None = None):
         if joint_speed is not None and not joint_speed > 0:
             raise ValueError("joint_speed must be > 0")
         if (can is None) == (worker is None):
@@ -255,6 +277,7 @@ class Bench:
         # joint mode's speed limit at the start and on a new joint (None: the joint's saved one, else the default)
         self.start_joint_speed = None if joint_speed is None else float(joint_speed)
         self.saved = saved
+        self.arm = arm_settings if arm_settings is not None else ArmSettingsFile()
         self.priority_estop = priority_estop
         self._owns_worker = worker is None
         if worker is None:
@@ -273,8 +296,10 @@ class Bench:
         self.sign = self.joint_config.sign
         self.zero_deg: float | None = None
         self.reference = "not set"
+        self.smoothing_problem: str | None = None   # the saved S-curve this joint could not take (_start_moves)
         self.limits = replace(Limits(0.0), **self._start_speed_limits())
         self.speeds, self.profile = self._start_moves()   # the joint's Speed per mode and its smoothing
+        self.board_now: dict[str, int | None] | None = None   # the board's own settings (BOARD_CODES); None: not read
         self.readout = Readout()
         self.switch = SwitchLog()
         self.samples: collections.deque[tuple] = collections.deque(maxlen=SAMPLES_MAX)
@@ -311,7 +336,7 @@ class Bench:
         self._fast_s = 0.02
         self._poll_profile = (FAST_POLL, SLOW_POLL, self._fast_s)
         self.microsteps: int | None = None      # the board's 0x84, read once it answers (speed_factor)
-        self._micro_asked = 0.0
+        self._board_asked = 0.0
         self.worker.driver(self.can_id)
         self._apply_poll()
         self.worker.add_listener(self._on_reply, self._tick)
@@ -373,6 +398,9 @@ class Bench:
                 "test": None if self.routine is None else self.routine.brief(),
                 "homed": self.zero_deg is not None and self.reference.startswith(("homed", "centre homed")),
                 "off_target": self.off_target,
+                "arm_limits": self.zero_deg is not None,   # the arm's saved limits apply
+                "unsaved": bool(self.unsaved()),
+                "board_differs": bool(self.board_diff()),
             }
 
     # --- units ------------------------------------------------------------------------------------------------------
@@ -422,42 +450,73 @@ class Bench:
         """+1 when the mode's value grows with the encoder's count, -1 when it falls (joint mode, sign -1)."""
         return 1 if self.mode == "bench" or self.sign > 0 else -1
 
-    def _read_microsteps(self) -> None:
-        """0x00 0x84 (5.1.10): the microsteps the speed values scale by."""
-        can_id = self.can_id
-        reply = self.worker.request(can_id, bytes([Cmd.READ_PARAM, 0x84]), code=0x84, timeout=0.3)
-        if reply is None or len(reply.data) < 2 or bytes(reply.data[1:3]) == b"\xff\xff":
-            return   # not readable (firmware before V1.0.6?): 16 stays assumed, tried again in 5 s
+    def _read_board_values(self) -> dict[str, int | None] | None:
+        """0x00 reads (5.1.10) of the board settings the arm's settings hold (BOARD_CODES), and with them the
+        microsteps the speed values scale by. A setting the board cannot read back (FF FF; firmware before V1.0.6) is
+        None, and 16 microsteps stay assumed; None when a read gets no reply (or the bench moved to another board)."""
+        can_id, got = self.can_id, {}
+        for name, code in BOARD_CODES.items():
+            reply = self.worker.request(can_id, bytes([Cmd.READ_PARAM, code]), code=code, timeout=0.3)
+            if reply is None:
+                return None
+            raw = bytes(reply.data[1:1 + SETTINGS[code][1]])
+            got[name] = None if not raw or bytes(reply.data[1:3]) == b"\xff\xff" else int.from_bytes(raw, "big")
         with self._lock:
-            if can_id == self.can_id:
-                self.microsteps = reply.data[1]
-        if self.microsteps not in (16, 32, 64):
+            if can_id != self.can_id:
+                return None
+            if got["microsteps"] is not None:
+                self.microsteps = got["microsteps"]
+        return got
+
+    def _read_board(self) -> None:
+        """The tick's read of the board settings, once the board answers (`board_now`; tried again in 5 s while a read
+        gets no reply): it says when the microsteps scale the speeds, and when the settings differ from the saved."""
+        got = self._read_board_values()
+        if got is None:
+            return
+        with self._lock:
+            self.board_now = got
+        if self.microsteps is not None and self.microsteps not in (16, 32, 64):
             self.notice(f"{self.microsteps} microsteps: the board's speed unit is {self.speed_factor:g} RPM; the "
                         "dashboard scales every speed to match")
+        if diff := self.board_diff():
+            self.notice("The board's settings differ from the arm's saved ones: " + self._diff_text(diff)
+                        + " - Write saved settings (Setup) puts the saved ones on it", "warn")
 
-    def _arm_bounds(self) -> tuple[int, int] | None:
-        """config.JOINTS' limits in counts (lo, hi) under the reference; None without joint mode and a reference."""
-        if self.mode != "joint" or self.zero_deg is None:
+    def _saved_bounds(self) -> tuple[int, int] | None:
+        """The arm's saved limits in counts (lo, hi) under the reference - the hard limit on a side not set; None
+        without a reference. Under the lock."""
+        if self.zero_deg is None:
             return None
         joint = self.joint()
-        a, b = (joint.deg_to_counts(d) for d in self.joint_config.limits_deg)
+        a, b = (joint.deg_to_counts(d) for d in self.arm.joint(self.joint_config.name).limits_deg(self.joint_config))
         return min(a, b), max(a, b)
 
     def _bounds(self, *, even_off: bool = False) -> tuple[int | None, int | None]:
-        """(lo, hi) in counts: the limits you set, None for an open side; both None while the limits are off (unless
-        `even_off`, for showing them). The arm's own range is never applied by itself: `use_arm_limits` sets it."""
+        """(lo, hi) in counts: with a reference the arm's saved limits, without one the limits set for this run (None
+        for an open side); both None while the limits are off (unless `even_off`, for showing them)."""
         if not self.limits.on and not even_off:
             return None, None
-        return self.limits.count_lo, self.limits.count_hi
+        saved = self._saved_bounds()
+        return saved if saved is not None else (self.limits.count_lo, self.limits.count_hi)
 
     def limit_view(self) -> dict[str, Any]:
-        """The limits as the page shows them: min and max in the mode's unit (None: open), and whether the arm's own
-        range can be set (joint mode with a reference)."""
+        """The limits as the page shows them: min and max in the mode's unit (None: open); `arm`: they are the arm's
+        saved limits (a reference), each side's `*_set` False where it is the hard limit (`hard`, joint degrees)."""
         with self._lock:
             lo, hi = self._bounds(even_off=True)
             low, high = (None if c is None else self.to_value(c) for c in (lo, hi))
             mn, mx = (low, high) if self._value_dir() > 0 else (high, low)
-            return {"on": self.limits.on, "min": mn, "max": mx, "arm_ready": self._arm_bounds() is not None}
+            view = {"on": self.limits.on, "min": mn, "max": mx, "arm": self.zero_deg is not None,
+                    "hard": list(self.joint_config.limits_deg), "min_set": mn is not None, "max_set": mx is not None}
+            if view["arm"]:
+                saved = self.arm.joint(self.joint_config.name)
+                # the page's min / max are the joint's in joint mode; in bench mode (motor degrees) min is the low
+                # count end, the joint's min only with sign +1
+                low_side, high_side = ("min_deg", "max_deg") if self.sign > 0 else ("max_deg", "min_deg")
+                sides = ("min_deg", "max_deg") if self.mode == "joint" else (low_side, high_side)
+                view["min_set"], view["max_set"] = (getattr(saved, s) is not None for s in sides)
+            return view
 
     def window(self) -> tuple[float | None, float | None]:
         """The travel the limits allow now, in the mode's unit; None for an open side (or the limits off)."""
@@ -476,18 +535,28 @@ class Bench:
 
     def _start_speed_limits(self) -> dict[str, float]:
         """The speed limits a card starts with, and gets on a new joint: joint_speed is start_joint_speed when given
-        (--max-joint-speed), else the joint's saved one, else DEFAULT_JOINT_SPEED - never past the joint's ceiling;
-        bench_rpm is the joint's saved one, else Limits' default: nothing carries over from the last joint."""
-        saved = self.saved.limits(self.joint_config.name) if self.saved is not None else {}
-        speed = self.start_joint_speed or saved.get("joint_speed") or DEFAULT_JOINT_SPEED
+        (--max-joint-speed), else the joint's saved one (the arm's settings) - never past the joint's ceiling;
+        bench_rpm is the joint's saved one on this machine, else Limits' default: nothing carries over from the last
+        joint."""
+        name = self.joint_config.name
+        bench = self.saved.bench_rpm(name) if self.saved is not None else None
+        speed = self.start_joint_speed or self.arm.joint(name).max_speed_dps
         return {"joint_speed": min(speed, self.joint_speed_ceiling()),
-                "bench_rpm": min(saved.get("bench_rpm", Limits.bench_rpm), BENCH_RPM_CEILING)}
+                "bench_rpm": min(bench or Limits.bench_rpm, BENCH_RPM_CEILING)}
 
     def _start_moves(self) -> tuple[dict[str, float], Profile]:
-        """The Speed per mode and the smoothing a card starts with, and gets on a new joint: the joint's saved ones,
-        else DEFAULT_SPEED and shaping.Profile's defaults (a saved value the page could not set is skipped)."""
-        saved = self.saved.moves(self.joint_config.name) if self.saved is not None else {"speed": {}, "profile": {}}
-        return {**DEFAULT_SPEED, **saved["speed"]}, Profile().with_saved(saved["profile"])
+        """The Speed per mode and the smoothing a card starts with, and gets on a new joint: joint mode's Speed and
+        the smoothing the arm's saved ones, bench mode's Speed this machine's (else DEFAULT_SPEED). A saved smoothing
+        value the dashboard would refuse keeps shaping.Profile's default, and `smoothing_problem` says so."""
+        name = self.joint_config.name
+        saved = self.arm.joint(name)
+        bench = self.saved.bench_speed(name) if self.saved is not None else None
+        values = {**saved.smoothing, "acc": saved.acc}
+        profile = Profile().with_saved(values)
+        refused = [k for k, v in values.items() if getattr(profile, k, None) != v]
+        self.smoothing_problem = (None if not refused else f"the saved {', '.join(refused)} cannot be used here: "
+                                  "the default holds (Save writes what the page shows)")
+        return {"joint": saved.speed_dps, "bench": bench or DEFAULT_SPEED["bench"]}, profile
 
     def move_speed(self) -> float:
         """The Speed the mode's moves and jogs go at when the page gives none: the joint's own, never above the cap."""
@@ -495,23 +564,18 @@ class Bench:
             return min(self.speeds[self.mode], self.speed_cap())
 
     def set_move_speed(self, speed: float) -> None:
-        """The mode's Speed for this joint (held to the cap), saved for the joint (`saved`)."""
+        """The mode's Speed for this joint (held to the cap): joint mode's a trial value until Save, bench mode's
+        saved on this machine (`saved`)."""
         if not (math.isfinite(speed) and speed > 0):
             raise Refused(f"speed {speed:g}: a speed above 0")
         with self._lock:
             self.speeds[self.mode] = min(float(speed), self.speed_cap())
-        self._save_moves()
-
-    def _save_moves(self) -> None:
-        """Keep the joint's Speed and smoothing for the next run (`saved`)."""
-        if self.saved is None:
-            return
-        with self._lock:
-            joint, speeds, profile = self.joint_config.name, dict(self.speeds), asdict(self.profile)
-        try:
-            self.saved.put_moves(joint, speeds, profile)
-        except OSError as e:
-            self.notice(f"Speed and smoothing set, but not saved for the next run: {e}", "warn")
+            bench, name, value = self.mode == "bench", self.joint_config.name, self.speeds[self.mode]
+        if bench and self.saved is not None:
+            try:
+                self.saved.put_bench_speed(name, value)
+            except OSError as e:
+                self.notice(f"Bench speed set, but not saved for the next run: {e}", "warn")
 
     def joint_speed_ceiling(self) -> float:
         """The fastest joint speed limit the page may set, deg/s: BENCH_RPM_CEILING of the motor through the joint's
@@ -562,8 +626,18 @@ class Bench:
             if (lo is not None and counts < lo) or (hi is not None and counts > hi):
                 mn, mx = self.window()
                 span = f"{'open' if mn is None else f'{mn:.2f}'} .. {'open' if mx is None else f'{mx:.2f}'}"
-                raise Refused(f"{value:g} is outside the limits ({span}); switch the limits off to go past them")
+                side = "min" if mn is not None and value < mn else "max"
+                raise Refused(f"{value:g} is outside the limits ({span}): {self._limit_hint(side)}")
             return counts, rpm
+
+    def _limit_hint(self, side: str) -> str:
+        """What the page's `side` limit ("min" / "max") is, and how to get past it. Under the lock."""
+        view = self.limit_view()
+        if not view["arm"]:
+            return "switch the limits off to go past them"
+        if view[f"{side}_set"]:
+            return f"the arm's saved {side} - × beside it (Limits) clears it to the hard limit"
+        return f"{self.joint_config.name}'s hard limit (config.JOINTS)"
 
     # --- page settings ----------------------------------------------------------------------------------------------
 
@@ -602,6 +676,7 @@ class Bench:
                 self._back_on_target()
                 self.limits = replace(self.limits, on=True, count_lo=None, count_hi=None)
                 self.microsteps = None
+                self.board_now = None
             if new_joint:   # its own speeds and smoothing: the last joint's may be far too fast for this one's gearing
                 self.limits = replace(self.limits, **self._start_speed_limits())
                 self.speeds, self.profile = self._start_moves()
@@ -620,8 +695,8 @@ class Bench:
             self.notice("Bench mode: motor degrees and RPM; your limits apply while they are on", "warn")
 
     def set_speed_limits(self, joint_speed: float | None = None, bench_rpm: float | None = None) -> None:
-        """The speed caps: joint mode's deg/s (up to joint_speed_ceiling), bench mode's RPM (up to
-        BENCH_RPM_CEILING). Both are saved for the joint (`saved`): the next run starts there."""
+        """The speed caps: joint mode's deg/s (up to joint_speed_ceiling) - a trial value until Save - and bench mode's
+        RPM (up to BENCH_RPM_CEILING), saved on this machine (`saved`): the next run starts there."""
         with self._lock:
             new = self.limits
             if joint_speed is not None:
@@ -636,15 +711,15 @@ class Bench:
                 new = replace(new, bench_rpm=float(bench_rpm))
             self.limits = new
             joint = self.joint_config.name
-        if self.saved is not None:
+        if bench_rpm is not None and self.saved is not None:
             try:
-                self.saved.put_limits(joint, new.joint_speed, new.bench_rpm)
+                self.saved.put_bench_rpm(joint, new.bench_rpm)
             except OSError as e:
-                self.notice(f"Speed limits set, but not saved for the next run: {e}", "warn")
+                self.notice(f"Bench speed limit set, but not saved for the next run: {e}", "warn")
 
     def set_profile(self, **values: Any) -> None:
         """This joint's smoothing (shaping.Profile): kind 'board' or 'scurve', curve, ease_s, rate_hz, follow_acc,
-        and acc (the board ramp). It applies to the next move or jog, and is saved for the joint (`saved`)."""
+        and acc (the board ramp). It applies to the next move or jog: a trial value until Save."""
         with self._lock:
             new = replace(self.profile, **{k: v for k, v in values.items() if k in asdict(self.profile) and v is not None})
             new.ease_s, new.rate_hz = float(new.ease_s), float(new.rate_hz)
@@ -652,7 +727,6 @@ class Bench:
             if (problem := new.problem()) is not None:
                 raise Refused(problem)
             self.profile = new
-        self._save_moves()
 
     def set_poll_period(self, ms: float) -> None:
         """How often the encoder, speed and status are read (the graph's detail): 5, 10 or 20 ms."""
@@ -695,6 +769,103 @@ class Bench:
             out[name] = None if reply is None else bytes(reply.data[1:]).hex(" ")
         return out
 
+    # --- the arm's saved settings ------------------------------------------------------------------------------------
+
+    def trial(self) -> dict[str, Any]:
+        """The page's values for what the arm's settings hold: joint mode's Speed limit and Speed (deg/s), the board
+        ramp and the S-curve."""
+        with self._lock:
+            smoothing = asdict(self.profile)
+            acc = smoothing.pop("acc")
+            return {"max_speed_dps": self.limits.joint_speed,
+                    "speed_dps": min(self.speeds["joint"], self.limits.joint_speed), "acc": acc, "smoothing": smoothing}
+
+    def saved_view(self) -> dict[str, Any]:
+        """The joint's saved settings as the page shows them: the S-curve as saved, shaping.Profile's defaults filling
+        in a field not saved (a value the dashboard cannot take shows as it is: smoothing_problem)."""
+        s = self.arm.joint(self.joint_config.name)
+        smoothing = {**asdict(Profile()), **s.smoothing}
+        smoothing.pop("acc")
+        return {"min_deg": s.min_deg, "max_deg": s.max_deg, "max_speed_dps": s.max_speed_dps, "speed_dps": s.speed_dps,
+                "acc": s.acc, "smoothing": smoothing, "board": asdict(s.board)}
+
+    def unsaved(self) -> list[str]:
+        """What the page shows that differs from the saved settings: max_speed_dps, speed_dps, acc, smoothing."""
+        trial, saved = self.trial(), self.saved_view()
+        out = [k for k in ("max_speed_dps", "speed_dps") if abs(trial[k] - saved[k]) > 1e-9]
+        return out + [k for k in ("acc", "smoothing") if trial[k] != saved[k]]
+
+    def board_diff(self) -> list[dict[str, Any]]:
+        """The board settings the board has (read) that differ from the saved ones (recorded): field, name, board,
+        saved - work mode first."""
+        with self._lock:
+            now, saved = self.board_now, self.arm.joint(self.joint_config.name).board
+        if now is None:
+            return []
+        return [{"field": f, "name": BOARD_NAMES[f], "board": now[f], "saved": getattr(saved, f)} for f in BOARD_CODES
+                if getattr(saved, f) is not None and now.get(f) is not None and now[f] != getattr(saved, f)]
+
+    @staticmethod
+    def _board_value(field_name: str, value: int | None) -> str:
+        if value is None:
+            return "not readable"
+        if field_name == "work_mode":
+            return f"{value} {WORK_MODES.get(value, '?')}"
+        if field_name == "current_ma":
+            return f"{value} mA"
+        if field_name == "holding_current":
+            return f"holding {(value + 1) * 10} %"
+        return f"{value} microsteps"
+
+    def _diff_text(self, diff: list[dict[str, Any]]) -> str:
+        return ", ".join(f"{d['name']} {self._board_value(d['field'], d['board'])} (saved "
+                         f"{self._board_value(d['field'], d['saved'])})" for d in diff)
+
+    def save_arm_settings(self) -> str:
+        """Save: the page's Speed limit, Speed, board ramp and S-curve become the joint's saved settings, with the
+        board settings read off the board now (the saved ones kept when it does not answer); written to the file at
+        once. Returns what was saved."""
+        name = self.joint_config.name
+        got = self._read_board_values()
+        changes: dict[str, Any] = self.trial()
+        if got is not None:
+            with self._lock:
+                self.board_now = got
+            changes["board"] = BoardSettings(**got)
+        t = changes
+        shape = (f"S-curve {t['smoothing']['curve']} {t['smoothing']['ease_s']:g} s" if t["smoothing"]["kind"] == "scurve"
+                 else "no S-curve")
+        board = ("board settings not read (no reply): the saved ones kept" if got is None else
+                 "board " + ", ".join(self._board_value(f, got[f]) for f in BOARD_CODES))
+        text = (f"Saved: speed limit {t['max_speed_dps']:g} °/s, speed {t['speed_dps']:g} °/s, board ramp {t['acc']}, "
+                f"{shape}; {board}")
+        try:
+            self.arm.update(name, **changes)
+        except SettingsError as e:
+            raise Refused(f"not saved: {e}") from e
+        except OSError as e:
+            self.notice(f"{text} - for this run only: the settings file could not be written ({e})", "warn")
+            return f"{text} (this run only: not written)"
+        if self.arm.path is None:
+            text += " (this run only: no settings file is written)"
+        self.notice(text)
+        return text
+
+    def write_saved_board(self) -> str:
+        """Write the saved board settings that differ from the board's own (board_diff) to the board, work mode first;
+        each write is checked (write_setting). Returns what was written."""
+        if self.board_now is None:
+            raise Refused("the board's settings are not read yet: is it answering?")
+        diff = self.board_diff()
+        if not diff:
+            return "the board has the saved settings already"
+        for d in diff:
+            self.write_setting(BOARD_CODES[d["field"]], d["saved"])
+        text = "Wrote the saved board settings: " + ", ".join(
+            f"{d['name']} {self._board_value(d['field'], d['saved'])}" for d in diff)
+        self.notice(text)
+        return text
+
     # --- shaped moves (shaping.Shaper) ------------------------------------------------------------------------------
 
     def _stop_shaper(self) -> None:
@@ -723,9 +894,11 @@ class Bench:
         if not on:
             self.notice("Limits off: nothing limits the position now - only the speed cap and STOP", "warn")
 
-    def set_limit(self, side: str, value: float | None = None, *, here: bool = False) -> None:
+    def set_limit(self, side: str, value: float | None = None, *, here: bool = False) -> str:
         """Set the min or max limit: where the motor is now (`here`), at `value` (the mode's unit), or clear it
-        (`value` None) - that side is open then."""
+        (`value` None). With a reference it is the arm's saved limit, written to the file at once (joint mode; a
+        cleared side is the hard limit); without one it is this run's (a cleared side is open). Returns what was
+        done."""
         if side not in ("min", "max"):
             raise Refused("a limit is min or max")
         with self._lock:
@@ -741,28 +914,58 @@ class Bench:
                 counts = self.value_to_counts(value)
                 if abs(counts) > INT24_MAX:
                     raise Refused(f"{value:g} is past {RANGE_NOTE}")
-            key = "count_lo" if (side == "min") == (self._value_dir() > 0) else "count_hi"
-            new = replace(self.limits, **{key: counts})
-            if new.count_lo is not None and new.count_hi is not None and new.count_lo >= new.count_hi:
-                raise Refused("the min limit must be below the max")
-            self.limits = new
+            if self.zero_deg is not None:
+                if self.mode != "joint":
+                    raise Refused("the arm's saved limits are the joint's degrees: set them in joint mode")
+                deg = None if counts is None else self.to_value(counts)
+            else:
+                key = "count_lo" if (side == "min") == (self._value_dir() > 0) else "count_hi"
+                new = replace(self.limits, **{key: counts})
+                if new.count_lo is not None and new.count_hi is not None and new.count_lo >= new.count_hi:
+                    raise Refused("the min limit must be below the max")
+                self.limits = new
+                return (f"{side} cleared: open" if counts is None else f"{side} limit set for this run"
+                        " (not saved: the joint has no reference)")
+        return self._save_limit(side, deg)
 
-    def use_arm_limits(self) -> None:
-        """Set both limits to the arm's own range (config.JOINTS), under the joint's reference. Only on request: a
-        reference never sets them by itself."""
-        with self._lock:
-            bounds = self._arm_bounds()
-            if bounds is None:
-                raise Refused("the arm's range needs joint mode and a reference: home the joint, or tell the page "
-                              "where it is")
-            self.limits = replace(self.limits, count_lo=bounds[0], count_hi=bounds[1])
-            lo, hi = self.joint_config.limits_deg
-        self.notice(f"Limits set to {self.joint_config.name}'s range: {lo:g} to {hi:g} deg")
+    def _save_limit(self, side: str, deg: float | None) -> str:
+        """The arm's saved `side` limit at `deg` (None: back to the hard limit), written to the file at once."""
+        cfg = self.joint_config
+        lo, hi = cfg.limits_deg
+        saved = self.arm.joint(cfg.name)
+        if deg is not None:
+            deg = round(deg, LIMIT_DECIMALS)
+            if not lo <= deg <= hi:
+                raise Refused(f"{deg:.2f} deg is past {cfg.name}'s hard limits {lo:g} .. {hi:g} (config.JOINTS): a "
+                              "saved limit lies inside them")
+            a, b = saved.limits_deg(cfg)
+            if (side == "min" and deg >= b) or (side == "max" and deg <= a):
+                raise Refused(f"the min limit must be below the max ({a:g} .. {b:g} now)")
+        text = (f"{side} saved: {deg:.2f}°" if deg is not None
+                else f"{side} cleared: the hard limit, {lo if side == 'min' else hi:g}°")
+        try:
+            self.arm.update(cfg.name, **{f"{side}_deg": deg})
+        except SettingsError as e:
+            raise Refused(str(e)) from e
+        except OSError as e:
+            self.notice(f"{text} for this run, but the settings file could not be written: {e}", "warn")
+            return f"{text} (this run only: not written)"
+        if self.arm.path is None:
+            text += " (this run only: no settings file is written)"
+        self.notice(text)
+        return text
 
     def _clear_user_limits(self, why: str) -> None:
         if self.limits.count_lo is not None or self.limits.count_hi is not None:
             self.limits = replace(self.limits, count_lo=None, count_hi=None)
             self.notice(f"Your limits are cleared: {why} - set them again", "warn")
+
+    def _referenced(self) -> None:
+        """Under the lock: the joint has a reference now, so the arm's saved limits apply - they replace this run's."""
+        had = self.limits.count_lo is not None or self.limits.count_hi is not None
+        self.limits = replace(self.limits, count_lo=None, count_hi=None)
+        lo, hi = self.arm.joint(self.joint_config.name).limits_deg(self.joint_config)
+        self.notice(f"The arm's saved limits apply: {lo:g} to {hi:g}°" + (" (they replace this run's)" if had else ""))
 
     def set_sign(self, sign: int, *, routine: bool = False) -> None:
         if sign not in (1, -1):
@@ -791,18 +994,26 @@ class Bench:
             joint = self.joint()
             self.zero_deg = deg - self.sign * counts / joint.counts_per_deg
             self.reference = f"set by hand: {deg:g} deg at {counts} counts"
-        self.notice(f"Reference set: {self.joint_config.name} is at {deg:g} deg now")
+            self.notice(f"Reference set: {self.joint_config.name} is at {deg:g} deg now")
+            self._referenced()
 
-    def clear_reference(self) -> None:
+    def clear_reference(self, why: str = "") -> None:
+        """No reference: angles count from the encoder's zero, and the arm's saved limits pause until one is set
+        again (`why`, when given: the notice says so)."""
         with self._lock:
+            had = self.zero_deg is not None
             self.zero_deg, self.reference = None, "not set"
+        if had:
+            self.notice(f"Reference cleared{f' ({why})' if why else ''}: the arm's saved limits pause until the joint "
+                        "is homed or its reference set", "warn")
 
     def reference_at(self, counts: int, deg: float, why: str) -> None:
         """Centre homing's result: the joint is at `deg` where the encoder reads `counts`. The encoder's zero does not
-        move, so your limits (kept in counts) stay where they are on the joint."""
+        move; the arm's saved limits apply from now."""
         with self._lock:
             self.zero_deg = deg - self.sign * counts / self.joint().counts_per_deg
             self.reference = why
+            self._referenced()
 
     def clear_switch_log(self) -> None:
         """The page's Clear: the home switch's count of changes and its last on / off angles start again."""
@@ -812,15 +1023,19 @@ class Bench:
 
     def homed(self) -> None:
         """Homing succeeded: the encoder's zero is the switch's edge - joint mode's reference is the joint's home_deg
-        there - and your limits, counted from the old zero, are cleared."""
+        there, and the arm's saved limits apply; this run's limits, counted from the old zero, are cleared (in bench
+        mode the reference too: it counted from the old zero)."""
         with self._lock:
+            self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
+            self.switch.forget_counts()
+            self._back_on_target()
             if self.mode == "joint":
                 self.zero_deg = self.joint_config.home_deg
                 self.reference = f"homed: the switch's edge is home_deg {self.joint_config.home_deg:g} deg"
-            self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
-            self._clear_user_limits("homing moved the encoder's zero")
-            self.switch.forget_counts()
-            self._back_on_target()
+                self._referenced()
+            else:
+                self.zero_deg, self.reference = None, "not set"
+                self._clear_user_limits("homing moved the encoder's zero")
 
     # --- bus replies and the safety tick (bus thread) -----------------------------------------------------------------
 
@@ -939,9 +1154,9 @@ class Bench:
             if online and self.readout.version is None and now - self._version_asked > 2.0:
                 self._version_asked = now
                 self.worker.send(self.can_id, bytes([Cmd.READ_VERSION]))
-            if online and self.microsteps is None and now - self._micro_asked > 5.0:
-                self._micro_asked = now   # a blocking read: off the bus thread
-                threading.Thread(target=self._read_microsteps, name="dashboard-microsteps", daemon=True).start()
+            if online and self.board_now is None and now - self._board_asked > 5.0:
+                self._board_asked = now   # blocking reads: off the bus thread
+                threading.Thread(target=self._read_board, name="dashboard-board-settings", daemon=True).start()
             if self._online and not online:
                 self._offline_since = last
                 self.notice(f"Board {self.can_id} stopped answering", "warn")
@@ -951,6 +1166,7 @@ class Bench:
                     self.notice("The board was silent and came back: if it lost power its encoder's zero moved, so "
                                 "the reference is cleared - home it or set it again", "warn")
                 self._clear_user_limits("the board was silent and came back (its encoder's zero may have moved)")
+                self.board_now = None    # read again: it may have restarted with other settings
                 self.switch.forget_counts()
                 self.switch.in1 = None   # its first read after the silence is no change seen
                 self._back_on_target()   # Set zero comes again (_zero_pending)
@@ -1142,7 +1358,8 @@ class Bench:
         lo, hi = self._bounds()
         bound = hi if cdir > 0 else lo
         if bound is not None and (here - bound) * cdir >= 0 and abs(bound) <= INT24_MAX:
-            return f"at the {'max' if direction > 0 else 'min'} limit (switch the limits off to go on)"
+            side = "max" if direction > 0 else "min"
+            return f"at the {side} limit ({self._limit_hint(side)})"
         return (f"at the end of {RANGE_NOTE}: Set zero here to go on (the motor does not move)"
                 + (", or Run for nonstop turning" if self.mode == "bench" else ""))
 
@@ -1317,7 +1534,9 @@ class Bench:
                 self._require_idle(ACTIONS[code])
             reply = self.worker.request(self.can_id, bytes([code]), timeout=0.5)
             if code == 0x3F:
-                self.microsteps = None   # back to the factory's 16, read again
+                with self._lock:
+                    self.microsteps = None   # back to the factory's 16, read again
+                    self.board_now = None
                 self.notice("Factory defaults restored: the board's CAN id is 1 again and its work mode CR_vFOC "
                             "(a pulse mode) - set SR_vFOC and the id again", "warn")
             if reply is None:
@@ -1334,6 +1553,10 @@ class Bench:
             return self._set_can_id(value)
         data = bytes([code]) + value.to_bytes(size, "big")
         self._status_command(data, f"set {name}", ok=(1, 2) if code == 0x83 else (1,), timeout=0.5)
+        with self._lock:
+            field_name = next((k for k, c in BOARD_CODES.items() if c == code), None)
+            if field_name is not None and self.board_now is not None:
+                self.board_now = {**self.board_now, field_name: value}
         if code == 0x84:
             with self._lock:
                 self.microsteps = value
@@ -1387,6 +1610,10 @@ class Bench:
             raw = bytes(reply.data[1:])
             value = None if raw == b"\xff\xff" or not raw else int.from_bytes(raw, "big")
             out[f"{code:02X}"] = {"raw": raw.hex(" "), "value": value}
+        board = {name: out[f"{code:02X}"] for name, code in BOARD_CODES.items()}
+        if all(v is not None for v in board.values()):   # every one answered: the board's own, now
+            with self._lock:
+                self.board_now = {name: v["value"] for name, v in board.items()}
         return out
 
     def raw(self, text: str) -> dict[str, Any]:
@@ -1504,6 +1731,13 @@ class Bench:
                 "bench_rpm_ceiling": BENCH_RPM_CEILING,
                 "limits": {**self.limit_view(), "joint_speed": self.limits.joint_speed,
                            "bench_rpm": self.limits.bench_rpm},
+                "arm_settings": {
+                    "saved": self.saved_view(), "trial": self.trial(), "unsaved": self.unsaved(),
+                    "board_now": self.board_now, "board_diff": self.board_diff(),
+                    "smoothing_problem": self.smoothing_problem,
+                    "file": None if self.arm.path is None else str(self.arm.path),
+                    "uncommitted": self.arm.uncommitted(),
+                },
                 "profile": asdict(self.profile),
                 "curves": list(CURVES),
                 "shaping": self._shaper is not None,

@@ -526,6 +526,7 @@ def home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
         timeout = (hi - lo) / dps * 1.3 + 10
     else:
         timeout = _num(p, "timeout", 60, 5, 600)
+    bench.clear_reference("homing sets it again")   # it moves the encoder's zero, and the board ignores the limits
     r.columns = ["step", "result"]
     r.say(f"homing at {rpm} RPM, direction {'CCW' if direction_ else 'CW'} - press STOP if it heads the wrong way")
     seq = bench.send_home(trigger, direction_, rpm, end_limit, hm_mode)
@@ -654,6 +655,7 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
     max_search = _num(p, "max_search", hi - lo + 10, 1, 720)
     bench.speed_to_rpm(search)   # the speed cap, before anything moves
     bench.speed_to_rpm(speed)
+    bench.clear_reference("centre homing sets it again")   # the saved limits pause: a switch past one is still found
     way, back = ("-", "+") if toward < 0 else ("+", "-")
     passes: list[tuple[str, int, int]] = []   # (leg, on, off): the encoder's count at each edge
     with bench.poll_profile(*CENTRE_POLL):
@@ -689,7 +691,7 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
                   [passes[1][0], "on", round(on2, 3)], [passes[1][0], "off", round(off2, 3)],
                   ["middle", "home_deg", cfg.home_deg]]
     r.summary.append(f"Homed at the middle of the switch: {cfg.home_deg:g} deg (config's home_deg). Joint mode is "
-                     "referenced; the encoder's zero and your limits did not move.")
+                     "referenced, and the arm's saved limits apply; the encoder's zero did not move.")
     r.summary.append(f"Toward {way} it turns on at {on1:.2f} and off at {off1:.2f}; toward {back}, on at {on2:.2f} "
                      f"and off at {off2:.2f} deg. Hysteresis: {abs(off2 - on1):.2f} and {abs(off1 - on2):.2f} deg.")
     r.summary.append(f"The board's edge homing toward {way} would stop near {on1:.2f} deg, "

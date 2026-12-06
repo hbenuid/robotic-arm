@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import subprocess
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator
@@ -14,6 +15,7 @@ from typing import Any
 import can
 import pytest
 
+from robotic_arm import settings
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import bench as bench_module
 from robotic_arm.dashboard import bus as bus_module
@@ -22,10 +24,11 @@ from robotic_arm.dashboard import saved as saved_module
 from robotic_arm.dashboard.bench import Bench, Refused
 from robotic_arm.dashboard.bus import describe
 from robotic_arm.dashboard.rig import Rig
-from robotic_arm.dashboard.saved import SavedJoints
+from robotic_arm.dashboard.saved import ArmSettingsFile, SavedJoints
 from robotic_arm.dashboard.shaping import Profile
 from robotic_arm.fake import FakeBoard, FakeBoards
 from robotic_arm.motor_driver import INT24_MAX, Cmd, MotorDriver
+from robotic_arm.settings import BoardSettings
 
 ELBOW = 3
 
@@ -131,12 +134,10 @@ def test_the_switch_zone_reads_on_in1_and_homing_zeroes_at_its_edge(channel):
 
 def test_joint_mode_checks_every_move_before_sending(bench, sim):
     bench.check(150, 5, 2)                               # no reference, no limit set: open (from the encoder's zero)
-    bench.set_reference(0.0)
-    bench.check(150, 5, 2)                               # a reference sets no limit by itself
-    bench.use_arm_limits()
+    bench.set_reference(0.0)                             # a reference: the arm's saved limits (here: none, the hard ones)
     bench.enable(True)
     with pytest.raises(Refused, match="outside the limits"):
-        bench.move_to(150, 5, 2)                         # the arm's 144, once asked for
+        bench.move_to(150, 5, 2)                         # the arm's 144
     with pytest.raises(Refused, match="cap"):
         bench.move_to(5, 61, 2)                          # past the 60 deg/s cap
     bench.set_speed_limits(joint_speed=10)
@@ -155,8 +156,7 @@ def test_joint_mode_checks_every_move_before_sending(bench, sim):
 
 
 def test_limits_off_means_free_movement(bench, sim):
-    bench.set_reference(0.0)
-    bench.use_arm_limits()
+    bench.set_reference(0.0)                             # the arm's limits apply: the hard ones, nothing saved
     with pytest.raises(Refused, match="outside the limits"):
         bench.check(150, 5, 2)
     bench.set_limits_on(False)
@@ -169,25 +169,41 @@ def test_limits_off_means_free_movement(bench, sim):
         bench.check(150, 5, 2)
 
 
-def test_the_arm_range_is_set_only_on_request_and_every_side_clears_to_open(bench, sim):
-    with pytest.raises(Refused, match="reference"):
-        bench.use_arm_limits()                           # no reference: the arm's range has no place yet
-    bench.set_reference(0.0)
-    view = bench.limit_view()
-    assert (view["min"], view["max"], view["arm_ready"]) == (None, None, True)   # the reference set nothing
-    bench.use_arm_limits()
-    lo, hi = bench.joint_config.limits_deg
-    view = bench.limit_view()
-    assert view["min"] == pytest.approx(lo, abs=0.01) and view["max"] == pytest.approx(hi, abs=0.01)
-    bench.set_limit("max", 30.0)                         # a typed value replaces it
-    assert bench.limit_view()["max"] == pytest.approx(30.0, abs=0.01)
-    bench.set_limit("min", None)                         # cleared: open, not back to the arm's
-    bench.set_limit("max", None)
-    assert (bench.limit_view()["min"], bench.limit_view()["max"]) == (None, None)
-    bench.check(lo - 20, 5, 2)                           # past the arm's range: allowed, nothing set
-    bench_mode(bench)
-    with pytest.raises(Refused, match="joint mode"):
-        bench.use_arm_limits()
+def test_with_a_reference_the_limits_are_the_arms_saved_ones_written_at_once(channel, sim, tmp_path):
+    path = tmp_path / "arm_settings.json"
+    settings.save(settings.defaults(), path)
+    with bench_on(channel, joint_speed=60.0, arm_settings=ArmSettingsFile.open(path)) as b:
+        wait_until(lambda: b.readout.counts is not None and zeroed(b))
+        assert "for this run" in b.set_limit("max", 30.0)   # no reference: this run's own, not saved
+        assert settings.load(path).joint("elbow_pitch").max_deg is None
+        b.set_reference(0.0)                             # the saved ones apply: nothing saved, the hard limits
+        view = b.limit_view()
+        assert view["arm"] and not view["min_set"] and not view["max_set"]
+        assert (view["min"], view["max"]) == pytest.approx((-47.0, 144.0), abs=0.01)   # the run's 30 is gone
+        assert any("they replace this run's" in n["text"] for n in b.notices)
+        assert b.set_limit("min", here=True) == "min saved: 0.00°"   # where the joint is, in the file at once
+        assert b.set_limit("max", 100.123) == "max saved: 100.12°"
+        saved = settings.load(path).joint("elbow_pitch")
+        assert (saved.min_deg, saved.max_deg) == (0.0, 100.12)
+        with pytest.raises(Refused, match="saved max"):
+            b.check(110, 5, 2)
+        with pytest.raises(Refused, match="hard limits"):
+            b.set_limit("min", -50.0)                    # a saved limit lies inside the hard ones
+        with pytest.raises(Refused, match="below the max"):
+            b.set_limit("min", 100.5)
+        assert b.set_limit("max", None) == "max cleared: the hard limit, 144°"   # ×: back to the hard limit
+        assert settings.load(path).joint("elbow_pitch").max_deg is None
+        with pytest.raises(Refused, match="hard limit"):
+            b.check(150, 5, 2)
+        b.set_mode("bench")
+        with pytest.raises(Refused, match="joint mode"):
+            b.set_limit("max", 90.0)                     # they are the joint's degrees
+        assert b.limit_view()["arm"]                     # ... and still apply, in motor degrees
+        b.set_mode("joint")
+        b.clear_reference()                              # no reference: the saved limits pause
+        assert not b.limit_view()["arm"]
+        b.check(150, 5, 2)
+        assert any("saved limits pause" in n["text"] for n in b.notices)
 
 
 def test_limits_set_here_follow_the_position_not_the_units(bench, sim):
@@ -197,7 +213,8 @@ def test_limits_set_here_follow_the_position_not_the_units(bench, sim):
     wait_until(lambda: bench.readout.counts == 0x1000)
     bench.set_limit("max", here=True)                    # 90 deg of the motor
     bench.set_limit("min", -45.0)
-    assert bench.limit_view() == {"on": True, "min": -45.0, "max": 90.0, "arm_ready": False}
+    assert bench.limit_view() == {"on": True, "min": -45.0, "max": 90.0, "arm": False, "hard": [-47.0, 144.0],
+                                  "min_set": True, "max_set": True}
     with pytest.raises(Refused, match="outside the limits"):
         bench.check(100, 60, 2)
     with pytest.raises(Refused, match="at the max limit"):
@@ -211,8 +228,9 @@ def test_limits_set_here_follow_the_position_not_the_units(bench, sim):
     assert view["min"] == pytest.approx(-0x1000 / cpd) and view["max"] == pytest.approx(0x800 / cpd)   # sign -1
     bench.set_zero()                                     # the encoder's zero moves: the limits move with it
     assert bench.limits.count_hi == 0 and bench.limits.count_lo == round(-45 / 360 * 0x4000) - 0x1000
-    bench.homed()                                        # homing moves the zero by an unknown amount: cleared
-    assert bench.limits.count_lo is None and bench.limits.count_hi is None
+    bench.homed()                                        # homing moves the zero by an unknown amount: cleared,
+    assert bench.limits.count_lo is None and bench.limits.count_hi is None   # and the arm's saved limits apply
+    assert bench.limit_view()["arm"]
 
 
 def test_bench_mode_speed_cap(bench, sim):
@@ -258,107 +276,150 @@ def bench_on(channel: str, joint: str = "elbow_pitch", **kwargs: Any) -> Generat
         can.close()
 
 
-def test_each_joints_speed_limits_are_saved_and_come_back_on_the_next_run(channel, tmp_path):
-    path = tmp_path / "dashboard.json"
-    with bench_on(channel, saved=SavedJoints(path)) as first:
-        assert first.speed_cap() == bench_module.DEFAULT_JOINT_SPEED == 50   # none saved: the default
-        first.set_speed_limits(joint_speed=200, bench_rpm=300)
-        first.select("wrist_roll", ELBOW)                # another joint: its own limits (none yet: the defaults)
-        assert first.speed_cap() == bench_module.DEFAULT_JOINT_SPEED
-        assert first.limits.bench_rpm == 60              # not the elbow's 300: nothing carries over
-        first.set_speed_limits(joint_speed=2000)
-        first.select("elbow_pitch", ELBOW)               # back: the elbow's own 200
-        assert first.speed_cap() == 200
-    assert json.loads(path.read_text()) == {"move_settings": {}, "speed_limits": {
-        "elbow_pitch": {"joint_speed": 200.0, "bench_rpm": 300.0},
-        "wrist_roll": {"joint_speed": 2000.0, "bench_rpm": 60.0}}}
-    with bench_on(channel, "wrist_roll", saved=SavedJoints(path)) as again:   # the next run reads the file
-        assert again.speed_cap() == 2000
-        again.set_mode("bench")
-        assert again.speed_cap() == 60
-    with bench_on(channel, "wrist_roll", joint_speed=60.0, saved=SavedJoints(path)) as given:
+def test_each_joint_starts_at_its_saved_speed_limit_speed_and_smoothing(channel):
+    arm = ArmSettingsFile(settings.defaults()
+                          .with_joint("elbow_pitch", max_speed_dps=200.0, speed_dps=12.0, acc=100,
+                                      smoothing={"kind": "scurve", "ease_s": 1.0})
+                          .with_joint("wrist_roll", max_speed_dps=2000.0, speed_dps=30.0, acc=200))
+    with bench_on(channel, arm_settings=arm) as b:
+        assert (b.speed_cap(), b.move_speed()) == (200, 12)
+        assert (b.profile.kind, b.profile.ease_s, b.profile.acc) == ("scurve", 1.0, 100)
+        assert b.unsaved() == []
+        b.select("wrist_roll", ELBOW)                    # another joint: its own, nothing carried over
+        assert (b.speed_cap(), b.move_speed(), b.profile) == (2000, 30, Profile(acc=200))
+        b.set_mode("bench")
+        assert (b.speed_cap(), b.move_speed()) == (60, bench_module.DEFAULT_SPEED["bench"])   # bench: this machine's
+    with bench_on(channel, "wrist_roll", joint_speed=60.0, arm_settings=arm) as given:
         assert given.speed_cap() == 60                   # --max-joint-speed: every joint's start, whatever is saved
+        assert given.unsaved() == ["max_speed_dps"]
     assert server.parse_args([]).max_joint_speed is None
+    with bench_on(channel) as plain:                     # a Bench given no file: settings.defaults()
+        assert (plain.speed_cap(), plain.move_speed()) == (bench_module.DEFAULT_JOINT_SPEED, 5.0)
 
 
-def test_a_saved_speed_limit_is_held_to_the_joints_ceiling_and_a_bad_one_skipped(channel, tmp_path):
+def test_trial_values_are_marked_and_save_writes_them_with_the_board_settings(channel, sim, tmp_path):
+    path = tmp_path / "arm_settings.json"
+    settings.save(settings.defaults(), path)
+    with bench_on(channel, arm_settings=ArmSettingsFile.open(path)) as b:
+        wait_until(lambda: b.board_now is not None)      # read off the board when it came on
+        assert b.board_now == {"work_mode": 5, "current_ma": 1600, "microsteps": 16, "holding_current": 4}
+        b.set_speed_limits(joint_speed=80)
+        b.set_move_speed(20)
+        b.set_profile(kind="scurve", acc=9)
+        assert b.unsaved() == ["max_speed_dps", "speed_dps", "acc", "smoothing"]
+        assert b.card()["unsaved"]
+        assert settings.load(path).joint("elbow_pitch").max_speed_dps == 50   # nothing written yet
+        text = b.save_arm_settings()
+        assert text.startswith("Saved: speed limit 80 °/s, speed 20 °/s, board ramp 9, S-curve smoothstep 0.6 s")
+        assert "board 5 SR_vFOC, 1600 mA, 16 microsteps, holding 50 %" in text
+        saved = settings.load(path).joint("elbow_pitch")
+        assert (saved.max_speed_dps, saved.speed_dps, saved.acc, saved.smoothing["kind"]) == (80, 20, 9, "scurve")
+        assert saved.board == BoardSettings(work_mode=5, current_ma=1600, holding_current=4, microsteps=16)
+        assert b.unsaved() == [] and not b.card()["unsaved"]
+        assert settings.load(path).joint("wrist_roll") == settings.JointSettings()   # the other joints untouched
+        b.set_mode("bench")
+        b.set_move_speed(90)                             # bench mode's Speed: not the arm's
+        assert b.unsaved() == []
+    with bench_on(channel, arm_settings=ArmSettingsFile(settings.load(path))) as again:   # the next run starts there
+        assert (again.speed_cap(), again.move_speed(), again.profile.kind) == (80, 20, "scurve")
+
+
+def test_the_boards_own_settings_are_compared_with_the_saved_and_written_only_on_request(channel, sim):
+    arm = ArmSettingsFile(settings.defaults().with_joint("elbow_pitch", board=BoardSettings(current_ma=2000)))
+    with bench_on(channel, arm_settings=arm) as b:
+        wait_until(lambda: b.board_now is not None)
+        assert b.board_diff() == [{"field": "current_ma", "name": "working current", "board": 1600, "saved": 2000}]
+        assert b.card()["board_differs"]
+        assert any("differ from the arm's saved ones: working current 1600 mA (saved 2000 mA)" in n["text"]
+                   for n in b.notices)
+        assert frames(sim, 0x83) == []                   # told, not written
+        assert b.write_saved_board() == "Wrote the saved board settings: working current 2000 mA"
+        assert frames(sim, 0x83)[-1][1:3] == (2000).to_bytes(2, "big")
+        assert b.board_diff() == [] and b.write_saved_board() == "the board has the saved settings already"
+        b.write_setting(0x84, 32)                        # a setting the saved ones do not record: no difference
+        assert b.board_now is not None and b.board_now["microsteps"] == 32 and b.board_diff() == []
+
+
+def test_bench_mode_values_stay_this_machines_and_an_older_files_joint_values_are_left_out(channel, tmp_path):
     path = tmp_path / "dashboard.json"
-    path.write_text(json.dumps({"speed_limits": {
-        "elbow_pitch": {"joint_speed": 5000, "bench_rpm": 0},           # past the elbow's 266.7 deg/s; not a limit
-        "wrist_roll": {"joint_speed": "fast", "bench_rpm": 90}, "shoulder_pitch": 5}}))
-    saved = SavedJoints(path)
-    assert saved.problem is None
-    assert saved.limits("wrist_roll") == {"bench_rpm": 90.0}
-    assert saved.limits("shoulder_pitch") == {}
-    with bench_on(channel, saved=saved) as b:
-        assert b.speed_cap() == pytest.approx(b.joint_speed_ceiling())
-        assert b.limits.bench_rpm == 60                  # the default: 0 was skipped
+    path.write_text(json.dumps({"speed_limits": {"elbow_pitch": {"joint_speed": 200, "bench_rpm": 300},
+                                                 "wrist_roll": {"bench_rpm": "fast"}},
+                                "move_settings": {"elbow_pitch": {"speed": {"joint": 12, "bench": 40},
+                                                                  "profile": {"acc": 100}}}}))
+    with bench_on(channel, saved=SavedJoints(path)) as b:
+        assert b.speed_cap() == bench_module.DEFAULT_JOINT_SPEED   # the file's joint values are the arm's now
+        b.set_mode("bench")
+        assert (b.speed_cap(), b.move_speed()) == (300, 40)
+        b.set_speed_limits(bench_rpm=500)
+        b.set_move_speed(250)
+        b.set_mode("joint")
+        b.set_speed_limits(joint_speed=100)              # joint mode's: a trial value, not this machine's
+    assert json.loads(path.read_text()) == {"speed_limits": {"elbow_pitch": {"bench_rpm": 500.0}},
+                                            "move_settings": {"elbow_pitch": {"speed": {"bench": 250.0}}}}
     path.write_text("{not json")
     broken = SavedJoints(path)
-    assert broken.limits("elbow_pitch") == {} and "unreadable" in (broken.problem or "")
-    broken.put_limits("elbow_pitch", 20, 60)             # the page's next limit writes the file afresh
-    assert SavedJoints(path).limits("elbow_pitch") == {"joint_speed": 20.0, "bench_rpm": 60.0}
+    assert broken.bench_rpm("elbow_pitch") is None and "unreadable" in (broken.problem or "")
+    broken.put_bench_rpm("elbow_pitch", 90)              # the page's next change writes the file afresh
+    assert SavedJoints(path).bench_rpm("elbow_pitch") == 90
     assert sorted(p.name for p in tmp_path.iterdir()) == ["dashboard.json"]   # the temporary file replaced it
 
 
-def test_a_speed_limit_the_file_cannot_take_still_applies_and_says_so(channel, tmp_path):
-    (tmp_path / "blocker").write_text("")                # a file where the settings folder should be
-    with bench_on(channel, saved=SavedJoints(tmp_path / "blocker" / "dashboard.json")) as b:
-        b.set_speed_limits(joint_speed=100)
-        assert b.speed_cap() == 100
-        b.set_move_speed(20)
-        assert b.move_speed() == 20
-        assert any("Speed limits set, but not saved" in n["text"] for n in b.notices)
-        assert any("Speed and smoothing set, but not saved" in n["text"] for n in b.notices)
-
-
-def test_each_joint_keeps_its_own_speed_and_smoothing_and_gets_them_back_on_the_next_run(channel, tmp_path):
-    path = tmp_path / "dashboard.json"
-    with bench_on(channel, saved=SavedJoints(path)) as first:
-        assert first.move_speed() == bench_module.DEFAULT_SPEED["joint"] and first.profile == Profile()
-        first.set_move_speed(12)
-        first.set_profile(kind="scurve", ease_s=1.0, acc=100)
-        first.set_mode("bench")
-        assert first.move_speed() == bench_module.DEFAULT_SPEED["bench"]   # one Speed per mode
-        first.set_move_speed(40)
-        first.set_mode("joint")
-        first.select("wrist_roll", ELBOW)                # another joint: its own (none yet: the defaults) ...
-        assert first.move_speed() == bench_module.DEFAULT_SPEED["joint"] and first.profile == Profile()
-        first.set_move_speed(30)
-        first.set_profile(acc=200)
-        first.select("elbow_pitch", ELBOW)               # ... and back: the elbow's own
-        assert first.move_speed() == 12
-        assert (first.profile.kind, first.profile.ease_s, first.profile.acc) == ("scurve", 1.0, 100)
-    moves = json.loads(path.read_text())["move_settings"]
-    assert moves["elbow_pitch"] == {"speed": {"joint": 12.0, "bench": 40.0}, "profile": {
-        "kind": "scurve", "curve": "smoothstep", "ease_s": 1.0, "rate_hz": 50.0, "follow_acc": 240, "acc": 100}}
-    assert moves["wrist_roll"]["speed"] == {"joint": 30.0, "bench": 60.0} and moves["wrist_roll"]["profile"]["acc"] == 200
-    with bench_on(channel, saved=SavedJoints(path)) as again:   # the next run: the elbow's back
-        assert again.move_speed() == 12 and again.profile.acc == 100 and again.profile.kind == "scurve"
-        again.set_mode("bench")
-        assert again.move_speed() == 40
-
-
-def test_the_speed_is_held_to_the_cap_and_a_bad_saved_setting_skipped(channel, tmp_path):
-    path = tmp_path / "dashboard.json"
-    path.write_text(json.dumps({"move_settings": {"elbow_pitch": {
-        "speed": {"joint": -1, "bench": 90},
-        "profile": {"kind": "jerky", "curve": 5, "ease_s": 2, "rate_hz": True, "follow_acc": 120.5, "acc": 300}}}}))
-    with bench_on(channel, saved=SavedJoints(path)) as b:
-        assert b.move_speed() == bench_module.DEFAULT_SPEED["joint"]   # -1 skipped
-        assert b.profile == Profile(ease_s=2.0)          # the one good value kept, the rest the defaults
+def test_a_value_the_files_cannot_take_holds_for_the_run_and_says_so(channel, sim, tmp_path):
+    (tmp_path / "blocker").write_text("")                # a file where the folder should be
+    arm = ArmSettingsFile(settings.defaults(), tmp_path / "blocker" / "arm_settings.json")
+    with bench_on(channel, saved=SavedJoints(tmp_path / "blocker" / "dashboard.json"), arm_settings=arm) as b:
+        wait_until(lambda: b.readout.counts is not None and zeroed(b))
         b.set_mode("bench")
-        assert b.move_speed() == 60                      # the saved 90, held to the 60 RPM cap
-        b.set_speed_limits(bench_rpm=200)
-        assert b.move_speed() == 90                      # back up to it with the cap
-        b.set_move_speed(1000)
-        assert b.move_speed() == 200                     # held to the cap
-        for bad in (0, float("nan")):
-            with pytest.raises(Refused):
-                b.set_move_speed(bad)
-        with pytest.raises(Refused, match="board ramp"):
-            b.set_profile(acc=256)
-        assert b.profile.acc == bench_module.config.DEFAULT_ACC
+        b.set_speed_limits(bench_rpm=100)
+        assert b.speed_cap() == 100
+        assert any("Bench speed limit set, but not saved" in n["text"] for n in b.notices)
+        b.set_mode("joint")
+        b.set_reference(0.0)
+        assert "this run only: not written" in b.set_limit("max", 50.0)
+        assert b.limit_view()["max"] == pytest.approx(50.0, abs=0.01)   # it holds for this run
+        assert "this run only: not written" in b.save_arm_settings()
+
+
+def test_a_saved_smoothing_the_dashboard_cannot_take_keeps_the_default_and_says_so(channel):
+    arm = ArmSettingsFile(settings.defaults().with_joint("elbow_pitch", smoothing={"curve": "jerky", "ease_s": 2.0}))
+    with bench_on(channel, arm_settings=arm) as b:
+        assert b.profile == Profile(ease_s=2.0)          # the one good value kept, the curve the default
+        assert "curve" in (b.smoothing_problem or "")
+        assert b.unsaved() == ["smoothing"]              # what the page holds is not what is saved: Save mends it
+
+
+def test_a_simulated_run_reads_the_arms_settings_and_writes_nothing(monkeypatch, tmp_path):
+    path = tmp_path / "arm_settings.json"
+    settings.save(settings.defaults().with_joint("elbow_pitch", max_deg=100.0), path)
+    monkeypatch.setattr(settings, "DEFAULT_PATH", path)
+    fake = ArmSettingsFile.open(write=False)
+    assert fake.joint("elbow_pitch").max_deg == 100.0 and fake.path is None
+    fake.update("elbow_pitch", max_deg=90.0)
+    assert settings.load(path).joint("elbow_pitch").max_deg == 100.0
+    path.write_text("{}")
+    with pytest.raises(SystemExit, match="cannot be used"):   # no dashboard without the arm's limits
+        server.main(["--fake", "--no-browser", "--no-scan", "--port", "0"])
+
+
+def test_the_page_says_when_the_saved_file_is_not_committed(tmp_path, monkeypatch):
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c",
+                        "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                       cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    path = tmp_path / "arm_settings.json"
+    settings.save(settings.defaults(), path)
+    git("add", "arm_settings.json")
+    git("commit", "-qm", "settings")
+    monkeypatch.setattr(saved_module, "GIT_CHECK_S", 0.05)
+    arm = ArmSettingsFile.open(path)
+    wait_until(lambda: arm.uncommitted() is False)
+    arm.update("elbow_pitch", max_deg=100.0)
+    wait_until(lambda: arm.uncommitted() is True)        # saved, not committed yet
+    git("commit", "-qam", "limit")
+    wait_until(lambda: arm.uncommitted() is False)       # committed by hand: the page's line goes
+    assert ArmSettingsFile(settings.defaults()).uncommitted() is None   # a file not written: not known
 
 
 def test_the_saved_limits_live_in_this_machines_settings_folder(monkeypatch, tmp_path):
@@ -372,7 +433,6 @@ def test_the_saved_limits_live_in_this_machines_settings_folder(monkeypatch, tmp
 
 
 def test_a_constant_speed_run_is_bench_modes_only_and_stops_at_a_limit(bench, sim):
-    bench.set_reference(0)
     with pytest.raises(Refused, match="bench mode"):
         bench.run(False, 30, 2)
     bench_mode(bench)
@@ -695,7 +755,7 @@ def test_a_shaped_move_ends_when_the_board_settles_short(bench, sim):
 
 def test_microsteps_scale_every_speed_sent(bench, sim):
     sim.boards[ELBOW].params[0x84] = bytes([128])
-    bench.microsteps, bench._micro_asked = None, 0.0
+    bench.microsteps, bench.board_now, bench._board_asked = None, None, 0.0
     wait_until(lambda: bench.microsteps == 128)          # read from the board by itself
     assert bench.speed_factor == 0.125                   # 9.1: at 128 a speed value of 1200 runs 150 RPM
     bench.set_reference(0.0)
@@ -884,8 +944,9 @@ def test_homing_references_joint_mode_and_the_switch_zone_finds_home(bench):
 def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     bench.enable(True)
     move_with_the_page_on(bench, -50, 30)                # inside the fake's zone (-41 .. -61): off it first
-    bench.set_limit("max", 100.0)                        # your limits are kept in counts: centre homing keeps them
-    lo, hi = sim.boards[ELBOW].switch_zone               # the shaft's counts; the encoder's zero is the shaft's
+    bench.set_reference(-50.0)                           # a reference: the saved limits apply, and a saved min of
+    bench.arm.update("elbow_pitch", min_deg=-20.0)       # -20 leaves the switch outside them - homing clears the
+    lo, hi = sim.boards[ELBOW].switch_zone               # reference while it runs; the encoder's zero is the shaft's
     r = run(bench, "centre", toward=-1, trigger=0, search_speed=30, speed=10, acc=250, timeout=30)
     assert r.status == "done", r.error
     middle = (lo + hi) / 2                               # -51 deg of the joint from the shaft's zero
@@ -895,8 +956,8 @@ def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     on1, off1, on2, off2 = (row[2] for row in r.rows[:4])
     assert (on1, off1, on2, off2) == pytest.approx((-31, -51, -51, -31), abs=0.3)   # the zone's ends, no hysteresis
     assert bench.reference.startswith("centre homed")
-    assert bench.limit_view()["max"] == pytest.approx(100 + 10, abs=0.1)    # the same spot, now in the joint's angles
-    #                                                    (the middle, from four sampled edges, varies by a few 0.01 deg)
+    assert any("Reference cleared (centre homing sets it again)" in n["text"] for n in bench.notices)
+    assert bench.limit_view()["arm"] and bench.limit_view()["min"] == pytest.approx(-20.0, abs=0.01)   # back on
     assert any("centre homing" in f for f in bench.findings)
     card = bench.card()                                  # what the Homing tab shows of it
     assert card["homed"] and card["test"]["kind"] == "centre" and card["test"]["status"] == "done"
@@ -967,7 +1028,8 @@ def move_with_the_page_on(bench: Bench, value: float, speed: float, timeout: flo
 
 
 def test_the_home_switchs_changes_are_counted_with_the_joints_angle_at_each(bench):
-    bench.set_reference(0.0)                             # the fake's zone: home_deg (-41) on down 20 deg
+    bench.set_reference(0.0)                             # the fake's zone: home_deg (-41) on down 20 deg,
+    bench.set_limits_on(False)                           # past the hard -47
     bench.enable(True)
     wait_until(lambda: bench.card()["switch_on"] is False)
     assert bench.card()["switch_changes"] == 0 and bench.card()["switch_on_at"] is None
@@ -1303,7 +1365,9 @@ def test_the_server_needs_its_token_and_a_local_host(rig):
         assert post({"action": "ping"}) == {"ok": True}
         refused = post({"action": "move", "value": 1, "speed": 100, "acc": 2})
         assert refused["ok"] is False and "cap" in refused["error"]
-        assert post({"action": "limit", "side": "max", "value": 5}) == {"ok": True}
+        assert post({"action": "limit", "side": "max", "value": 5})["ok"] is True
+        saved = post({"action": "save_settings"})
+        assert saved["ok"] is True and saved["message"].startswith("Saved: speed limit")
         assert post({"action": "limits_on", "on": False}) == {"ok": True}
         assert rig.bench().limit_view()["on"] is False
         assert post({"action": "nonsense"})["ok"] is False

@@ -9,6 +9,7 @@ import pytest
 from can import CanOperationError
 from conftest import REPLY_S
 
+from robotic_arm import settings
 from robotic_arm.arm import ESTOP_TIMEOUT_S, Arm
 from robotic_arm.config import JOINTS
 from robotic_arm.joint import JointLimits, LimitError
@@ -17,7 +18,7 @@ from robotic_arm.motor_driver import Cmd
 
 @pytest.fixture
 def arm(can, fake):
-    return Arm(can)
+    return Arm(can, settings=settings.defaults())   # not the repo's file: its values change as the arm is tuned
 
 
 def test_every_joint_of_the_table_is_mapped(arm):
@@ -51,9 +52,31 @@ def test_the_priority_stop_is_v1_0_9s_form(arm, fake):
     assert {fake.sent_to(i)[-1][:2] for i in range(1, 7)} == {b"\xf7\x01"}
 
 
+def test_an_arm_checks_its_moves_against_the_repos_saved_settings_by_default(can, monkeypatch, tmp_path):
+    path = tmp_path / "arm_settings.json"
+    settings.save(settings.defaults().with_joint("elbow_pitch", max_deg=10.0), path)
+    monkeypatch.setattr(settings, "DEFAULT_PATH", path)
+    arm = Arm(can)
+    assert arm.joints["elbow_pitch"].limits().max_deg == 10.0
+    with pytest.raises(LimitError):
+        arm.move_joints({"elbow_pitch": 20.0}, 10.0, 2)
+    path.write_text("{}")
+    with pytest.raises(settings.SettingsError):
+        Arm(can)                                         # a broken file: no arm without its limits
+
+
+def test_move_joints_given_no_speed_or_ramp_takes_each_joints_saved_ones(can, fake):
+    saved = settings.defaults().with_joint("elbow_pitch", speed_dps=16.0, acc=9)
+    arm = Arm(can, settings=saved)
+    arm.request_all(bytes([Cmd.ENABLE, 1]))
+    assert arm.move_joints({"elbow_pitch": -40.0}) == {"elbow_pitch": True}
+    sent = fake.sent_to(3)[-1]
+    assert sent[1:3] == (60).to_bytes(2, "big") and sent[3] == 9   # 16 deg/s at 22.5:1 = 60 RPM, acc 9
+
+
 def test_an_unmapped_joint_is_skipped_and_refused(can, fake):
     joints = [replace(j, can_id=None) if j.name == "wrist_roll" else j for j in JOINTS]
-    arm = Arm(can, joints)
+    arm = Arm(can, joints, settings=settings.defaults())
     assert "wrist_roll" not in arm.emergency_stop()
     assert not fake.sent_to(6)
     with pytest.raises(ValueError):
@@ -62,7 +85,7 @@ def test_an_unmapped_joint_is_skipped_and_refused(can, fake):
 
 def test_two_joints_cannot_share_a_can_id(can):
     with pytest.raises(ValueError):
-        Arm(can, [replace(j, can_id=1) for j in JOINTS[:2]])
+        Arm(can, [replace(j, can_id=1) for j in JOINTS[:2]], settings=settings.defaults())
 
 
 def test_collect_returns_each_reply_with_its_timestamp(arm, fake):

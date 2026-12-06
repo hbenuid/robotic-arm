@@ -20,7 +20,17 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
 - `src/robotic_arm/` is the package (hatchling, `packages = ["src/robotic_arm"]`). It imports nothing outside
   itself but python-can and pyserial: other projects install it (`uv add --editable`), so keep it that way.
 - Layers, each calling only those below it: `can_interface` → `motor_driver` → `joint` → `arm`; `config` holds the
-  arm's constants, `fake` simulates boards. The dashboard (`dashboard/`) sits on top.
+  arm's constants, `settings` the arm's saved settings, `fake` simulates boards. The dashboard (`dashboard/`) sits on
+  top.
+- The arm's saved settings (`settings.py`, `arm_settings.json` beside it, committed) are what every program that
+  drives the arm uses: each joint's position limits inside the hard ones, top and normal speed, board ramp, S-curve
+  and board settings. `Arm` loads the file by default and every move is checked against it; a caller's `JointLimits`
+  narrow it, never widen it. The dashboard writes it - Min / Max here at once once the joint has a reference, the rest
+  with Save (the user's choice: trial values on the page until then) - in the checkout it runs from, so a session that
+  runs the dashboard from its worktree saves there. Like `config.py`, `settings.py` imports only the standard library
+  and `config` (`tests/test_settings.py` checks), and a test never reads the real file for its values: it passes
+  `settings.defaults()` or writes its own under `tmp_path`. `to_json` writes the file (one entry a line); a hand edit
+  keeps that form (the test compares).
 - The dashboard (`dashboard/`): `bus.py` is the only code there that touches the CAN bus, on its own thread (a
   CANInterface is not thread-safe), and it never blocks for long, so a stop goes out at once; it polls every board
   and hands every reply and tick to every motor's listener. `bench.py` (one motor) owns every check and safety
@@ -33,11 +43,14 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   nothing queued before a stop goes out after it.
   Keep it that way. A new motion command goes through `Bench._start_motion`. A new code that moves the motor goes in
   `RAW_REFUSED`. The server binds 127.0.0.1 only, and checks the page's token and the Host header on every API call.
-  It uses the standard library only (`http.server`, no web framework). `saved.py` keeps each joint's speed limits,
-  Speed and smoothing between runs, in a file in the machine's settings folder: only `server.main` opens it, and a
-  Bench or Rig without `saved` keeps nothing - a test passes its own `SavedJoints(tmp_path / ...)`, never the real
-  file. Speed and smoothing are each joint's own (`Bench.speeds`, `Bench.profile`), by the user's choice: nothing
-  carries over from one joint to another, so a setting the page shows is the active motor's, held on the server.
+  It uses the standard library only (`http.server`, no web framework). `saved.py` holds the arm's settings file as
+  the page changes it (`ArmSettingsFile`: written at once, `uncommitted` asks git; `--fake` writes nothing) and bench
+  mode's speed limit and Speed per joint on this machine (`SavedJoints`, the machine's settings folder): only
+  `server.main` opens the real ones, and a Bench or Rig given none keeps the arm's in memory (`settings.defaults()`)
+  and bench mode's not at all - a test passes its own, never the real files. With a reference the limits are the
+  saved ones (`Bench._saved_bounds`), without one the run's own in counts; homing clears the reference while it runs.
+  Speed and smoothing are each joint's own (`Bench.speeds`, `Bench.profile`), by the user's choice: nothing carries
+  over from one joint to another, so a setting the page shows is the active motor's, held on the server.
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
   ratios, limits and home angles against `cad/lib/params.py` (`tests/test_config.py` checks the imports). What the
   table must match - the joints, the reductions and which way round `gear_ratio` reads (output turns per motor
@@ -47,4 +60,4 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   elbow_pitch: `cad/docs/open_issues.md`): a command or byte the version notes date goes in its docstring, and the
   driver takes either reply where the manual shows they differ.
 - An experiment's limits are its own: `JointLimits` passed in by the caller. `config.JOINTS` holds only the arm's
-  hard limits.
+  hard limits; the arm's own narrower ones are its saved settings.

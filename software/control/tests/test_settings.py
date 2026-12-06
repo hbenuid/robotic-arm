@@ -1,0 +1,110 @@
+"""robotic_arm.settings: the arm's saved settings - the repo's file, its checks, writing it back."""
+
+from __future__ import annotations
+
+import ast
+import json
+import pathlib
+
+import pytest
+
+from robotic_arm import config, settings
+from robotic_arm.settings import (
+    ArmSettings,
+    BoardSettings,
+    JointSettings,
+    SettingsError,
+)
+
+ELBOW = next(j for j in config.JOINTS if j.name == "elbow_pitch")   # 22.5:1, hard limits -47..144
+
+
+def test_the_repos_file_holds_every_joint_and_the_arm_can_take_it():
+    arm = settings.load()                                # raises on anything check() refuses
+    assert list(arm.joints) == [j.name for j in config.JOINTS]
+    for j in config.JOINTS:
+        lo, hi = arm.joint(j.name).limits_deg(j)
+        assert j.limits_deg[0] <= lo < hi <= j.limits_deg[1]   # inside the hard limits, as check() holds them
+    assert settings.DEFAULT_PATH.read_text() == settings.to_json(arm)   # written by to_json: a change is one line
+
+
+def test_settings_imports_only_the_standard_library_and_config():
+    """Like config.py: light enough for any program that reads the arm's numbers."""
+    tree = ast.parse(pathlib.Path(settings.__file__).read_text())
+    modules = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    modules |= {n.module or "." for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    assert modules <= {"__future__", "collections.abc", "dataclasses", "json", "math", "os", "pathlib", "typing",
+                       "robotic_arm.config"}
+
+
+def test_a_side_not_set_is_the_hard_limit():
+    assert JointSettings().limits_deg(ELBOW) == (-47.0, 144.0)
+    assert JointSettings(max_deg=100.0).limits_deg(ELBOW) == (-47.0, 100.0)
+
+
+def test_writing_and_reading_back_gives_the_same_settings(tmp_path):
+    arm = settings.defaults().with_joint("elbow_pitch", min_deg=-40.0, max_deg=120.5, max_speed_dps=30.0,
+                                         speed_dps=12.5, acc=7, smoothing={"kind": "scurve", "ease_s": 1.0},
+                                         board=BoardSettings(5, 1600, 4, 16))
+    path = tmp_path / "arm_settings.json"
+    settings.save(arm, path)
+    assert settings.load(path) == arm
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["arm_settings.json"]   # the temporary file replaced it
+    text = path.read_text()
+    assert '"max_deg": 120.5,' in text and '"board": {"work_mode": 5, "current_ma": 1600' in text
+
+
+@pytest.mark.parametrize(("changes", "message"), [
+    ({"min_deg": -50.0}, "inside the hard limits"),       # past the elbow's -47
+    ({"max_deg": float("nan")}, "inside the hard limits"),
+    ({"min_deg": 10.0, "max_deg": 5.0}, "below max_deg"),
+    ({"max_speed_dps": 300.0}, "1000 RPM"),               # past 1000 RPM through 22.5:1, 266.7 deg/s
+    ({"max_speed_dps": 0.0}, "max_speed_dps"),
+    ({"speed_dps": 60.0}, "at most max_speed_dps"),       # over the default 50
+    ({"acc": 256}, "acc"),
+    ({"acc": True}, "acc"),
+    ({"smoothing": {"wobble": 1}}, "no field 'wobble'"),
+    ({"smoothing": {"ease_s": "slow"}}, "smoothing.ease_s"),
+    ({"board": BoardSettings(current_ma=5000)}, "board.current_ma"),
+    ({"board": BoardSettings(work_mode=6)}, "board.work_mode"),
+])
+def test_a_value_the_arm_cannot_take_is_refused(changes, message):
+    with pytest.raises(SettingsError, match=message):
+        settings.defaults().with_joint("elbow_pitch", **changes)
+
+
+def test_every_joint_must_be_there_and_no_other():
+    joints = dict(settings.defaults().joints)
+    del joints["wrist_roll"]
+    with pytest.raises(SettingsError, match="missing"):
+        settings.check(ArmSettings(joints))
+    with pytest.raises(SettingsError, match="unknown"):
+        settings.check(ArmSettings({**settings.defaults().joints, "gripper": JointSettings()}))
+
+
+def test_a_broken_file_says_what_is_wrong_and_nothing_is_guessed(tmp_path):
+    path = tmp_path / "arm_settings.json"
+    with pytest.raises(SettingsError, match="no settings file"):
+        settings.load(path)
+    path.write_text("{not json")
+    with pytest.raises(SettingsError, match="unreadable"):
+        settings.load(path)
+    good = json.loads(settings.to_json(settings.defaults()))
+    for broken, message in [
+        ({**good, "extra": 1}, "unknown entries"),
+        ({"joints": {**good["joints"], "elbow_pitch": {**good["joints"]["elbow_pitch"], "acc": None}}}, "acc"),
+        ({"joints": {**good["joints"], "elbow_pitch": {"min_deg": None}}}, "missing"),
+        ({"joints": {**good["joints"], "elbow_pitch": {**good["joints"]["elbow_pitch"], "board": {}}}}, "board"),
+    ]:
+        path.write_text(json.dumps(broken))
+        with pytest.raises(SettingsError, match=message):
+            settings.load(path)
+    path.write_text(json.dumps(good).replace("50.0", "50"))   # a whole number where a float goes: taken as one
+    assert settings.load(path).joint("elbow_pitch").max_speed_dps == 50.0
+
+
+def test_the_board_ranges_are_the_dashboards_setting_ranges():
+    from robotic_arm.dashboard.bench import BOARD_CODES, SETTINGS
+
+    for name, code in BOARD_CODES.items():
+        assert settings.BOARD_RANGES[name] == SETTINGS[code][2:4]

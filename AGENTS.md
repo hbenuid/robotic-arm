@@ -121,6 +121,10 @@ PR. It checks and never writes (no hash gate, no snapshots, no commits). The run
 Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## Software (`software/`)
+- The arm's saved settings - each joint's limits inside the hard ones, speeds, ramps, board settings - are
+  `software/control/src/robotic_arm/arm_settings.json`, the values every program that drives the arm uses. The
+  dashboard writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
+  a branch and a pull request.
 - `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its dashboard, its own uv project; its tests
   run on python-can's virtual bus and simulated boards (`uv run pytest` there), never on the arm. Its rules — the
   layers, what other projects rely on, `config.py`'s link to the CAD, the MKS manual the bytes follow — are
