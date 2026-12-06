@@ -126,6 +126,9 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
         case "preset":
             value = b.get("value")
             return {"message": bench.set_preset(None if value in (None, "") else float(value), here=bool(b.get("here")))}
+        case "home_angle":
+            value = b.get("value")
+            return {"message": bench.set_home(None if value in (None, "") else float(value))}
         case "save_settings":
             return {"message": bench.save_arm_settings()}
         case "write_saved_board":
@@ -133,7 +136,7 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
         case "sign":
             bench.set_sign(_int(b["sign"]))
         case "reference":
-            bench.set_reference(float(b["deg"]))
+            return {"message": bench.set_reference(float(b["deg"]))}
         case "clear_reference":
             bench.clear_reference()
         case "clear_switch_log":

@@ -99,17 +99,19 @@ def test_collect_returns_each_reply_with_its_timestamp(arm, fake):
 
 def test_read_positions_turns_counts_into_joint_angles(arm, fake):
     fake.boards[3].position = 1024 * 10   # the elbow: 10 deg past its home
+    fake.boards[1].position = 16384       # base_yaw: a motor turn, 60 deg of the joint at 6:1
     samples = arm.read_positions(timeout=REPLY_S)
-    assert samples["elbow_pitch"].deg == pytest.approx(-31.0)
+    assert samples["elbow_pitch"].deg == pytest.approx(10.0)   # no home angle saved: home is 0
     assert samples["elbow_pitch"].counts == 10240
-    assert samples["base_yaw"].deg == pytest.approx(170.45)   # at its home: + is its motor's CW (config.py sign)
+    assert samples["base_yaw"].deg == pytest.approx(-60.0)   # its sign -1: + is its motor's CW (config.py sign)
 
 
-def test_move_joints_checks_every_target_before_sending_any(arm, fake):
+def test_move_joints_checks_every_target_before_sending_any(can, fake):
+    arm = Arm(can, settings=settings.defaults().with_joint("elbow_pitch", max_deg=144.0))
     arm.request_all(bytes([Cmd.ENABLE, 1]))
     sent_before = len(fake.received)
     with pytest.raises(LimitError):
-        arm.move_joints({"base_yaw": 0.0, "elbow_pitch": 150.0}, 10.0, 2)   # the elbow's limit is 144
+        arm.move_joints({"base_yaw": 0.0, "elbow_pitch": 150.0}, 10.0, 2)   # the elbow's saved limit is 144
     with pytest.raises(LimitError):
         arm.move_joints({"base_yaw": 0.0}, 10.0, 2, limits={"base_yaw": JointLimits(max_deg=-100.0)})
     time.sleep(0.05)
@@ -118,7 +120,7 @@ def test_move_joints_checks_every_target_before_sending_any(arm, fake):
 
 def test_move_joints_moves_each_board_to_its_counts(arm, fake):
     arm.request_all(bytes([Cmd.ENABLE, 1]))
-    accepted = arm.move_joints({"elbow_pitch": -40.0, "wrist_pitch": -134.0}, {"elbow_pitch": 16.0, "wrist_pitch": 30.0}, 2)
+    accepted = arm.move_joints({"elbow_pitch": 1.0, "wrist_pitch": 10.0}, {"elbow_pitch": 16.0, "wrist_pitch": 30.0}, 2)
     assert accepted == {"elbow_pitch": True, "wrist_pitch": True}
     assert fake.boards[3].position == 1024
     assert fake.boards[5].position == round(10 * 16384 / 360 * 4.5)

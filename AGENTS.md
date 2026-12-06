@@ -121,7 +121,8 @@ PR. It checks and never writes (no hash gate, no snapshots, no commits). The run
 Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## Software (`software/`)
-- The arm's saved settings - each joint's limits inside the hard ones, speeds, ramps, board settings - are
+- The arm's saved settings - each joint's limits and home angle (set on the real arm: the CAD's cap nothing),
+  speeds, ramps, board settings - are
   `software/control/src/robotic_arm/arm_settings.json`, the values every program that drives the arm uses. The
   dashboard writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
   a branch and a pull request.

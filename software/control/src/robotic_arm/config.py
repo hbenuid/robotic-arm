@@ -38,10 +38,13 @@ class JointConfig:
     (the URDF's direction) is its motor turning clockwise seen from the motor's shaft end (cad/lib/params.py
     JOINT_DIRECTION). Measured on base_yaw (-1); unconfirmed on the others: +1 until measured on the arm (the
     dashboard's Direction check).
-    limits_deg: the arm's own hard limits (the URDF's). A caller narrows them per run (joint.JointLimits); an
-    experiment's numbers never go here.
-    home_deg: the joint angle where its home magnet stands over the sensor's chip - the middle of the switch's zone,
-    where centre homing puts it (the board's own homing, 0x91, stops at the zone's first edge, a few degrees off).
+    limits_deg: the CAD's limits (the URDF's), kept here for cad/tests/test_robot.py. They cap no move: the arm's
+    limits are its saved settings (settings.py), set on the real arm - the user's choice.
+    home_deg: the CAD's angle for where the joint's home magnet stands over the sensor's chip - the middle of the
+    switch's zone, where centre homing puts it (the board's own homing, 0x91, stops at the zone's first edge, a few
+    degrees off). Kept for cad/tests/test_robot.py (and --fake places its boards' switches by it); the software does
+    not use it: a joint's home angle is its saved home_deg (settings.py), set on the real arm, 0 until one is saved -
+    the user's choice.
     can_id: the board's CanID; None = no board on the bus for this joint.
     """
 

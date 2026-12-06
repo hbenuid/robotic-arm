@@ -35,7 +35,7 @@ class Arm:
 
     `settings`: the arm's saved settings each joint checks its moves against - by default the repo's
     arm_settings.json (settings.load(), which raises SettingsError when the file is missing or broken); a test passes
-    its own (settings.defaults(), say). A joint they do not name keeps the hard limits alone.
+    its own (settings.defaults(), say). A joint they do not name has no position limits.
     """
 
     def __init__(self, can: CANInterface, joints: Iterable[JointConfig] = JOINTS, checksum: Checksum = Checksum.SUM8,
@@ -157,7 +157,7 @@ class Arm:
         """Move each named joint to its angle (0xF5), at `speed_dps` (one for all, or per joint) with ramp `acc`;
         a joint given no speed (None, or missing from the mapping) or no acc takes its saved ones (Joint.move_params).
 
-        Every target is checked against the arm's limits - the hard ones, the saved settings - and `limits` (the
+        Every target is checked against the arm's limits - the saved settings - and `limits` (the
         caller's, per joint) before any frame is sent: one bad target raises joint.LimitError and nothing moves.
         Returns which boards accepted (1 or 2).
         """

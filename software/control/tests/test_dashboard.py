@@ -134,10 +134,12 @@ def test_the_switch_zone_reads_on_in1_and_homing_zeroes_at_its_edge(channel):
 
 def test_joint_mode_checks_every_move_before_sending(bench, sim):
     bench.check(150, 5, 2)                               # no reference, no limit set: open (from the encoder's zero)
-    bench.set_reference(0.0)                             # a reference: the arm's saved limits (here: none, the hard ones)
+    bench.set_reference(0.0)                             # a reference: the arm's saved limits (here: none, open)
+    bench.check(150, 5, 2)                               # config.JOINTS' 144 is the CAD's: it caps nothing
+    bench.set_limit("max", 144.0)
     bench.enable(True)
     with pytest.raises(Refused, match="outside the limits"):
-        bench.move_to(150, 5, 2)                         # the arm's 144
+        bench.move_to(150, 5, 2)                         # the arm's saved 144
     with pytest.raises(Refused, match="cap"):
         bench.move_to(5, 61, 2)                          # past the 60 deg/s cap
     bench.set_speed_limits(joint_speed=10)
@@ -156,7 +158,8 @@ def test_joint_mode_checks_every_move_before_sending(bench, sim):
 
 
 def test_limits_off_means_free_movement(bench, sim):
-    bench.set_reference(0.0)                             # the arm's limits apply: the hard ones, nothing saved
+    bench.set_reference(0.0)                             # the arm's saved limits apply
+    bench.set_limit("max", 144.0)
     with pytest.raises(Refused, match="outside the limits"):
         bench.check(150, 5, 2)
     bench.set_limits_on(False)
@@ -176,10 +179,10 @@ def test_with_a_reference_the_limits_are_the_arms_saved_ones_written_at_once(cha
         wait_until(lambda: b.readout.counts is not None and zeroed(b))
         assert "for this run" in b.set_limit("max", 30.0)   # no reference: this run's own, not saved
         assert settings.load(path).joint("elbow_pitch").max_deg is None
-        b.set_reference(0.0)                             # the saved ones apply: nothing saved, the hard limits
+        b.set_reference(0.0)                             # the saved ones apply: nothing saved, open
         view = b.limit_view()
         assert view["arm"] and not view["min_set"] and not view["max_set"]
-        assert (view["min"], view["max"]) == pytest.approx((-47.0, 144.0), abs=0.01)   # the run's 30 is gone
+        assert (view["min"], view["max"]) == (None, None)   # the run's 30 is gone; the CAD's -47 / 144 cap nothing
         assert any("they replace this run's" in n["text"] for n in b.notices)
         assert b.set_limit("min", here=True) == "min saved: 0.00°"   # where the joint is, in the file at once
         assert b.set_limit("max", 100.123) == "max saved: 100.12°"
@@ -187,14 +190,14 @@ def test_with_a_reference_the_limits_are_the_arms_saved_ones_written_at_once(cha
         assert (saved.min_deg, saved.max_deg) == (0.0, 100.12)
         with pytest.raises(Refused, match="saved max"):
             b.check(110, 5, 2)
-        with pytest.raises(Refused, match="hard limits"):
-            b.set_limit("min", -50.0)                    # a saved limit lies inside the hard ones
+        assert b.set_limit("min", -50.0) == "min saved: -50.00°"   # past the CAD's -47: the arm's own, from the arm
         with pytest.raises(Refused, match="below the max"):
             b.set_limit("min", 100.5)
-        assert b.set_limit("max", None) == "max cleared: the hard limit, 144°"   # ×: back to the hard limit
+        assert b.set_limit("max", None) == "max cleared: open (no limit that side)"   # ×
         assert settings.load(path).joint("elbow_pitch").max_deg is None
-        with pytest.raises(Refused, match="hard limit"):
-            b.check(150, 5, 2)
+        b.check(150, 5, 2)                               # open that side
+        with pytest.raises(Refused, match=r"outside the limits \(-50.00 .. open\)"):
+            b.check(-60, 5, 2)
         b.set_mode("bench")
         with pytest.raises(Refused, match="joint mode"):
             b.set_limit("max", 90.0)                     # they are the joint's degrees
@@ -213,8 +216,8 @@ def test_limits_set_here_follow_the_position_not_the_units(bench, sim):
     wait_until(lambda: bench.readout.counts == 0x1000)
     bench.set_limit("max", here=True)                    # 90 deg of the motor
     bench.set_limit("min", -45.0)
-    assert bench.limit_view() == {"on": True, "min": -45.0, "max": 90.0, "arm": False, "hard": [-47.0, 144.0],
-                                  "min_set": True, "max_set": True, "preset": None}
+    assert bench.limit_view() == {"on": True, "min": -45.0, "max": 90.0, "arm": False, "min_set": True,
+                                  "max_set": True, "preset": None, "home": 0.0, "home_set": False}
     with pytest.raises(Refused, match="outside the limits"):
         bench.check(100, 60, 2)
     with pytest.raises(Refused, match="at the max limit"):
@@ -933,12 +936,12 @@ def test_homing_references_joint_mode_and_the_switch_zone_finds_home(bench):
     bench.enable(True)
     r = run(bench, "home", rpm=30, direction=0, trigger=0, end_limit=0, hm_mode=0)
     assert r.status == "done", r.error
-    assert bench.zero_deg == -41.0
-    r = run(bench, "switch", a=-36, b=-47, speed=20, acc=250)
+    assert bench.zero_deg == 0.0                         # no home angle saved: the switch's edge is 0 (not the CAD's)
+    r = run(bench, "switch", a=5, b=-6, speed=20, acc=250)
     assert r.status == "done", r.error
     on = [row[2] for row in r.rows if row[1].startswith("on")]
-    assert on and abs(on[0] - -41.0) < 0.5
-    assert any("home_deg" in line for line in r.summary)
+    assert on and abs(on[0]) < 0.5
+    assert any("the home angle is 0" in line for line in r.summary)
 
 
 def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
@@ -951,11 +954,11 @@ def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     r = run(bench, "centre", toward=-1, trigger=0, search_speed=30, speed=10, acc=250, timeout=30)
     assert r.status == "done", r.error
     middle = (lo + hi) / 2                               # -51 deg of the joint from the shaft's zero
-    assert bench.to_value(round(middle)) == pytest.approx(-41.0, abs=0.05)   # home_deg, at the middle
+    assert bench.to_value(round(middle)) == pytest.approx(0.0, abs=0.05)   # the home angle (none saved: 0)
     here = bench.to_value(known(bench.fresh_counts()))   # read now: the last poll can predate the move's end
-    assert here == pytest.approx(-41.0, abs=0.1)                             # and the joint sits there
+    assert here == pytest.approx(0.0, abs=0.1)                               # and the joint sits there
     on1, off1, on2, off2 = (row[2] for row in r.rows[:4])
-    assert (on1, off1, on2, off2) == pytest.approx((-31, -51, -51, -31), abs=0.3)   # the zone's ends, no hysteresis
+    assert (on1, off1, on2, off2) == pytest.approx((10, -10, -10, 10), abs=0.3)   # the zone's ends, no hysteresis
     assert bench.reference.startswith("centre homed")
     assert any("Reference cleared (centre homing sets it again)" in n["text"] for n in bench.notices)
     assert bench.limit_view()["arm"] and bench.limit_view()["min"] == pytest.approx(-20.0, abs=0.01)   # back on
@@ -1056,22 +1059,75 @@ def test_the_preset_saves_at_once_and_a_homing_asked_to_ends_there(channel, sim,
         r = run(b, "centre", then_preset=True, **home)
         assert r.status == "done", r.error
         assert "No preset saved: it stays at home." in r.summary
-        assert b.set_preset(-20.0) == "preset saved: -20.00°"
-        assert settings.load(path).joint("elbow_pitch").preset_deg == -20.0   # in the file at once
-        assert b.limit_view()["preset"] == pytest.approx(-20.0)
+        assert b.set_preset(20.0) == "preset saved: 20.00°"   # on the switch's + side: homing goes toward -
+        assert settings.load(path).joint("elbow_pitch").preset_deg == 20.0   # in the file at once
+        assert b.limit_view()["preset"] == pytest.approx(20.0)
+        b.set_limit("max", 100.0)
         with pytest.raises(Refused, match="inside them"):
-            b.set_preset(150.0)                          # past the limits
+            b.set_preset(150.0)                          # past the saved max
         with pytest.raises(Refused, match="move or clear the preset"):
-            b.set_limit("max", -30.0)                    # a limit that leaves the preset outside
-        r = run(b, "centre", then_preset=True, **home)   # the preset's -20 lies outside the switch: homing clears
+            b.set_limit("max", 15.0)                     # a limit that leaves the preset outside
+        r = run(b, "centre", then_preset=True, **home)   # the preset's 20 lies outside the switch: homing clears
         assert r.status == "done", r.error               # the reference while it runs, sets it, then goes there
-        assert "Then to its preset: -20°." in r.summary
-        assert b.value_now() == pytest.approx(-20.0, abs=0.1)
+        assert "Then to its preset: 20°." in r.summary
+        assert b.value_now() == pytest.approx(20.0, abs=0.1)
         r = run(b, "centre", **home)                     # the switch off (the page's then go to preset)
         assert r.status == "done" and not any("preset" in line for line in r.summary)
-        assert b.value_now() == pytest.approx(-41.0, abs=0.1)   # at home
+        assert b.value_now() == pytest.approx(0.0, abs=0.1)   # at home (none saved: the switch is 0)
         assert b.set_preset(None) == "preset cleared: homing ends at home"
         assert settings.load(path).joint("elbow_pitch").preset_deg is None
+
+
+def test_the_home_angle_saves_at_once_and_renames_every_angle(channel, sim, tmp_path):
+    path = tmp_path / "arm_settings.json"
+    settings.save(settings.defaults(), path)
+
+    def saved() -> tuple[float | None, ...]:
+        s = settings.load(path).joint("elbow_pitch")
+        return s.home_deg, s.min_deg, s.max_deg, s.preset_deg
+
+    with bench_on(channel, joint_speed=60.0, arm_settings=ArmSettingsFile.open(path)) as b:
+        def now() -> float:   # read now: the last poll can predate a homing's last move's end
+            return b.to_value(known(b.fresh_counts()))
+
+        wait_until(lambda: b.readout.counts is not None and zeroed(b))
+        assert "no home angle" in b.set_reference(0.0)   # not homed: this run's reference, nothing saved
+        assert saved() == (None, None, None, None)
+        b.enable(True)
+        home: dict[str, Any] = {"toward": -1, "trigger": 0, "search_speed": 30, "speed": 10, "acc": 250}
+        r = run(b, "centre", **home)
+        assert r.status == "done", r.error
+        assert any("no home angle saved: the switch is 0" in line for line in r.summary)
+        assert now() == pytest.approx(0.0, abs=0.1)      # at the switch's middle: 0, not the CAD's -41
+        b.set_limit("min", -60.0)
+        b.set_limit("max", 100.0)
+        b.set_preset(-20.0)
+        text = b.set_home(9.0)                           # typed (the Limits box): +9
+        assert text == ("home angle saved: 9° - the saved min, max, preset moved with it (+9.00°), in the same place "
+                        "on the arm")
+        assert saved() == (9.0, -51.0, 109.0, -11.0)     # in the file at once, the limits and preset in their place
+        assert now() == pytest.approx(9.0, abs=0.1)      # nothing moved: the joint's angle is renamed
+        view = b.limit_view()
+        assert (view["home"], view["home_set"]) == (9.0, True)
+        assert (view["min"], view["max"], view["preset"]) == pytest.approx((-51.0, 109.0, -11.0), abs=0.01)
+        assert b.set_reference(25.0).startswith("elbow_pitch is at 25° now: home angle saved: ")   # Setup's Joint is at
+        h, lo, hi, preset = saved()                      # the joint sits at the switch's middle: home ~25, +16 for all
+        assert (h, lo, hi, preset) == pytest.approx((25.0, -35.0, 125.0, 5.0), abs=0.1)
+        assert now() == pytest.approx(25.0, abs=0.01)
+        move_with_the_page_on(b, 60, 30)                 # off the switch, then home again: the saved angle
+        r = run(b, "centre", **home)
+        assert r.status == "done", r.error
+        assert any("the saved home angle" in line for line in r.summary)
+        assert now() == pytest.approx(h, abs=0.1)
+        r = run(b, "home", rpm=30, direction=0, trigger=0, end_limit=0, hm_mode=0)   # the board's edge homing too
+        assert r.status == "done", r.error
+        assert b.zero_deg == h
+        assert b.set_home(None).startswith("home angle cleared: the switch is 0°")   # ×
+        assert saved() == pytest.approx((None, -60.0, 100.0, -20.0), abs=0.1)
+        assert '"home_deg"' not in path.read_text()      # none saved: no line
+        b.set_mode("bench")
+        with pytest.raises(Refused, match="joint mode"):
+            b.set_home(5.0)
 
 
 def test_centre_homing_that_finds_no_switch_stops_and_says_so(bench, sim):
