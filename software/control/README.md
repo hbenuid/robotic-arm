@@ -94,8 +94,10 @@ current, angle error), with position and speed graphed, and every CAN frame in a
   starts it, so a stray click alone never moves the arm. While a joint homes, its buttons become one **Cancel**: a
   click stops that joint at once (STOP's frames, to its board only) and the others go on homing - for a joint you see
   heading the wrong way. A centre homing that is cancelled, stopped or fails brings back the reference the joint had
-  before (it never moves the encoder's zero), so its saved limits apply again. Several joints may home at once; STOP
-  stops them all. One
+  before (it never moves the encoder's zero), so its saved limits apply again. With **then go to preset** on (the
+  default; the box is kept in this browser), a joint whose homing finishes moves on to its saved preset (below) at its
+  saved Speed and board ramp - Cancel and STOP stop that move too; a joint with no preset stays at home. Several
+  joints may home at once; STOP stops them all. One
   Find / Measure pair (10 / 4 °/s) serves every joint, held to each joint's own speed limit; a motor in bench mode
   goes to joint mode first. Each row shows the joint's homing as it runs, homed or not, or why it failed; its KY-003
   on its board's IN_1, lit while it sees the magnet (`magnet` / `IN_1 low`, else `clear` / `IN_1 high`); where the
@@ -107,7 +109,8 @@ current, angle error), with position and speed graphed, and every CAN frame in a
   jog it with Shift + ← / → (or the ◀ Jog ▶ buttons: it moves while held and stops when you let go); change the
   speed with ↑ / ↓, go to an angle, set the ramp;
 - set limits: a min and a max, from where the motor is now (Here) or typed, and a switch to turn them off - once
-  the joint has a reference they are the arm's saved limits, written to `arm_settings.json` at once (below);
+  the joint has a reference they are the arm's saved limits, written to `arm_settings.json` at once (below) - and the
+  joint's preset, where its homing ends (the Limits box's preset row: Here, typed, or × for none);
 - keep the arm's settings (Setup → Arm settings): each joint's Speed limit, Speed, board ramp, S-curve and board
   settings, saved for every program that drives the arm (below);
 - experiment with smoothness (Smoothing in the left panel, the Tuning tab): the board's own straight ramp, or an
@@ -139,14 +142,15 @@ joint's; without it they count from the encoder's zero. **Bench mode** works in 
 **The arm's settings** are the values every program that drives the arm uses, kept in the repo:
 [`src/robotic_arm/arm_settings.json`](src/robotic_arm/arm_settings.json) (`robotic_arm.settings` says what each field
 means). For each joint: its position limits (inside `config.JOINTS`' hard limits; a side not set is the hard limit),
-its Speed limit, its Speed (what a move given none goes at), its board ramp and S-curve, and the board settings its
+its preset (where it goes after homing, inside those limits; written only once set), its Speed limit, its Speed (what a move given none goes at), its board ramp and S-curve, and the board settings its
 board should have (work mode, working current, microsteps, holding current). The package's `Arm` checks every move
 against them (`docs/architecture.md`), and the dashboard starts each joint there. On the page:
 
 - the limits save at once: home the joint (or set where it is), jog it to where a limit should be and press Here - or
   type an angle - and that side is written to the file. × clears a side back to the hard limit, so a jog can run past
   the old one to set a wider one. Before a reference the saved limits have no place yet, and the Limits box says so
-  ("this run");
+  ("this run"). The preset saves the same way (its row under max), and a limit that would leave it outside is refused
+  until the preset moves;
 - the Speed limit, the Speed, the board ramp and the S-curve are trial values: try anything inside the hard limits and
   the motor's ceiling. The Arm settings block (Setup) lists each beside its saved value and marks one that differs
   (a • there, beside the Speed and Smoothing heads, and on the motor's card); **Save** writes the joint's to the file,

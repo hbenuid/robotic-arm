@@ -41,7 +41,8 @@ normal speed and board ramp (`move_params`).
 
 **The arm's saved settings** (`settings.py`: `ArmSettings`, `JointSettings`, `SettingsError`). The values every
 program that drives the arm uses, in `src/robotic_arm/arm_settings.json` beside it, in the repo: for each joint its
-position limits (inside the hard limits; null = the hard limit), its top speed (`max_speed_dps`) and normal speed
+position limits (inside the hard limits; null = the hard limit), its preset (`preset_deg`: where the dashboard's
+homing ends, inside them; written only once set), its top speed (`max_speed_dps`) and normal speed
 (`speed_dps`), its board ramp (`acc`), the dashboard's S-curve (`smoothing`), and the settings its MKS board should
 have (`board`). The dashboard writes the file - its Min / Max here at once, the rest with Save - and the change is
 committed through a pull request like any other. `load()` checks every value against `config.JOINTS` and raises

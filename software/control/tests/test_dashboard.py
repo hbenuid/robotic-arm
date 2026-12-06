@@ -214,7 +214,7 @@ def test_limits_set_here_follow_the_position_not_the_units(bench, sim):
     bench.set_limit("max", here=True)                    # 90 deg of the motor
     bench.set_limit("min", -45.0)
     assert bench.limit_view() == {"on": True, "min": -45.0, "max": 90.0, "arm": False, "hard": [-47.0, 144.0],
-                                  "min_set": True, "max_set": True}
+                                  "min_set": True, "max_set": True, "preset": None}
     with pytest.raises(Refused, match="outside the limits"):
         bench.check(100, 60, 2)
     with pytest.raises(Refused, match="at the max limit"):
@@ -1042,6 +1042,36 @@ def test_a_reference_comes_back_only_while_the_encoders_zero_has_not_moved(bench
     kept = bench.reference_snapshot()
     bench.clear_reference()
     assert bench.restore_reference(kept, "test") and bench.zero_deg == kept[0]
+
+
+def test_the_preset_saves_at_once_and_a_homing_asked_to_ends_there(channel, sim, tmp_path):
+    path = tmp_path / "arm_settings.json"
+    settings.save(settings.defaults().with_joint("elbow_pitch", speed_dps=30.0), path)
+    with bench_on(channel, joint_speed=60.0, arm_settings=ArmSettingsFile.open(path)) as b:
+        wait_until(lambda: b.readout.counts is not None and zeroed(b))
+        with pytest.raises(Refused, match="home the joint"):
+            b.set_preset(10.0)                           # the joint's angle: it needs a reference
+        b.enable(True)
+        home: dict[str, Any] = {"toward": -1, "trigger": 0, "search_speed": 30, "speed": 10, "acc": 250}
+        r = run(b, "centre", then_preset=True, **home)
+        assert r.status == "done", r.error
+        assert "No preset saved: it stays at home." in r.summary
+        assert b.set_preset(-20.0) == "preset saved: -20.00°"
+        assert settings.load(path).joint("elbow_pitch").preset_deg == -20.0   # in the file at once
+        assert b.limit_view()["preset"] == pytest.approx(-20.0)
+        with pytest.raises(Refused, match="inside them"):
+            b.set_preset(150.0)                          # past the limits
+        with pytest.raises(Refused, match="move or clear the preset"):
+            b.set_limit("max", -30.0)                    # a limit that leaves the preset outside
+        r = run(b, "centre", then_preset=True, **home)   # the preset's -20 lies outside the switch: homing clears
+        assert r.status == "done", r.error               # the reference while it runs, sets it, then goes there
+        assert "Then to its preset: -20°." in r.summary
+        assert b.value_now() == pytest.approx(-20.0, abs=0.1)
+        r = run(b, "centre", **home)                     # the switch off (the page's then go to preset)
+        assert r.status == "done" and not any("preset" in line for line in r.summary)
+        assert b.value_now() == pytest.approx(-41.0, abs=0.1)   # at home
+        assert b.set_preset(None) == "preset cleared: homing ends at home"
+        assert settings.load(path).joint("elbow_pitch").preset_deg is None
 
 
 def test_centre_homing_that_finds_no_switch_stops_and_says_so(bench, sim):

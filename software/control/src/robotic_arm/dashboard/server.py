@@ -123,6 +123,9 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
             value = b.get("value")
             return {"message": bench.set_limit(str(b["side"]), None if value in (None, "") else float(value),
                                                here=bool(b.get("here")))}
+        case "preset":
+            value = b.get("value")
+            return {"message": bench.set_preset(None if value in (None, "") else float(value), here=bool(b.get("here")))}
         case "save_settings":
             return {"message": bench.save_arm_settings()}
         case "write_saved_board":

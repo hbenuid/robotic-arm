@@ -23,8 +23,8 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   arm's constants, `settings` the arm's saved settings, `fake` simulates boards. The dashboard (`dashboard/`) sits on
   top.
 - The arm's saved settings (`settings.py`, `arm_settings.json` beside it, committed) are what every program that
-  drives the arm uses: each joint's position limits inside the hard ones, top and normal speed, board ramp, S-curve
-  and board settings. `Arm` loads the file by default and every move is checked against it; a caller's `JointLimits`
+  drives the arm uses: each joint's position limits inside the hard ones, preset (where its homing ends, inside
+  them; the only optional entry, written once set), top and normal speed, board ramp, S-curve and board settings. `Arm` loads the file by default and every move is checked against it; a caller's `JointLimits`
   narrow it, never widen it. The dashboard writes it - Min / Max here at once once the joint has a reference, the rest
   with Save (the user's choice: trial values on the page until then) - in the checkout it runs from, so a session that
   runs the dashboard from its worktree saves there. Like `config.py`, `settings.py` imports only the standard library
@@ -50,7 +50,9 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   and bench mode's not at all - a test passes its own, never the real files. With a reference the limits are the
   saved ones (`Bench._saved_bounds`), without one the run's own in counts; homing clears the reference while it runs,
   and a centre homing that ends without finding home brings it back (`restore_reference`: only while
-  `Bench._zero_epoch` - bumped by everything that moves, or may move, the encoder's zero - is unchanged).
+  `Bench._zero_epoch` - bumped by everything that moves, or may move, the encoder's zero - is unchanged); a homing
+  that succeeds then goes to the joint's preset when the page asks (`routines._then_preset`, inside the routine, so
+  Cancel and STOP stop it).
   Speed and smoothing are each joint's own (`Bench.speeds`, `Bench.profile`), by the user's choice: nothing carries
   over from one joint to another, so a setting the page shows is the active motor's, held on the server.
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'

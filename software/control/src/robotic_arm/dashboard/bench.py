@@ -518,6 +518,9 @@ class Bench:
                 low_side, high_side = ("min_deg", "max_deg") if self.sign > 0 else ("max_deg", "min_deg")
                 sides = ("min_deg", "max_deg") if self.mode == "joint" else (low_side, high_side)
                 view["min_set"], view["max_set"] = (getattr(saved, s) is not None for s in sides)
+                if saved.preset_deg is not None:
+                    view["preset"] = self.to_value(self.joint().deg_to_counts(saved.preset_deg))
+            view.setdefault("preset", None)   # where homing ends (the saved preset), once the joint has a reference
             return view
 
     def window(self) -> tuple[float | None, float | None]:
@@ -789,7 +792,8 @@ class Bench:
         s = self.arm.joint(self.joint_config.name)
         smoothing = {**asdict(Profile()), **s.smoothing}
         smoothing.pop("acc")
-        return {"min_deg": s.min_deg, "max_deg": s.max_deg, "max_speed_dps": s.max_speed_dps, "speed_dps": s.speed_dps,
+        return {"min_deg": s.min_deg, "max_deg": s.max_deg, "preset_deg": s.preset_deg,
+                "max_speed_dps": s.max_speed_dps, "speed_dps": s.speed_dps,
                 "acc": s.acc, "smoothing": smoothing, "board": asdict(s.board)}
 
     def unsaved(self) -> list[str]:
@@ -948,6 +952,42 @@ class Bench:
                 else f"{side} cleared: the hard limit, {lo if side == 'min' else hi:g}°")
         try:
             self.arm.update(cfg.name, **{f"{side}_deg": deg})
+        except SettingsError as e:
+            raise Refused(str(e)) from e
+        except OSError as e:
+            self.notice(f"{text} for this run, but the settings file could not be written: {e}", "warn")
+            return f"{text} (this run only: not written)"
+        if self.arm.path is None:
+            text += " (this run only: no settings file is written)"
+        self.notice(text)
+        return text
+
+    def set_preset(self, value: float | None = None, *, here: bool = False) -> str:
+        """The joint's preset - where it goes after homing (the Homing tab's "then go to preset"): where it is now
+        (`here`), at `value` (joint degrees), or cleared (None). The arm's saved setting, written to the file at once;
+        it is the joint's angle, so it needs a reference and joint mode, and it lies inside the joint's limits."""
+        cfg = self.joint_config
+        with self._lock:
+            if self.zero_deg is None:
+                raise Refused("the preset is the joint's angle: home the joint (or set where it is) first")
+            if self.mode != "joint":
+                raise Refused("the preset is the joint's degrees: set it in joint mode")
+            if here:
+                counts = self.readout.counts
+                if counts is None or self._stale("counts", 0.5):
+                    raise Refused("no fresh encoder reading: is the board answering?")
+                value = self.to_value(counts)
+            if value is not None:
+                if not math.isfinite(value):
+                    raise Refused(f"not a position: {value}")
+                value = round(value, LIMIT_DECIMALS)
+                lo, hi = self.arm.joint(cfg.name).limits_deg(cfg)
+                if not lo <= value <= hi:
+                    raise Refused(f"{value:.2f}° is outside {cfg.name}'s limits {lo:g} .. {hi:g}: the preset lies "
+                                  "inside them")
+        text = f"preset saved: {value:.2f}°" if value is not None else "preset cleared: homing ends at home"
+        try:
+            self.arm.update(cfg.name, preset_deg=value)
         except SettingsError as e:
             raise Refused(str(e)) from e
         except OSError as e:
