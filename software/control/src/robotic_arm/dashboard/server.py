@@ -245,7 +245,7 @@ def make_server(rig: Rig, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> 
                 if name == "index.html":
                     body = body.replace(b"__TOKEN__", token.encode())
                 return self._send(HTTPStatus.OK, body, ctype, {"Content-Security-Policy": CSP})
-            if url.path.startswith("/mesh/"):   # the Twin tab's link meshes: only those the arm's model names
+            if url.path.startswith("/mesh/"):   # the Twin's link meshes: only those the arm's model names
                 path = twin.mesh_file(url.path.removeprefix("/mesh/"))
                 if path is None:
                     return self._refuse(HTTPStatus.NOT_FOUND, "no such mesh")

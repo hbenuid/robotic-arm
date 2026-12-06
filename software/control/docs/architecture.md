@@ -66,7 +66,7 @@ jaws. The arm's own angles map to them through each joint's saved `urdf_offset_d
 (`JointSettings.to_urdf`): the arm's 0 is where the user set it (every joint homed at its preset), not the CAD's
 capture pose, and a joint whose `sign` is not yet the URDF's turns the other way. The file is the repo's, found
 from the package's place in the checkout: an editable install has it, a copy of the package without the repo has no
-model (`load` raises FileNotFoundError). It calls no other layer: a caller hands it angles - the dashboard's Twin tab
+model (`load` raises FileNotFoundError). It calls no other layer: a caller hands it angles - the dashboard's Twin
 the boards' (`dashboard/twin.py`, which also serves the model and meshes to the page, where three.js draws them).
 
 **Fake boards** (`FakeBoards`, `FakeBoard`). A thread on a virtual channel answering the driver's commands from a

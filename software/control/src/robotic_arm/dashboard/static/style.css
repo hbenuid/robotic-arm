@@ -31,7 +31,7 @@ h3 { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: 
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 /* --- three panels ---------------------------------------------------------------------------------------------- */
-.app { display: grid; grid-template-columns: 290px minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
+.app { display: grid; grid-template-columns: 290px minmax(0, 1fr) 460px; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
 
 /* --- the motor bar ------------------------------------------------------------------------------------------- */
 .motorbar { grid-column: 1 / -1; display: flex; gap: 10px; align-items: stretch; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
@@ -189,12 +189,35 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; bor
 .field-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; margin-bottom: 2px; }
 .left-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding-top: 6px; border-top: 1px solid var(--line); }
 
-/* --- center ---------------------------------------------------------------------------------------------- */
+/* --- the middle: the Twin (twin.js) --------------------------------------------------------------------------- */
 .banner { padding: 8px 12px; border-radius: 8px; background: var(--warn-weak); color: var(--warn); }
-.hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; min-width: 0; }
+.twin-card { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.twin-head { margin: 0 0 8px; }
+.twin-head h3 { margin: 0; }
+.twin-view { position: relative; flex: 1; min-height: 320px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.twin-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; }
+.twin-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: var(--muted); }
+.twin-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
+.twin-strip p { margin: 6px 0 0; }
+.twin-tip td:first-child { white-space: nowrap; width: 1%; }
+.twin-joints td { vertical-align: middle; padding: 2px 6px; }
+.twin-joints .tj-deg, .twin-joints .tj-target { text-align: right; white-space: nowrap; }
+.twin-legend { line-height: 1.8; }
+.twin-key { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+.twin-key:first-child { margin-left: 0; }
+.twin-key.live { background: #c9ced8; }
+.twin-key.unref { background: #f5b942; }
+.twin-key.near { background: #f59e5b; }
+.twin-key.at { background: #f87171; }
+.twin-key.off { background: #4a5160; }
+
+/* --- the Motor tab: what the active motor is doing ------------------------------------------------------------ */
+#tab-motor { display: flex; flex-direction: column; gap: 12px; }
+.hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; }
 .metric .label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
-.metric .value { font-size: 56px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.metric .unit { font-size: 18px; color: var(--muted); margin-left: 8px; font-weight: 500; letter-spacing: 0;
+.metric .value { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.metric .unit { font-size: 15px; color: var(--muted); margin-left: 6px; font-weight: 500; letter-spacing: 0;
   white-space: nowrap; display: inline-block; }   /* "° from encoder zero" moves down whole, never split */
 .metric .sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -212,10 +235,10 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; bor
 .chip.err { color: var(--err); background: var(--err-weak); border-color: transparent; }
 .chip.err::before { background: var(--err); }
 .chip.small-chip { font-size: 11px; padding: 2px 9px; text-transform: none; letter-spacing: 0; }
-.graph-card { flex: 1; min-height: 260px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
+.graph-card { height: 320px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
 .graph-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 #graph { flex: 1; width: 100%; min-height: 200px; display: block; }
-.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
 .stats dt { font-size: 11px; color: var(--muted); }
 .stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .stats dd.stale { color: var(--faint); font-weight: 400; }
@@ -256,20 +279,6 @@ table.kv td:first-child { color: var(--muted); }
 #arm-table tr.differs td:first-child::after, .unsaved::after { content: " •"; color: var(--warn); }
 #arm-table thead th { position: static; }
 
-/* --- the Twin tab (twin.js) ------------------------------------------------------------------------------------- */
-.twin-view { position: relative; aspect-ratio: 1 / 1; margin: 6px 0 8px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--bg); }
-.twin-view canvas { display: block; width: 100%; height: 100%; cursor: grab; }
-.twin-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: var(--muted); }
-.twin-tip td:first-child { white-space: nowrap; width: 1%; }
-.twin-joints td { vertical-align: middle; }
-.twin-joints .tj-deg, .twin-joints .tj-target { text-align: right; white-space: nowrap; }
-.twin-key { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
-.twin-key:first-child { margin-left: 0; }
-.twin-key.live { background: #c9ced8; }
-.twin-key.unref { background: #f5b942; }
-.twin-key.near { background: #f59e5b; }
-.twin-key.at { background: #f87171; }
-.twin-key.off { background: #4a5160; }
 .mc-sub .warn { color: var(--warn); }
 .logbox { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; }
 #log-table td { font-family: ui-monospace, Menlo, monospace; white-space: nowrap; font-size: 11px; }

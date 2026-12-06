@@ -1,4 +1,4 @@
-"""The Twin tab's server side: the arm's model and meshes for the page, and the tip from the motors' angles.
+"""The Twin's server side: the arm's model and meshes for the page, and the tip from the motors' angles.
 
 The page (static/twin.js) draws the arm from `page_model()` and the motor cards' `twin` angles (Bench.twin_view), each
 joint at its URDF angle, urdf_offset_deg + urdf_direction x its angle (settings.py: so the arm's 0 is drawn as the

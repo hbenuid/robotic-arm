@@ -1,4 +1,4 @@
-"""The arm's model from cad/robot/arm.urdf (kinematics.py) and the dashboard's Twin tab (dashboard/twin.py, the
+"""The arm's model from cad/robot/arm.urdf (kinematics.py) and the dashboard's Twin (dashboard/twin.py, the
 bench's twin view, the server's routes). On the simulated boards only."""
 
 from __future__ import annotations
@@ -252,7 +252,7 @@ def test_the_server_serves_the_twin_its_model_and_only_the_models_meshes(rig, mo
             return res.status, res.read(), res.getheader("Content-Type", "")
 
         status, page, _ = get("/")
-        assert b'data-tab="twin"' in page and b'<script src="/twin.js" type="module">' in page
+        assert b'id="twin-view"' in page and b'<script src="/twin.js" type="module">' in page
         token = page.decode().split('name="dashboard-token" content="')[1].split('"')[0]
         for path in ("/twin.js", "/vendor/three/three.module.js", "/vendor/three/three.core.js",
                      "/vendor/three/orbit_controls.js", "/vendor/three/stl_loader.js"):

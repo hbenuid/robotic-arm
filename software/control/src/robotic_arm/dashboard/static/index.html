@@ -158,63 +158,99 @@
     <div id="motion-msg" class="msg"></div>
   </aside>
 
-  <!-- middle: what the motor is doing -->
+  <!-- middle: the arm in 3D (twin.js) -->
   <main class="panel center">
     <div id="bench-banner" class="banner hidden">Bench mode: motor degrees and RPM inside the bench window. The arm's limits are off.</div>
-    <div class="hero">
-      <div class="metric">
-        <div class="label" id="pos-label">Position</div>
-        <div class="value"><span id="pos-value">—</span><span class="unit" id="pos-unit"></span></div>
-        <div class="sub" id="pos-sub"></div>
-      </div>
-      <div class="metric">
-        <div class="label">Speed</div>
-        <div class="value"><span id="speed-value">—</span><span class="unit" id="speed-unit"></span></div>
-        <div class="sub" id="speed-sub"></div>
-      </div>
-    </div>
-    <div class="chips">
-      <span id="chip-enabled" class="chip">motor</span>
-      <span id="chip-status" class="chip">state</span>
-      <span id="chip-switch" class="chip">switch</span>
-      <span id="chip-stall" class="chip">stall</span>
-      <span id="chip-ref" class="chip">reference</span>
-      <span id="chip-limits" class="chip">limits</span>
-    </div>
-    <div class="graph-card">
-      <div class="graph-head">
-        <div class="seg small" role="group" aria-label="Graph window" id="graph-window">
-          <button data-s="10">10 s</button><button data-s="30" class="on">30 s</button><button data-s="60">1 min</button><button data-s="300">5 min</button>
-        </div>
+    <div class="card twin-card">
+      <div class="row between twin-head">
+        <h3>Twin</h3>
         <div class="tools">
-          <button id="graph-pause" class="btn ghost small">Pause</button>
-          <button id="rec-toggle" class="btn ghost small">● Record</button>
-          <button id="rec-download" class="btn ghost small" title="The last recording as CSV">CSV</button>
+          <span class="muted small">Drag to turn, right-drag to pan, scroll to zoom</span>
+          <label class="inline small muted" title="A faint arm at the targets of the moves under way"><input id="twin-ghost" type="checkbox" checked> where it's heading</label>
+          <button id="twin-reset" class="btn ghost small">Reset view</button>
         </div>
       </div>
-      <canvas id="graph"></canvas>
+      <div class="twin-view" id="twin-view"><div class="twin-msg" id="twin-msg">Loading the arm's model …</div></div>
     </div>
-    <dl class="stats">
-      <div><dt>Supply</dt><dd id="r-volts">—</dd></div>
-      <div><dt>Current</dt><dd id="r-amps">—</dd></div>
-      <div><dt>Angle error</dt><dd id="r-error">—</dd></div>
-      <div><dt>Home status</dt><dd id="r-home">—</dd></div>
-      <div><dt>Firmware</dt><dd id="r-version">—</dd></div>
-    </dl>
+    <div class="twin-strip">
+      <section class="card">
+        <h3>Tip</h3>
+        <table class="kv twin-tip"><tbody>
+          <tr><td>Tip (tool0)</td><td class="mono" id="twin-tip">—</td></tr>
+          <tr id="twin-target-row" class="hidden"><td>Heading to</td><td class="mono" id="twin-target-tip">—</td></tr>
+        </tbody></table>
+        <p class="muted small" id="twin-tip-note"></p>
+        <p class="muted small">The arm is drawn from the boards' encoders and the CAD's model (cad/robot/arm.urdf): a joint is only as right as its reference and sign.</p>
+      </section>
+      <section class="card">
+        <h3>Joints</h3>
+        <table class="twin-joints" id="twin-joints"><tbody></tbody></table>
+        <p class="muted small twin-legend">
+          <span class="twin-key live"></span>live
+          <span class="twin-key unref"></span>not referenced (from power-on)
+          <span class="twin-key near"></span>near a limit
+          <span class="twin-key at"></span>at or past a limit
+          <span class="twin-key off"></span>no reading (last angle, else 0°)
+        </p>
+      </section>
+    </div>
   </main>
 
-  <!-- right: setup, tests, advanced -->
+  <!-- right: the motor, setup, tests, advanced -->
   <aside class="panel right">
     <nav class="tabs" id="tabs">
-      <button data-tab="setup" class="active">Setup</button>
+      <button data-tab="motor" class="active">Motor</button>
+      <button data-tab="setup">Setup</button>
       <button data-tab="homing">Homing</button>
       <button data-tab="tests">Tests</button>
       <button data-tab="tuning">Tuning</button>
       <button data-tab="advanced">Advanced</button>
-      <button data-tab="twin">Twin</button>
     </nav>
 
-    <div class="pane" id="tab-setup">
+    <div class="pane" id="tab-motor">
+      <div class="hero">
+        <div class="metric">
+          <div class="label" id="pos-label">Position</div>
+          <div class="value"><span id="pos-value">—</span><span class="unit" id="pos-unit"></span></div>
+          <div class="sub" id="pos-sub"></div>
+        </div>
+        <div class="metric">
+          <div class="label">Speed</div>
+          <div class="value"><span id="speed-value">—</span><span class="unit" id="speed-unit"></span></div>
+          <div class="sub" id="speed-sub"></div>
+        </div>
+      </div>
+      <div class="chips">
+        <span id="chip-enabled" class="chip">motor</span>
+        <span id="chip-status" class="chip">state</span>
+        <span id="chip-switch" class="chip">switch</span>
+        <span id="chip-stall" class="chip">stall</span>
+        <span id="chip-ref" class="chip">reference</span>
+        <span id="chip-limits" class="chip">limits</span>
+      </div>
+      <div class="graph-card">
+        <div class="graph-head">
+          <div class="seg small" role="group" aria-label="Graph window" id="graph-window">
+            <button data-s="10">10 s</button><button data-s="30" class="on">30 s</button><button data-s="60">1 min</button><button data-s="300">5 min</button>
+          </div>
+          <div class="tools">
+            <button id="graph-pause" class="btn ghost small">Pause</button>
+            <button id="rec-toggle" class="btn ghost small">● Record</button>
+            <button id="rec-download" class="btn ghost small" title="The last recording as CSV">CSV</button>
+          </div>
+        </div>
+        <canvas id="graph"></canvas>
+      </div>
+      <dl class="stats">
+        <div><dt>Supply</dt><dd id="r-volts">—</dd></div>
+        <div><dt>Current</dt><dd id="r-amps">—</dd></div>
+        <div><dt>Angle error</dt><dd id="r-error">—</dd></div>
+        <div><dt>Home status</dt><dd id="r-home">—</dd></div>
+        <div><dt>Firmware</dt><dd id="r-version">—</dd></div>
+      </dl>
+    </div>
+
+    <div class="pane hidden" id="tab-setup">
       <section class="block" id="arm-block">
         <div class="row between">
           <h3>Arm settings <span id="arm-joint" class="muted small"></span></h3>
@@ -501,35 +537,6 @@
       </section>
     </div>
 
-    <div class="pane hidden" id="tab-twin">
-      <section class="block">
-        <div class="row between">
-          <h3>Twin</h3>
-          <div class="tools">
-            <label class="inline small muted" title="A faint arm at the targets of the moves under way"><input id="twin-ghost" type="checkbox" checked> where it's heading</label>
-            <button id="twin-reset" class="btn ghost small">Reset view</button>
-          </div>
-        </div>
-        <div class="twin-view" id="twin-view"><div class="twin-msg" id="twin-msg">The arm's model loads when this tab opens.</div></div>
-        <p class="muted small">Drag to turn, right-drag to pan, scroll to zoom. The arm is drawn from the boards' encoders and the CAD's model (cad/robot/arm.urdf): a joint is only as right as its reference and sign.</p>
-        <table class="kv twin-tip"><tbody>
-          <tr><td>Tip (tool0)</td><td class="mono" id="twin-tip">—</td></tr>
-          <tr id="twin-target-row" class="hidden"><td>Heading to</td><td class="mono" id="twin-target-tip">—</td></tr>
-        </tbody></table>
-        <p class="muted small" id="twin-tip-note"></p>
-      </section>
-      <section class="block">
-        <h3>Joints</h3>
-        <table class="twin-joints" id="twin-joints"><tbody></tbody></table>
-        <p class="muted small">
-          <span class="twin-key live"></span>live
-          <span class="twin-key unref"></span>not referenced (from power-on)
-          <span class="twin-key near"></span>near a limit
-          <span class="twin-key at"></span>at or past a limit
-          <span class="twin-key off"></span>no reading (last angle, else 0°)
-        </p>
-      </section>
-    </div>
   </aside>
 </div>
 

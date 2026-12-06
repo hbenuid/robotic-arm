@@ -23,8 +23,8 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   arm's constants, `settings` the arm's saved settings, `fake` simulates boards. `kinematics` reads the CAD's
   `cad/robot/arm.urdf` (found from its own place in the checkout; standard library only) and places the links for
   given angles; it calls no other layer. The dashboard (`dashboard/`) sits on top.
-- The Twin tab (`dashboard/twin.py`, `static/twin.js`) only draws: it sends nothing, and the page gets its angles
-  from the motor cards it already polls (`Bench.twin_view`). It draws each joint at its URDF angle,
+- The Twin, the page's middle (`dashboard/twin.py`, `static/twin.js`), only draws: it sends nothing, and the page
+  gets its angles from the motor cards it already polls (`Bench.twin_view`). It draws each joint at its URDF angle,
   `JointSettings.to_urdf` - the saved `urdf_offset_deg` + `urdf_direction` x its angle - so the arm's 0 (homed, at
   its preset) draws as the arm stands then; the mapping is measured on the arm, and it leaves `sign` and every saved
   angle as they are (a joint whose + turns against the URDF's has direction -1). `static/vendor/three/` is three.js 0.187.0 from the npm

@@ -87,8 +87,10 @@ uv run dashboard --fake                             # simulated boards that move
 
 (On Windows, double-clicking `software\control\launch_dashboard.bat` runs `uv run dashboard`.)
 
-It shows the board's readouts live (position, speed, status, enable, stall, the home switch on IN_1, voltage,
-current, angle error), with position and speed graphed, and every CAN frame in a log. From it you can:
+The page's middle is the arm in 3D (**the Twin**, below). The **Motor** tab, the first on the right and the one the
+page opens on, shows the active board's readouts live (position, speed, status, enable, stall, the home switch on
+IN_1, voltage, current, angle error), with position and speed graphed; the Advanced tab logs every CAN frame. A link
+opens the page on another tab (http://127.0.0.1:8765/#homing, `#tests` ...). From the dashboard you can:
 
 - home any joint and watch every joint's home sensor (the **Homing** tab). Each joint's − / + buttons centre-home
   it (below), turning toward that side to find its switch: the first click arms the button for 3 s, the second
@@ -204,13 +206,12 @@ presses Set zero for it once it reports stopped, and refuses moves until then. A
 late (the shoulder and elbow boards: 1.4-1.8 s), so the dashboard keeps trying for up to 10 s, and a late answer
 counts; if none comes, moves stay refused until you press Set zero. The Set zero button stays for any other time.
 
-**The Twin tab** draws the arm in 3D, posed from every board's encoder ten times a second. It only draws: it sends
-nothing. The model is the CAD's (`cad/robot/arm.urdf` and its meshes, read by `kinematics.py`), loaded the first time
-the tab opens; a link opens the page on it (http://127.0.0.1:8765/#twin, and `#homing`, `#tests` ... for the other
-tabs). Drag to turn, right-drag to pan, scroll to zoom. Each link takes the colour of the joint that turns it:
-grey live; amber not referenced (its angle counts from where the encoder was at power-on, as its card says); orange
-within 5° of a limit; red at or past one; dark grey no reading (no board, offline, or in bench mode: its last angle,
-else 0°). A faint blue arm shows where the moves under way are heading. Below it: the tip (the URDF's `tool0`,
+**The Twin**, the page's middle, draws the arm in 3D, posed from every board's encoder ten times a second. It only
+draws: it sends nothing. The model is the CAD's (`cad/robot/arm.urdf` and its meshes, read by `kinematics.py`),
+loaded when the page opens. Drag to turn, right-drag to pan, scroll to zoom. Each link takes the colour of the joint
+that turns it: grey live; amber not referenced (its angle counts from where the encoder was at power-on, as its card
+says); orange within 5° of a limit; red at or past one; dark grey no reading (no board, offline, or in bench mode: its
+last angle, else 0°). A faint blue arm shows where the moves under way are heading. Below it: the tip (the URDF's `tool0`,
 between the jaw tips) in mm from the base's bottom face at the base_yaw axis, x forward, z up, and where it is heading.
 Each joint is drawn at its angle mapped to the CAD's by `arm_settings.json`'s `urdf_offset_deg` (the CAD's angle where
 the joint reads 0) and `urdf_direction` (-1 where the joint's + turns it against the CAD's +): with every joint at 0 -
@@ -264,8 +265,8 @@ src/robotic_arm/
     saved.py                     the arm's settings file as the page changes it; bench mode's values on this machine
     shaping.py                   S-curve moves: the speed streamed to the board as F5 updates
     server.py                    the local HTTP server and the command; finds the CANable
-    twin.py                      the Twin tab's model, meshes and tip
-    static/                      the page (HTML, CSS, JS; twin.js the Twin tab, vendor/three/ three.js 0.187.0)
+    twin.py                      the Twin's model, meshes and tip
+    static/                      the page (HTML, CSS, JS; twin.js the Twin, vendor/three/ three.js 0.187.0)
 tests/                         pytest, on the virtual bus and the fake boards
 docs/architecture.md           the layers, using the package, the plan for the next layers
 docs/mks_can_protocol.md       the CAN commands, checked against the MKS manual V1.0.9

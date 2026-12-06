@@ -49,7 +49,7 @@ robot/
   assumptions the URDF ledger lists, which CAN id drives which joint: `docs/open_issues.md`. The six revolute joints
   are `software/control/src/robotic_arm/config.py`'s `JOINTS`; the jaws (the MG996R) are not on the CAN bus.
 - The software reads `arm.urdf` and `meshes/*.stl` as committed, at run time: `software/control`'s `kinematics.py`
-  and the dashboard's Twin tab, which draws the arm from them (its `tests/test_twin.py` checks the URDF's joints
+  and the dashboard's Twin, which draws the arm from them (its `tests/test_twin.py` checks the URDF's joints
   against `config.JOINTS` and that every mesh it names is there). A change here shows in the Twin at its next start.
   The arm's angles are not the URDF's: each joint's `urdf_offset_deg` and `urdf_direction` in
   `software/control/src/robotic_arm/arm_settings.json` map them (measured on the arm), so a change to a joint's

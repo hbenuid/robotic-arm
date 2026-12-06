@@ -1,7 +1,7 @@
-// The Twin tab: the arm in 3D, posed from the boards' encoders. It only draws: it sends nothing to the arm.
-// The model (links, joints, meshes; metres and radians) comes from /api/twin, the meshes from /mesh/<name>, and the
-// angles from each motor card's `twin` block in /api/state, which app.js passes on as a "dashboard-state" event.
-// Everything loads the first time the tab opens. Each joint is drawn at its URDF angle: arm_settings.json's
+// The Twin, the page's centre: the arm in 3D, posed from the boards' encoders. It only draws: it sends nothing to the
+// arm. The model (links, joints, meshes; metres and radians) comes from /api/twin, the meshes from /mesh/<name>, and
+// the angles from each motor card's `twin` block in /api/state, which app.js passes on as a "dashboard-state" event.
+// Everything loads when the page opens. Each joint is drawn at its URDF angle: arm_settings.json's
 // urdf_offset_deg + urdf_direction x its angle on the dashboard, so each joint's 0 draws where the arm stands at it.
 import * as THREE from "/vendor/three/three.module.js";
 import { OrbitControls } from "/vendor/three/orbit_controls.js";
@@ -20,12 +20,11 @@ const CHIP = { live: "ok", unref: "warn", near: "warn", at: "err", off: "" };
 const HOME_VIEW = { camera: [0.14, 0.84, 0.46], target: [-0.14, 0, 0.27] };   // the motor side (+Y), as in the photos
 
 const $ = (id) => document.getElementById(id);
-const T = { started: false, model: null, joints: new Map(), view: null, solid: null, ghost: null, st: null, frame: 0 };
+const T = { model: null, joints: new Map(), view: null, solid: null, ghost: null, st: null, frame: 0 };
 
 // --- the model and its meshes ---------------------------------------------------------------------------------------
 
 async function start() {
-  T.started = true;
   try {
     const res = await fetch("/api/twin", { headers: { "X-Dashboard-Token": TOKEN } });
     if (!res.ok) throw new Error(res.status === 403 ? "the dashboard restarted: reload the page" : `HTTP ${res.status}`);
@@ -102,7 +101,7 @@ function resetView(view) {
 
 function resize(view) {
   const w = view.box.clientWidth, h = view.box.clientHeight;
-  if (!w || !h) return;   // the tab is hidden
+  if (!w || !h) return;   // not laid out (a narrow window's stacked page before it scrolls in, say)
   view.renderer.setSize(w, h);
   view.camera.aspect = w / h;
   view.camera.updateProjectionMatrix();
@@ -114,7 +113,7 @@ function redraw() {
   if (T.frame || !T.view) return;
   T.frame = requestAnimationFrame(() => {
     T.frame = 0;
-    if (!T.view.box.clientWidth) return;   // hidden: drawn again when the tab opens
+    if (!T.view.box.clientWidth) return;   // no size yet: drawn when the resize observer gives it one
     T.view.controls.update();
     T.view.renderer.render(T.view.scene, T.view.camera);
   });
@@ -272,9 +271,4 @@ function showTip(twin, joints) {
 document.addEventListener("dashboard-state", (e) => update(e.detail));
 $("twin-ghost").addEventListener("change", () => T.st && update(T.st));
 $("twin-reset").addEventListener("click", () => T.view && resetView(T.view));
-new MutationObserver(() => {   // app.js shows and hides the panes; the twin starts the first time its pane shows
-  if ($("tab-twin").classList.contains("hidden")) return;
-  if (!T.started) start();
-  else if (T.view) resize(T.view);
-}).observe($("tab-twin"), { attributes: true, attributeFilter: ["class"] });
-if (!$("tab-twin").classList.contains("hidden")) start();   // app.js ran first and opened it (a link to /#twin)
+start();   // a module script runs once the page is parsed
