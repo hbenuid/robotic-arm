@@ -494,11 +494,12 @@ class RollDriveParams:
     side_t: float = 7.0                   # [DESIGN] the side (+N) wall over the pocket, as thick as the floor: the side face closed, the pocket open
     #                                       through the bottom instead
     pocket_clear: float = 0.75            # [DESIGN] round the motor + board in the pocket
-    pocket_rear: float = 2.5              # [DESIGN] behind the board's cover: the motor + board slide up into the pocket from the bottom
-    #                                       motor_drop back (the pilot boss under the plate), then forward into the plate's pilot hole
-    motor_drop: float = 2.25              # [DESIGN] how far back the motor slides in: its pilot boss (pilot_height) under the plate + 0.25
-    shaft_slit: float = 6.0               # [DESIGN] the shaft's slit through the plate, from the pilot hole down out through the bottom: the
-    #                                       Ø5 shaft passes it as the motor slides up (the screws' holes stay whole either side)
+    pocket_rear: float = 2.5              # [DESIGN] the pocket's back behind the board's cover (layout.motor_pocket) - behind the frame's
+    #                                       vertical face now (roll.py rear_drop), so it shapes nothing: the motor + board slide in from
+    #                                       behind along the motor's axis, the shaft through the pilot hole (no slit in the plate)
+    motor_drop: float = 2.25              # [DESIGN] the plug grooves run this far behind each side header (layout.plug_slots) - from when
+    #                                       the motor slid up from the bottom this far back (its pilot boss, pilot_height, under the
+    #                                       plate + 0.25); behind the frame's vertical face now, so it shapes nothing
     front_facet: float = 4.9              # [DESIGN] the front face's two long edges (with the underside and the side face) faceted this far at
     #                                       45 deg, end to end, straight: the most that leaves 4 of wall round bearing 2's seat where it opens
     #                                       through the front face (block_x[1] - front_facet - its radius = 4.025), so the seat needs no boss

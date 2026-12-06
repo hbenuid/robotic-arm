@@ -300,10 +300,10 @@ def build_block(cfg: ForearmConfig = DEFAULT):
     elbow axis, hulled up to the tower round the roll axis) from the underside (block_x[0], the spigot under it that keys
     the elbow flange - its own part, build_elbow_flange) to the side (+N) face, closed, the tower cut to the forearm flange's octagon (tower_section)
     and the front face's two long edges faceted (front_facet); the motor's pocket between the floor and the side wall, open
-    down through the bottom (the motor slides up into it) and at the back, behind the frame's vertical face (the MKS board
-    out past it), a groove inside each wall at the board's side plugs, its inside corner at the open end cut at 45 deg;
-    its front wall the plate (the pilot hole, the motor's 4 M3 holes with their heads' counterbores, the shaft's slit down
-    out through the bottom), the plate's face the frame's one front face, nothing proud of it (the frame prints flat on
+    down through the bottom and at the back, behind the frame's vertical face (the MKS board out past it; the motor + board
+    slide in from there along the motor's axis), a groove inside each wall at the board's side plugs, its inside corner at
+    the open end cut at 45 deg; its front wall the plate (the pilot hole, the motor's 4 M3 holes with their heads'
+    counterbores - whole under the pilot hole), the plate's face the frame's one front face, nothing proud of it (the frame prints flat on
     it) - in it the roll belt's tensioner's M5 slot (its spacer stands on the face: build_idler_spacer) and its nut's
     channel under the face, the nut in from the pocket, whose far face is set back to the channel over its upper part -;
     the tower: bearing 1's seat from the shaft's bay behind it -
@@ -337,10 +337,6 @@ def build_block(cfg: ForearmConfig = DEFAULT):
     for xy in pad_bolt_points(cfg):
         body = body - cylinder(h.bolt_dia / 2.0, d.pad_t + 2 * NUDGE, xy, z0=S["z_motor_face"] - NUDGE)
         body = body - cylinder(h.pocket_dia / 2.0, h.screw.head_h + NUDGE, xy, z0=S["z_motor_screws"])
-    # the shaft's slit through the plate, from the pilot hole down out through the bottom: the motor + board slide up from
-    # there motor_drop back (the shaft in the slit, the pilot boss under the plate), then forward into the pilot hole
-    slit = (S["x_motor"] - d.shaft_slit / 2.0, S["x_motor"] + d.shaft_slit / 2.0)
-    body = body - box(slit, (S["y_elbow"] - d.end_r - 1.0, S["y_motor"]), (S["z_motor_face"] - NUDGE, S["z_front"] + NUDGE))
     # the tower, from the bay to the front face: bearing 1's seat, the lip, bearing 2's seat (open through the top)
     r_seat = (d.bearing_od + d.seat_add) / 2.0
     body = body - cylinder(r_seat, d.bearing_width + NUDGE, z0=S["z_bearing_1"] - NUDGE)

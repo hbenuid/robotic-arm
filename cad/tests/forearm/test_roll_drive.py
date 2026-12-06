@@ -3,7 +3,7 @@ the wrist centre) and
 ELBOW_ROLL_OFFSET across the elbow axis, the module frame, the stack (the frame round the motor - an octagon about the elbow
 axis, the tower round the roll axis, the side face closed, the pocket open through the bottom -, the 6806 pair a spacer
 apart under the pulley's ring, the rotor split at bearing 1 and clamped, the motor on the elbow axis, its board's side
-plugs in grooves), the parts' fits inside the module, the motor's way in from the bottom, and the module's clearances in
+plugs in grooves), the parts' fits inside the module, the motor's way in from behind, and the module's clearances in
 the arm (at the capture pose, with the elbow folded to its limits and with the forearm rolled through its range)."""
 import copy
 import functools
@@ -28,7 +28,6 @@ from lib.forearm import (
     module_frame_in_host,
     motor_pocket,
     nut_channel_end,
-    pad_bolt_points,
     plug_slots,
     pulley_bolt_points,
     roll_idler_setback,
@@ -225,13 +224,9 @@ def test_stack():
     assert z0 == S["z_motor_board"] - D.board_stack - D.pocket_rear
     assert max(math.hypot(y1 - S["y_elbow"], z) for z in (z0, z1)) <= D.end_r - 5.0
     assert -D.bay_r - y1 >= 5.0
-    # the motor slides up from the bottom: the pocket deep enough for it to slide motor_drop back (its pilot boss under
-    # the plate), its shaft in the slit - wider than the shaft, the screws' counterbores whole either side of it
-    play = (z1 - z0) - (D.motor.body_length + D.board_stack)
-    assert D.motor.pilot_height < D.motor_drop <= play - 0.25 + 1e-9
-    assert D.motor.shaft_dia + 1.0 <= D.shaft_slit < D.motor_holes.pilot_dia
-    hole_in = min(abs(x - S["x_motor"]) for x, _y in pad_bolt_points(DEFAULT)) - D.motor_holes.pocket_dia / 2.0
-    assert hole_in - D.shaft_slit / 2.0 >= 5.0
+    # the motor slides in from behind along its axis, the shaft through the pilot hole (test_the_motor_slides_in_from_behind):
+    # no slit in the plate
+    assert not hasattr(D, "shaft_slit")
     # the board's side plugs face the walls (the side wall, the floor): a groove inside each, plug_clear round the
     # header, from the plug down out through the bottom and motor_drop back behind it (the slide), plug_skin of wall left
     # outside - each cable bent straight down at its plug: the straight room it leaves short of MKS_PLUG_ROOM, 8.5 to the
@@ -337,21 +332,18 @@ def test_the_rotor_turns_clear_of_the_frame(module):
 
 
 @pytest.mark.slow
-def test_the_motor_slides_up_from_the_bottom(module):
-    """The roll motor and its board slide up into the pocket from the octagon's bottom motor_drop back - the pilot boss
-    under the plate, the shaft along the slit - and go forward into the pilot hole: clear of the frame from below it to
-    the seat, in 2 mm steps, and through the last move."""
+def test_the_motor_slides_in_from_behind(module):
+    """The roll motor and its board slide into the pocket from behind, along the motor's axis - past the frame's vertical
+    face under the back panel (roll.py rear_drop), the side plugs into their grooves from their open ends, the shaft and
+    the pilot boss through the pilot hole: clear of the frame from behind the vertical face to the seat, in 2 mm steps and
+    through the last 2 mm (no slit in the plate)."""
     block = _leaf(module, "forearm_roll_block")
     kit = [_leaf(module, label) for label in ("nema17_40mm:forearm_roll", "mks_servo42d:forearm_roll")]
-    out = S["y_motor"] + D.board_w / 2.0 - (S["y_elbow"] - D.end_r)   # the board's top below the bottom flat
-    for k in range(int(out // 2.0) + 2):
+    out = S["z_motor_face"] - rear_drop(DEFAULT)[1]                    # the motor's face behind the vertical face
+    for back in [2.0 * k for k in range(int(out // 2.0) + 2)] + [0.25 * k for k in range(1, 8)]:
         for part in kit:
-            vol = interference(part.moved(Location((0.0, -2.0 * k, -D.motor_drop))), block)
-            assert vol < 0.5, f"{part.label} {2.0 * k:.0f} mm down, {D.motor_drop} back: {vol:.1f} mm^3 in the frame"
-    for k in range(11):
-        for part in kit:
-            vol = interference(part.moved(Location((0.0, 0.0, -D.motor_drop * k / 10.0))), block)
-            assert vol < 0.5, f"{part.label} going forward, {D.motor_drop * k / 10.0:.2f} back: {vol:.1f} mm^3 in the frame"
+            vol = interference(part.moved(Location((0.0, 0.0, -back))), block)
+            assert vol < 0.5, f"{part.label} {back:.2f} mm back: {vol:.1f} mm^3 in the frame"
 
 
 def _round_trip(part, r: float, a_deg: float, z: float) -> bool:
@@ -395,7 +387,7 @@ def test_frame_features(module):
     # round the motor: under the back panel the frame's rear one vertical face down from rear_drop (the MKS board out past
     # it), nothing behind it; the bottom end_bottom under the elbow axis, nothing under it; its two corners cut at 45 deg
     # (bottom_facet) - the rear one probed in the side wall's skin outside the plug's groove, the front one in the plate
-    # clear of the shaft's slit, the screws' holes and the front face's facets -, material `inner` inside each, none 0.5
+    # clear of the screws' holes and the front face's facets -, material `inner` inside each, none 0.5
     # past it; the rear line (roll.py rear_line, rear_in in: the elbow motor's board's nearest at the elbow's lower
     # limit, tests below) the face under the back panel's step, its ledge; the points inside at least `inner` in from the
     # outline: past its chamfer (lib/style.py EDGE_CHAMFER)
@@ -438,12 +430,11 @@ def test_frame_features(module):
     # the plate, the pocket's front wall: material beside the pilot hole, the hole, the pocket behind, the 20T's room in front
     assert is_inside(block, 10, ye - 10, S["z_motor_face"] + 1.5) and not is_inside(block, 0, ye, S["z_motor_face"] + 1.5)
     assert not is_inside(block, 10, ye - 10, S["z_motor_face"] - 1.5) and not is_inside(block, 10, ye - 10, S["z_front"] + 1.0)
-    # the shaft's slit: open through the plate from the pilot hole down out through the bottom, the plate either side of it
-    # (lower down the bottom's front facet cuts the plate's front back)
+    # the plate whole under the pilot hole (no slit: the motor slides in from behind), its middle and either side (lower
+    # down the bottom's front facet cuts the plate's front back)
     zp = S["z_motor_face"] + D.pad_t / 2.0
     for y in (ye - 15.0, ye - 20.0):
-        assert not is_inside(block, 0, y, zp) and is_inside(block, D.shaft_slit / 2.0 + 1.0, y, zp)
-        assert is_inside(block, -D.shaft_slit / 2.0 - 1.0, y, zp)
+        assert all(is_inside(block, x, y, zp) for x in (-4.0, 0.0, 4.0))
     # the shaft's bay behind bearing 1: bored on through the frame's back (past the tower's rear, the outline's), the
     # tower round it, the side face closed beside it; nothing standing in it (no stop post)
     zb = S["z_bearing_1"] - 3.0
