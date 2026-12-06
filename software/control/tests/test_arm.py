@@ -122,6 +122,7 @@ def test_move_joints_moves_each_board_to_its_counts(arm, fake):
     arm.request_all(bytes([Cmd.ENABLE, 1]))
     accepted = arm.move_joints({"elbow_pitch": 1.0, "wrist_pitch": 10.0}, {"elbow_pitch": 16.0, "wrist_pitch": 30.0}, 2)
     assert accepted == {"elbow_pitch": True, "wrist_pitch": True}
-    assert fake.boards[3].position == 1024
-    assert fake.boards[5].position == round(10 * 16384 / 360 * 4.5)
+    sign = {j.name: j.sign for j in JOINTS}            # which way each board counts: the table's, as it is measured
+    assert fake.boards[3].position == sign["elbow_pitch"] * 1024
+    assert fake.boards[5].position == sign["wrist_pitch"] * round(10 * 16384 / 360 * 4.5)
     assert fake.sent_to(3)[-1][1:3] == (60).to_bytes(2, "big")   # 16 deg/s at 22.5:1 = 60 RPM
