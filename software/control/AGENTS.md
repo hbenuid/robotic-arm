@@ -58,7 +58,8 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
   ratios, limits and home angles against `cad/lib/params.py` (`tests/test_config.py` checks the imports). What the
   table must match - the joints, the reductions and which way round `gear_ratio` reads (output turns per motor
-  turn), the home angles - is `cad/robot/AGENTS.md`. Each `sign` is unconfirmed (`cad/docs/open_issues.md`).
+  turn), the home angles - is `cad/robot/AGENTS.md`. Each `sign` but base_yaw's (-1, measured) is unconfirmed
+  (`cad/docs/open_issues.md`).
 - Every MKS byte follows the manual V1.0.9, checked against it (never from memory); `tests/test_motor_driver.py`
   holds the manual's example frames. The boards run mixed firmware (V1.0.9, and V1.0.6 on shoulder_pitch and
   elbow_pitch: `cad/docs/open_issues.md`): a command or byte the version notes date goes in its docstring, and the

@@ -18,8 +18,8 @@ def test_a_motor_turn_is_gear_ratio_of_a_joint_turn():
     for config in JOINTS:
         joint = Joint(config)
         one_motor_turn = joint.zero_deg + 360.0 * config.gear_ratio
-        assert joint.deg_to_counts(one_motor_turn) == ENCODER_COUNTS_PER_REV
-        assert joint.counts_to_deg(ENCODER_COUNTS_PER_REV) == pytest.approx(one_motor_turn)
+        assert joint.deg_to_counts(one_motor_turn) == config.sign * ENCODER_COUNTS_PER_REV   # sign: base_yaw's -1
+        assert joint.counts_to_deg(config.sign * ENCODER_COUNTS_PER_REV) == pytest.approx(one_motor_turn)
 
 
 def test_the_elbows_numbers():
