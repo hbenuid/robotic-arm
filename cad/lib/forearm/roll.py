@@ -36,6 +36,7 @@ from lib.geom import (
     cylinder,
     faceted_end,
     hex_prism,
+    hull_solid,
     nut_pocket,
     post_bridges,
     proud_prism,
@@ -58,12 +59,13 @@ def _x_hex(across_flats: float, length: float, yz, x0: float, flat_deg: float):
 
 def rear_line(cfg: ForearmConfig = DEFAULT) -> tuple[tuple[float, float], float]:
     """The outline's rear line, from the end up to the tower's top, as ((n_u, n_v), distance): the frame keeps to
-    n . (p - elbow axis) <= distance, n its outward normal in (u, v) = (module y, module z). Tangent to the end_r circle
-    about the elbow axis and to a rear_line_r circle in the tower's rear-top corner."""
+    n . (p - elbow axis) <= distance, n its outward normal in (u, v) = (module y, module z). The line tangent to the
+    end_r circle about the elbow axis and to a rear_line_r circle in the tower's rear-top corner, moved rear_in in square
+    to itself (the back panel with it)."""
     d, S = cfg.drive, stack_positions(cfg)
     cu, cv = d.tower_y - d.rear_line_r - S["y_elbow"], S["z_tower_rear"] + d.rear_line_r   # that circle, from the elbow axis
     th = math.atan2(cv, cu) - math.acos((d.end_r - d.rear_line_r) / math.hypot(cu, cv))
-    return (math.cos(th), math.sin(th)), d.end_r
+    return (math.cos(th), math.sin(th)), d.end_r - d.rear_in
 
 
 def back_face(cfg: ForearmConfig = DEFAULT) -> tuple[float, tuple[float, float], tuple[float, float]]:
@@ -91,17 +93,16 @@ def _on_back(sketch, depth: float, amount: float, cfg: ForearmConfig = DEFAULT):
     return bd.extrude(_back_plane(depth, cfg) * sketch, amount=amount)
 
 
+def back_opening_s(cfg: ForearmConfig = DEFAULT) -> float:
+    """How far the bay's bore reaches along the rear face from the roll axis' point, up and down (s): the bore meets
+    the slanted face in an ellipse, bay_r across and bay_r over the face's slope along it."""
+    return cfg.drive.bay_r / -back_face(cfg)[1][1]
+
+
 def back_opening(cfg: ForearmConfig = DEFAULT, inset: float = 0.0):
     """The back opening seen square to the rear face (local x, s), `inset` inside it: the bay's bore where it meets the
-    face (an ellipse) and, below the roll axis' point, a rectangle as wide down to opening_bottom, its corners there
-    rounded opening_r."""
-    d, b = cfg.drive, cfg.drive.back
-    _z0, (_nu, nv), _t = back_face(cfg)
-    a, r = d.bay_r - inset, b.opening_r - inset
-    x_r, s_r = d.bay_r - b.opening_r, b.opening_bottom + b.opening_r      # the corners' centres
-    shape = bd.Ellipse(a, d.bay_r / -nv - inset) + bd.Pos(0.0, s_r / 2.0) * bd.Rectangle(2.0 * a, -s_r)
-    shape = shape + bd.Pos(0.0, (s_r + b.opening_bottom + inset) / 2.0) * bd.Rectangle(2.0 * x_r, s_r - b.opening_bottom - inset)
-    return shape + bd.Pos(-x_r, s_r) * bd.Circle(r) + bd.Pos(x_r, s_r) * bd.Circle(r)
+    face, an ellipse - nothing grown below it (the panel covers the bay alone)."""
+    return bd.Ellipse(cfg.drive.bay_r - inset, back_opening_s(cfg) - inset)
 
 
 def _back_top(cfg: ForearmConfig = DEFAULT) -> float:
@@ -124,14 +125,13 @@ def back_magnet_depths(cfg: ForearmConfig = DEFAULT) -> tuple[float, float]:
     return b.t + b.pocket_depth - b.magnet_t, b.t - b.pocket_depth
 
 
-def back_grill_field(cfg: ForearmConfig = DEFAULT) -> tuple[float, float, float]:
-    """The back panel's grill field on the rear face (BackPanelParams grill_inset): (half, bottom, c) - its half width and
-    its bottom edge (s), grill_inset inside the opening's walls, and the legs of the 45 deg facets across its bottom
-    corners (the chords of the opening's rounded corners, grill_inset in). Over the bay the tower's octagon about the
-    roll axis bounds it, its flats at `half` (back_grill)."""
+def back_grill_field(cfg: ForearmConfig = DEFAULT):
+    """The back panel's grill field on the rear face (BackPanelParams grill_inset), as a face in (local x, s): the bay's
+    bore grill_inset in (back_opening) under the roll axis' point, and above it as wide as the bore - where the tower's
+    octagon about the roll axis bounds it (back_grill), its flats at the field's half width."""
     d, b = cfg.drive, cfg.drive.back
-    inset = b.grill_inset
-    return d.bay_r - inset, b.opening_bottom + inset, b.opening_r - inset
+    half, top = d.bay_r - b.grill_inset, _back_top(cfg)
+    return back_opening(cfg, b.grill_inset) + bd.Pos(0.0, top / 2.0) * bd.Rectangle(2.0 * half, top)
 
 
 def back_grill(cfg: ForearmConfig = DEFAULT):
@@ -140,16 +140,14 @@ def back_grill(cfg: ForearmConfig = DEFAULT):
     (back_grill_field) - over the bay the tower's octagon carried in to the field's half width, so the slots' ends follow
     the panel's own top corners."""
     d, b = cfg.drive, cfg.drive.back
-    half, bottom, c = back_grill_field(cfg)
-    top = _back_top(cfg)
-    field = bd.Polygon((-half + c, bottom), (half - c, bottom), (half, bottom + c), (half, top), (-half, top), (-half, bottom + c), align=None)
+    half, top, bottom = d.bay_r - b.grill_inset, _back_top(cfg), -back_opening_s(cfg)
     n = int((half - b.grill_w / 2.0) // b.grill_pitch)
     slots = [bd.Pos(k * b.grill_pitch, (bottom + top) / 2.0) * bd.Rectangle(b.grill_w, top - bottom) for k in range(-n, n + 1)]
-    cut = _on_back(sum(slots[1:], slots[0]) & field, -1.0 - b.proud, b.proud + b.t + 2.0, cfg)   # from past the plate's
-    return cut & _z_prism(tower_section(cfg, d.tower_y - half))                                  # outer face to past the step's floor
+    cut = _on_back(sum(slots[1:], slots[0]) & back_grill_field(cfg), -1.0 - b.proud, b.proud + b.t + 2.0, cfg)   # from past the
+    return cut & _z_prism(tower_section(cfg, d.tower_y - half))                       # plate's outer face to past the step's floor
 
 
-# ---- the home sensor (RollHomeParams): where its parts sit, the shaft's magnet pocket, the frame's wire hole ---------
+# ---- the home sensor (RollHomeParams): where its parts sit, the shaft's magnet pocket ---------------------------------
 def home_hall_point(cfg: ForearmConfig = DEFAULT) -> tuple[float, float, float]:
     """The KY-003's hall element in the module frame: chip_r off the roll axis, home_deg round from the magnet (where the
     magnet stands at forearm_roll home_deg), air + the element's depth behind the shaft's rear face."""
@@ -173,9 +171,9 @@ def home_board_points(cfg: ForearmConfig = DEFAULT) -> list[tuple[float, float]]
 
 
 def home_strip_x(cfg: ForearmConfig = DEFAULT) -> tuple[float, float]:
-    """The carrier's strip's x span in the module frame: its plate's (plate_x, the KY-003 unturned) with the chip at
-    strip_deg - the leg, the strip, the tube and the frame's wire hole all laid out from it, so a change of home_deg moves
-    the plate (and the board) on the carrier and nothing in the frame."""
+    """The carrier's leg's x span in the module frame: its plate's (plate_x, the KY-003 unturned) with the chip at
+    strip_deg - the leg and its foot laid out from it, so a change of home_deg moves the plate (and the board) on the
+    carrier and nothing else."""
     h = cfg.drive.home
     x0 = h.chip_r * math.cos(math.radians(h.magnet_deg + h.strip_deg)) - ky003_hall_point()[0]
     return (x0 + h.plate_x[0], x0 + h.plate_x[1])
@@ -189,17 +187,6 @@ def home_magnet_frame(cfg: ForearmConfig = DEFAULT) -> tuple:
     a = math.radians(h.magnet_deg)
     z = stack_positions(cfg)["z_shaft_end"] + h.pocket_depth - h.magnet_t
     return ((h.chip_r * math.cos(a), h.chip_r * math.sin(a), z), (0.0, 0.0, 0.0))
-
-
-def home_wire_axis(cfg: ForearmConfig = DEFAULT) -> tuple[tuple[float, float, float], tuple[float, float, float], float]:
-    """The carrier's tube and the frame's wire hole: (start, unit direction, length to wire_end) - from the tube's axis
-    point on the opening's floor (tube_s, tube_depth; x flush with the strip's -X side) down and back to wire_end in the
-    motor's pocket behind the board's cover."""
-    h = cfg.drive.home
-    p = back_point(home_strip_x(cfg)[0] + h.tube_od / 2.0, h.tube_s, h.tube_depth, cfg)
-    v = (0.0, h.wire_end[0] - p[1], h.wire_end[1] - p[2])
-    n = math.hypot(v[1], v[2])
-    return p, (0.0, v[1] / n, v[2] / n), n
 
 
 def home_magnet_pocket(cfg: ForearmConfig = DEFAULT):
@@ -218,18 +205,6 @@ def teardrop_along(start, direction, radius: float, length: float, peak):
     k = radius / math.sqrt(2.0)
     sketch = bd.Circle(radius) + bd.Polygon((0.0, 0.0), (k, k), (0.0, radius * math.sqrt(2.0)), (-k, k), align=None)
     return bd.extrude(plane * sketch, amount=length)   # build123d types the sketch Compound | Wire  # ty: ignore[invalid-argument-type]
-
-
-def home_wire_hole(cfg: ForearmConfig = DEFAULT):
-    """The frame's wire hole: wire_fit round the carrier's tube, from the opening's floor down and back through the
-    frame into the motor's pocket behind the board's cover, wire_past beyond wire_end; its peak toward -Z (up as the
-    frame prints, front face down)."""
-    h = cfg.drive.home
-    p, (ux, uy, uz), n = home_wire_axis(cfg)
-    up = bd.Vector(0.0, 0.0, -1.0)
-    peak = up - bd.Vector(ux, uy, uz) * up.dot(bd.Vector(ux, uy, uz))
-    peak = peak.normalized()
-    return teardrop_along(p, (ux, uy, uz), h.tube_od / 2.0 + h.wire_fit, n + h.wire_past, (peak.X, peak.Y, peak.Z))
 
 
 def tower_section(cfg: ForearmConfig = DEFAULT, inset: float = 0.0):
@@ -259,11 +234,21 @@ def front_facets(cfg: ForearmConfig = DEFAULT):
     return out
 
 
+def rear_drop(cfg: ForearmConfig = DEFAULT) -> tuple[float, float]:
+    """Where the frame's rear drops straight down, as (module y, module z): the rear face's point `ledge` under the back
+    panel's step's bottom edge (BackPanelParams) - under it and behind it the frame is cut away (profile)."""
+    b = cfg.drive.back
+    _x, y, z = back_point(0.0, b.bottom - b.ledge, 0.0, cfg)
+    return y, z
+
+
 def profile(cfg: ForearmConfig = DEFAULT):
     """The frame's outline seen along the elbow axis, as (u, v) = (module y, module z): an octagon about the elbow axis
     (end_sides, a flat on each axis end_r off it) and the tower round the roll axis (its top tower_y, from its rear to the
-    front face), their hull, cut off at the front face and behind the rear line (rear_line()) - straight sides, sharp
-    corners."""
+    front face), their hull, cut off at the front face and behind the rear line (rear_line()); under the back panel the
+    rear one vertical face down from rear_drop(), the MKS board out past it; the bottom end_bottom under the elbow axis,
+    its two corners cut at 45 deg (bottom_facet: at the front face - the octagon's own facet there squared off first, so
+    no sliver of it is left - and at the vertical face) - straight sides, sharp corners."""
     d, S = cfg.drive, stack_positions(cfg)
     y_e, n = S["y_elbow"], d.end_sides
     end = faceted_end(d.end_r, (y_e, 0.0), n)
@@ -273,7 +258,16 @@ def profile(cfg: ForearmConfig = DEFAULT):
     (nu, nv), dist = rear_line(cfg)
     behind = (bd.Pos(y_e + nu * (dist - FAR), nv * (dist - FAR)) * bd.Rot(0.0, 0.0, math.degrees(math.atan2(nv, nu)))
               * bd.Rectangle(2.0 * FAR, 2.0 * FAR))
-    return hull & (bd.Pos(0.0, z1 - FAR) * bd.Rectangle(2.0 * FAR, 2.0 * FAR)) & behind
+    outline = hull & (bd.Pos(0.0, z1 - FAR) * bd.Rectangle(2.0 * FAR, 2.0 * FAR)) & behind
+    y_b, (y_v, z_v), f = y_e - d.end_bottom, rear_drop(cfg), d.bottom_facet
+    y_facet = y_e - d.end_r + z1 - d.end_r * math.tan(math.pi / n)     # the octagon's front-bottom facet meets the front face
+    if y_b < y_facet:                                                    # square that corner before the bottom's own facet
+        outline = outline + bd.Polygon((y_b - 1.0, 0.0), (y_facet + 1.0, 0.0), (y_facet + 1.0, z1), (y_b - 1.0, z1), align=None)
+    cut = bd.Polygon((y_v, z_v), (-FAR, z_v), (-FAR, -FAR), (y_v, -FAR), align=None)                    # behind the drop
+    cut = cut + bd.Polygon((y_b, -FAR), (y_b, FAR), (-FAR, FAR), (-FAR, -FAR), align=None)               # under the bottom
+    cut = cut + bd.Polygon((y_b - 1.0, z_v + f + 1.0), (y_b + f + 1.0, z_v - 1.0), (y_b - 1.0, z_v - 1.0), align=None)
+    cut = cut + bd.Polygon((y_b - 1.0, z1 - f - 1.0), (y_b + f + 1.0, z1 + 1.0), (y_b - 1.0, z1 + 1.0), align=None)
+    return outline - cut
 
 
 def spigot_face(cfg: ForearmConfig = DEFAULT, add: float = 0.0):
@@ -306,15 +300,16 @@ def build_block(cfg: ForearmConfig = DEFAULT):
     elbow axis, hulled up to the tower round the roll axis) from the underside (block_x[0], the spigot under it that keys
     the elbow flange - its own part, build_elbow_flange) to the side (+N) face, closed, the tower cut to the forearm flange's octagon (tower_section)
     and the front face's two long edges faceted (front_facet); the motor's pocket between the floor and the side wall, open
-    down through the octagon's bottom (the motor slides up into it), a groove inside each wall at the board's side plugs;
-    its front wall the plate (the pilot hole, the motor's 4 M3 holes with their heads' counterbores, the shaft's slit down
-    out through the bottom), the plate's face the frame's one front face, nothing proud of it (the frame prints flat on
+    down through the bottom and at the back, behind the frame's vertical face (the MKS board out past it; the motor + board
+    slide in from there along the motor's axis), a groove inside each wall at the board's side plugs, its inside corner at
+    the open end cut at 45 deg; its front wall the plate (the pilot hole, the motor's 4 M3 holes with their heads'
+    counterbores - whole under the pilot hole), the plate's face the frame's one front face, nothing proud of it (the frame prints flat on
     it) - in it the roll belt's tensioner's M5 slot (its spacer stands on the face: build_idler_spacer) and its nut's
     channel under the face, the nut in from the pocket, whose far face is set back to the channel over its upper part -;
     the tower: bearing 1's seat from the shaft's bay behind it -
     bored on through the frame's back -, the lip (the spacer), bearing 2's seat open through the front face - 4 of wall
     inside the facets, the pulley's core turning over it -;
-    the rear face: the back panel's step across it, the opening grown down below the bay's bore, the magnets' pockets;
+    the rear face: the back panel's step across it down to just under the bay's bore, the magnets' pockets;
     the elbow 90T's 4x M4 up through the spigot into nuts in hex channels, open into the pocket."""
     d, S = cfg.drive, stack_positions(cfg)
     y_e = S["y_elbow"]
@@ -330,18 +325,18 @@ def build_block(cfg: ForearmConfig = DEFAULT):
     # in a counterbore in the front face, the motor centred on the elbow axis
     _y0, y1, z0, z1 = motor_pocket(cfg)
     body = body - box((S["x_cradle"], S["x_side"]), (S["y_elbow"] - d.end_r - 1.0, y1), (z0, z1))
-    # the board's two side plugs, at the walls: a groove inside each from the plug down out through the bottom
+    # the board's two side plugs, at the walls: a groove inside each from the plug down out through the bottom, open at the
+    # back past the frame's vertical face, its inside corner there (its end wall x its skin) cut at 45 deg (plug_corner)
     for x0, x1, sy0, sy1, sz0, sz1 in plug_slots(cfg):
-        body = body - box((x0, x1), (sy0, sy1), (sz0, sz1))
+        skin, c = (x0, d.plug_corner) if x0 < 0.0 else (x1, -d.plug_corner)    # c: into the groove from its skin
+        inner = x1 if x0 < 0.0 else x0
+        section = [(skin, sz0), (inner, sz0), (inner, sz1), (skin + c, sz1), (skin, sz1 - abs(c))]
+        body = body - hull_solid([(x, y, z) for x, z in section for y in (sy0, sy1)])
     h = d.motor_holes
     body = body - cylinder(h.pilot_dia / 2.0, d.pad_t + 2 * NUDGE, (S["x_motor"], S["y_motor"]), z0=S["z_motor_face"] - NUDGE)
     for xy in pad_bolt_points(cfg):
         body = body - cylinder(h.bolt_dia / 2.0, d.pad_t + 2 * NUDGE, xy, z0=S["z_motor_face"] - NUDGE)
         body = body - cylinder(h.pocket_dia / 2.0, h.screw.head_h + NUDGE, xy, z0=S["z_motor_screws"])
-    # the shaft's slit through the plate, from the pilot hole down out through the bottom: the motor + board slide up from
-    # there motor_drop back (the shaft in the slit, the pilot boss under the plate), then forward into the pilot hole
-    slit = (S["x_motor"] - d.shaft_slit / 2.0, S["x_motor"] + d.shaft_slit / 2.0)
-    body = body - box(slit, (S["y_elbow"] - d.end_r - 1.0, S["y_motor"]), (S["z_motor_face"] - NUDGE, S["z_front"] + NUDGE))
     # the tower, from the bay to the front face: bearing 1's seat, the lip, bearing 2's seat (open through the top)
     r_seat = (d.bearing_od + d.seat_add) / 2.0
     body = body - cylinder(r_seat, d.bearing_width + NUDGE, z0=S["z_bearing_1"] - NUDGE)
@@ -349,12 +344,10 @@ def build_block(cfg: ForearmConfig = DEFAULT):
     body = body - cylinder(r_seat, d.bearing_width + NUDGE, z0=S["z_bearing_2"])
     # the shaft's bay behind bearing 1, bored on through the frame's back (the shaft, bearing 1 on it, goes in along the
     # axis from behind); the back panel's step across the rear face, full width, from the tower's top down to its bottom
-    # edge, and the opening grown on down below the bay's bore, opening_depth in; the frame's magnets' pockets in the
-    # step's floor
+    # edge just under the bay's bore; the frame's magnets' pockets in the step's floor
     body = body - cylinder(d.bay_r, S["z_bearing_1"] + FAR, z0=-FAR)
     b, s_top = d.back, _back_top(cfg)
     body = body - _on_back(bd.Pos(0.0, (b.bottom + s_top) / 2.0) * bd.Rectangle(2.0 * FAR, s_top - b.bottom), -1.0, b.t + 1.0, cfg)
-    body = body - _on_back(back_opening(cfg), -1.0, b.opening_depth + 1.0, cfg)
     for x, s in b.magnet_points:
         body = body - _on_back(bd.Pos(x, s) * bd.Circle(b.pocket_dia / 2.0), b.t - NUDGE, b.pocket_depth + NUDGE, cfg)
     # the elbow pulley's 4x M4 through the elbow flange into the frame: clearance up through the spigot to the nut seat,
@@ -380,8 +373,6 @@ def build_block(cfg: ForearmConfig = DEFAULT):
     body = body - box((S["x_cradle"], S["x_side"]), (y_face - NUDGE, y_back), (z_low, z_top))
     slope = bd.Polygon((y_face - NUDGE, z_low + NUDGE), (y_back, z_low + NUDGE), (y_face - NUDGE, z_low - (y_back - y_face) - NUDGE), align=None)
     body = body - yz_prism(slope, S["x_cradle"], S["x_side"])
-    # the home sensor's wire hole: from the opening's floor (the carrier's tube in it) into the motor's pocket
-    body = body - home_wire_hole(cfg)
     return single_solid(body)
 
 

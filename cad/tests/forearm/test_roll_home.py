@@ -1,10 +1,9 @@
 """The forearm_roll home sensor (lib/forearm/params.py RollHomeParams): a KY-003 hall module on a printed carrier behind
 the roll shaft, in the roll frame's bay under the back panel, and a Ø6 x 2 N52 magnet pressed to the floor of its pocket
 in the shaft's rear face (cut for a Ø6 x 3: the magnet 1.0 in from the face), which stands over the chip at
-FOREARM_ROLL_HOME_DEG (lib/params.py). The carrier sits on the back panel's
-opening's floor, its tube in the frame's wire hole (which runs on into the motor's pocket behind the board's cover), a
-notch where the back panel's retired locating rim sat - the panel has none since it stands proud, so nothing holds the
-carrier down, and the carrier is not the bracket on the arm (docs/open_issues.md, the home brackets).
+FOREARM_ROLL_HOME_DEG (lib/params.py). The carrier's leg runs down inside the bay's bore to its foot, which stands on the
+bore's floor - nothing holds it down or locates it, and the carrier is not the bracket on the arm (docs/open_issues.md,
+the home brackets); the frame has no wire hole for the sensor's lead (its way out of the bay: docs/open_issues.md).
 
 The home angle is where the switch's zone sits: it must run on past the lower end of the travel for every operate point
 the A3144 may have (lib/sensors.py A3144_OPERATE_MT, switch_half_width()) - by more than the carrier can sit off its
@@ -14,7 +13,7 @@ their numbers. Everything here is in forearm_roll_drive's module frame (the join
 import math
 
 import pytest
-from build123d import Location, Sphere, Vector
+from build123d import Location, Vector
 from cad.build123d import closest_points
 
 import parts
@@ -22,18 +21,9 @@ from assemblies import forearm_roll_drive as M
 from lib import params as PARAMS
 from lib import reference as R
 from lib.fasteners import M2_SHCS, nut_volume, shcs_volume
-from lib.forearm import DEFAULT, motor_pocket, stack_positions
-from lib.forearm.roll import (
-    back_point,
-    home_board_points,
-    home_hall_point,
-    home_magnet_frame,
-    home_sensor_frame,
-    home_strip_x,
-    home_wire_axis,
-)
-from lib.forearm.roll_home import tube_end
-from lib.motors import MKS_SERVO42D_STACK
+from lib.forearm import DEFAULT, stack_positions
+from lib.forearm.roll import home_board_points, home_hall_point, home_magnet_frame, home_sensor_frame, home_strip_x
+from lib.forearm.roll_home import knee_points
 from lib.sensors import (
     A3144_BODY_T,
     A3144_HALL_DEPTH,
@@ -51,10 +41,10 @@ D, S = DEFAULT.drive, stack_positions(DEFAULT)
 H, B = D.home, D.back
 RECESS = H.pocket_depth - H.magnet_t               # the magnet's pole face in from the shaft's rear face
 GAP = H.air + RECESS + A3144_HALL_DEPTH            # the magnet's pole face .. the hall element, at home
-PLAY_DEG = math.degrees(0.3 / H.chip_r)            # the carrier 0.3 off its place (its play round the tube)
+PLAY_DEG = math.degrees(0.3 / H.chip_r)            # the carrier 0.3 off its place (it stands on the bay's floor, unlocated)
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    "roll_home_carrier": (1, 1978.386, (-13.555236, -50.725974, -28.349209), (11.0, 55.065034, 24.979209)),
+    "roll_home_carrier": (1, 969.91, (-13.555236, -25.472157, -9.649941), (11.0, 29.811217, 6.279941)),
     "roll_home_magnet": (1, 56.549, (-3.0, -3.0, 0.0), (6.0, 6.0, 2.0)),
     "roll_home_board_screws": (2, 79.167, (0.6, -6.9, -4.5), (3.8, 13.8, 8.0)),
     "roll_home_board_nuts": (2, 34.287, (0.5, -7.309401, 1.6), (4.0, 14.618802, 1.6)),
@@ -112,9 +102,9 @@ def test_the_switch_zone_runs_past_the_lower_end():
 
 def test_the_layout():
     """The KY-003 unturned, its hall element on home_hall_point(), its branded face `air` behind the shaft's rear face and
-    its header 0.98 behind it; the board's holes on the carrier's plate; the tube's axis from the opening's floor, flush
-    with the strip's -X side, down and back to wire_end in the motor's pocket; the screws' heads under the plate, the nuts
-    on the board."""
+    its header 0.98 behind it; the board's holes on the carrier's plate; the leg's foot behind the shaft's rear face,
+    knee_depth in from the rear face, its corners about the bay's bore (the leg and the foot are cut to it); the screws'
+    heads under the plate, the nuts on the board."""
     (ox, oy, oz), rot = home_sensor_frame()
     hx, hy, hz = ky003_hall_point()
     assert rot == (0.0, 0.0, 0.0) and (ox + hx, oy + hy, oz + hz) == pytest.approx(home_hall_point())
@@ -126,15 +116,10 @@ def test_the_layout():
     sx = H.chip_r * math.cos(math.radians(H.magnet_deg + H.strip_deg)) - hx
     assert (x0, x1) == pytest.approx((sx + H.plate_x[0], sx + H.plate_x[1])) and x0 == pytest.approx(-13.555236, abs=1e-6)
     assert ox - sx == pytest.approx(-0.217377, abs=1e-6)               # ... the plate (home_deg) that far along -X of it
-    p, u, n = home_wire_axis()
-    assert p == pytest.approx(back_point(x0 + H.tube_od / 2.0, H.tube_s, H.tube_depth))
-    assert (p[1] + u[1] * n, p[2] + u[2] * n) == pytest.approx(H.wire_end)
-    assert math.degrees(math.atan2(-u[2], -u[1])) == pytest.approx(28.53, abs=0.01)   # down and back from -Y
-    y0, y1, z0, _z1 = motor_pocket()
-    assert y0 < H.wire_end[0] < y1 and z0 < H.wire_end[1]                              # in the pocket's slide room ...
-    mks_back = S["z_motor_board"] - MKS_SERVO42D_STACK
-    assert H.wire_end[1] < mks_back                                                     # ... behind the board's cover
-    assert tube_end() == pytest.approx((-10.555236, -49.293279, -25.713419), abs=1e-5)
+    knee = knee_points()
+    assert all(z < S["z_shaft_end"] - 5.0 for *_xy, z in knee)                         # behind the shaft's rear face
+    r = [math.hypot(x, y) for x, y, _z in knee]
+    assert min(r) < D.bay_r < max(r) and max(r) - D.bay_r < 1.0                         # about the bore: cut to it
     tip = H.board_screw_len - (H.plate_t - H.head_seat) - KY003_BOARD_T - H.board_nut.h
     assert tip == pytest.approx(0.3) and tip < KY003_HEADER_H - H.board_nut.h          # past the nut, under the header's top
 
@@ -157,10 +142,10 @@ def test_the_parts_have_no_reference():
 
 
 @pytest.mark.slow
-def test_the_carrier_holes_and_tube():
+def test_the_carrier_holes_and_foot():
     """Each M2 hole open through the plate, its teardrop's peak open toward +X (up as it prints on its -X side) and solid
-    toward -X; each head's pocket open under the plate; the tube's bore open along its axis to its end; the tube flush with
-    the carrier's -X side (it prints along the bed)."""
+    toward -X; each head's pocket open under the plate; the carrier's -X side flat (it prints on it); the foot down on the
+    bay's bore - its lowest point the bore's, at the leg's +X side."""
     carrier = built.part("roll_home_carrier")
     sensor = Location(home_sensor_frame()[0])
     r = H.board_hole_dia / 2.0
@@ -178,21 +163,16 @@ def test_the_carrier_holes_and_tube():
         off = H.board_hole_dia / 2.0 + 0.4                              # ... its counterbore, off the hole (its solid side)
         assert not is_inside(carrier, *at(x - off, y, -H.plate_t + H.head_seat - 0.2))
         assert is_inside(carrier, *at(x - off, y, -H.plate_t + H.head_seat + 0.2))
-    p, u, _n = home_wire_axis()
-    for t in (0.0, 4.0, 8.0, H.tube_len - 0.5):
-        assert not is_inside(carrier, p[0] + u[0] * t, p[1] + u[1] * t, p[2] + u[2] * t)
-        q = (p[0] + u[0] * t - (H.tube_id + H.tube_od) / 4.0, p[1] + u[1] * t, p[2] + u[2] * t)
-        assert is_inside(carrier, *q)                                 # the tube's wall
     assert carrier.bounding_box().min.X == pytest.approx(home_strip_x()[0], abs=1e-6)
-    assert p[0] - H.tube_od / 2.0 == pytest.approx(home_strip_x()[0])
+    assert carrier.bounding_box().min.Y == pytest.approx(-math.sqrt(D.bay_r ** 2 - home_strip_x()[1] ** 2), abs=1e-4)
 
 
 @pytest.mark.slow
 def test_the_sensor_fits(module):
-    """In the module: nothing of the sensor overlaps anything; the carrier on the opening's floor, the KY-003 on its
-    plate, the screws' heads under it, the nuts on the board; the back panel - standing proud, no rim - 3.8 or more off
-    the carrier (3.83) and 6.4 or more off the KY-003 (6.41: its header's pin tails, the board 0.64 nearer at home_deg
-    -162.5); the wire hole open from the opening's floor along the tube to the motor's pocket, the tube in it."""
+    """In the module: nothing of the sensor overlaps anything; the carrier's foot on the bay's floor, the KY-003 on its
+    plate, the screws' heads under it, the nuts on the board; the back panel - standing proud, no rim, its rear face
+    rear_in in - 1.8 or more off the carrier (1.83) and 4.4 or more off the KY-003 (4.41: its header's pin tails, the
+    board 0.64 nearer at home_deg -162.5)."""
     kit = {label: _leaf(module, label) for label in KIT}
     others = [c for c in module.children if c.label not in KIT and c.label != "roll_home_magnet"]
     frame = _leaf(module, "forearm_roll_block")
@@ -205,16 +185,9 @@ def test_the_sensor_fits(module):
     assert closest_points(kit["roll_home_board_nuts"], ky).distance < 0.01
     assert closest_points(kit["roll_home_board_screws"], carrier).distance < 0.01
     panel = _leaf(module, "forearm_roll_back_panel")
-    assert closest_points(carrier, panel).distance >= 3.8
-    assert closest_points(ky, panel).distance >= 6.4
-    assert closest_points(ky, frame).distance >= 7.8             # 7.93: the bay's wall
-    p, u, n = home_wire_axis()
-    for t in [n * i / 10.0 for i in range(11)] + [n + H.wire_past * 0.5]:
-        assert not is_inside(frame, p[0] + u[0] * t, p[1] + u[1] * t, p[2] + u[2] * t), f"the wire hole shut at {t:.1f}"
-    mks = _leaf(module, "mks_servo42d:forearm_roll")
-    end = Vector(*H.wire_end)
-    assert not is_inside(mks, end.X, end.Y, end.Z)
-    assert closest_points(Location(tuple(end)) * Sphere(0.01), mks).distance > 1.0
+    assert closest_points(carrier, panel).distance >= 1.8
+    assert closest_points(ky, panel).distance >= 4.4
+    assert closest_points(ky, frame).distance >= 7.9             # 7.98: the bay's wall
 
 
 @pytest.mark.slow

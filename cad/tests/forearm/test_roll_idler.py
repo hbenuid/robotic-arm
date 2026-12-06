@@ -40,7 +40,7 @@ from lib.forearm import (
     roll_idler_xy,
     stack_positions,
 )
-from lib.forearm.roll import back_point
+from lib.forearm.roll import rear_drop
 from lib.style import EDGE_CHAMFER
 from tests import built
 from tests.helpers import interference, is_inside
@@ -138,7 +138,7 @@ def test_the_spacer_the_screw_and_the_nut():
     assert iy + I.riser_dia / 2.0 < -D.ring_core_dia / 2.0 - 5.0      # the spacer off the pulley's core, which turns over the face
     y_face, y_back, z_low, z_top = roll_idler_setback()
     assert (y_face, y_back, z_top) == pytest.approx((y1, iy - half, z1)) and z_low < (z0 + z1) / 2.0
-    assert z_low - (y_back - y_face) > back_point(0.0, D.back.opening_bottom, D.back.opening_depth)[2] + 5.0
+    assert z_low - (y_back - y_face) > rear_drop()[1] + 5.0           # well in front of the frame's vertical face behind
 
 
 def test_the_kit_is_parts_with_no_reference():

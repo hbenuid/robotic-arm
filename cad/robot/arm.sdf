@@ -87,11 +87,11 @@
     <link name="elbow_link">
       <pose relative_to="elbow_pitch">0 0 0 0 0 0</pose>
       <inertial>
-        <pose>0.00526 -0.017747 0.015539 0 0 0</pose>
-        <mass>0.766704</mass>
+        <pose>0.007907 -0.019886 0.015203 0 0 0</pose>
+        <mass>0.711484</mass>
         <inertia>
-          <ixx>1.124030e-03</ixx><ixy>1.176526e-04</ixy><ixz>-1.827471e-05</ixz>
-          <iyy>6.194948e-04</iyy><iyz>5.998496e-05</iyz><izz>1.049562e-03</izz>
+          <ixx>1.042465e-03</ixx><ixy>7.869704e-05</ixy><ixz>-2.714056e-05</ixz>
+          <iyy>5.100356e-04</iyy><iyz>6.743454e-05</iyz><izz>9.061648e-04</izz>
         </inertia>
       </inertial>
       <visual name="elbow_link_visual">

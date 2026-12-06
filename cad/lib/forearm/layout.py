@@ -253,8 +253,8 @@ def stack_positions(cfg: ForearmConfig = DEFAULT) -> dict[str, float]:
 def motor_pocket(cfg: ForearmConfig = DEFAULT) -> tuple[float, float, float, float]:
     """(y0, y1, z0, z1) of the motor's pocket in the frame (between the floor, x_cradle, and the side wall, x_side): the
     motor and its board (the wider: the board's cover) + pocket_clear - y0 its edge at the motor; the frame cuts it on
-    down out through the octagon's bottom (the motor slides up into it) -; from pocket_rear behind the board's cover to
-    the plate (the motor's face)."""
+    down out through the bottom (the motor slides up into it) -; from pocket_rear behind the board's cover to the plate
+    (the motor's face) - the frame's vertical face under the back panel (roll.py rear_drop) opens it at the back."""
     d, S = cfg.drive, stack_positions(cfg)
     half = max(d.motor.body_width, d.board_w) / 2.0 + d.pocket_clear
     return (S["y_motor"] - half, S["y_motor"] + half, S["z_motor_board"] - d.board_stack - d.pocket_rear, S["z_motor_face"])
@@ -280,25 +280,28 @@ def side_headers(cfg: ForearmConfig = DEFAULT) -> dict[str, tuple[tuple[float, .
 def plug_slots(cfg: ForearmConfig = DEFAULT) -> list[tuple[float, float, float, float, float, float]]:
     """(x0, x1, y0, y1, z0, z1) of the two plug grooves, one inside each wall (the side wall, the floor) at the MKS
     board's side headers (side_headers): from the pocket out to plug_skin inside the frame's face, from the header's top
-    (plug_clear over it) down out through the octagon's bottom, plug_clear round the header's z - and motor_drop more
-    behind it, for the slide: the motor + board slide up with the cables plugged, each cable bent straight down at its
-    plug into its groove."""
+    (plug_clear over it) down out through the bottom, plug_clear round the header's z - and motor_drop more behind it,
+    for the slide: the motor + board slide up with the cables plugged, each cable bent straight down at its plug into its
+    groove. The frame's vertical face under the back panel opens each at the back (roll.py build_block cuts its inside
+    corner there at 45 deg, plug_corner)."""
     d, S = cfg.drive, stack_positions(cfg)
     grooves = []
     for (_x0, _x1, _y0, y1, z0, z1), way in side_headers(cfg).values():
         x = (S["x_side"] - NUDGE, d.block_x[1] - d.plug_skin) if way > 0 else (d.block_x[0] + d.plug_skin, S["x_cradle"] + NUDGE)
-        bottom = S["y_elbow"] - d.end_r - 1.0           # past the octagon's bottom flat
+        bottom = S["y_elbow"] - d.end_r - 1.0           # past the frame's bottom (end_bottom)
         grooves.append((*x, bottom, y1 + d.plug_clear, z0 - d.plug_clear - d.motor_drop, z1 + d.plug_clear))
     return grooves
 
 
 def side_plug_room(cfg: ForearmConfig = DEFAULT) -> dict[str, float]:
     """The straight room each side plug has out from its header's face to its groove's skin - less than MKS_PLUG_ROOM
-    straight out: each cable bends straight down at its plug, along its groove."""
+    straight out: each cable bends straight down at its plug, along its groove -, less what the groove's chamfered
+    inside corner (plug_corner) reaches past plug_clear into it at the header's end."""
     d = cfg.drive
+    corner = max(0.0, d.plug_corner - d.plug_clear)
     room = {}
     for name, ((x0, x1, *_), way) in side_headers(cfg).items():
-        room[name] = (d.block_x[1] - d.plug_skin - x1) if way > 0 else (x0 - (d.block_x[0] + d.plug_skin))
+        room[name] = ((d.block_x[1] - d.plug_skin - x1) if way > 0 else (x0 - (d.block_x[0] + d.plug_skin))) - corner
     return room
 
 

@@ -54,9 +54,11 @@ designed here), each with its own look; these rules make them one.
   on, that face is as tall as the plate stands), so nothing steps in and out again along a side. It carries a grill
   over its shaft's bay: straight slots `lib/style.py GRILL_SLOT` wide at `GRILL_PITCH`, cut through, one on the roll
   axis, the same on both panels, so the turning shaft shows behind it. The slots are clipped to a field inside the bay
-  (`grill_inset`) and clear of the panel's magnets and notches, its outline faceted - the frame's octagon carried in,
-  45° facets across its corners - and a plain border of the panel round it. The slots' edges stay sharp like the
-  panel's other holes. It is a look, not a vent: neither panel covers a motor or a driver board.
+  (`grill_inset`) and clear of the panel's magnets and notches - above the roll axis the frame's octagon carried in,
+  below it the bay's own outline: 45° facets across its corners on the wrist's panel, the bore's round on the forearm
+  roll's, which covers the bay alone (the frame under it drops straight down, the MKS board out past it) - and a plain
+  border of the panel round it. The slots' edges stay sharp like the panel's other holes. It is a look, not a vent:
+  neither panel covers a motor or a driver board.
 
 ## Where it stands
 In the model: the colours; the upper arm (`j1_link`: its faceted elbow end, its slab's outline chamfered); the roll

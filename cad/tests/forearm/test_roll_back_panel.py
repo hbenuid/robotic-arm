@@ -1,12 +1,13 @@
 """The forearm roll frame's removable back panel (lib/forearm/params.py BackPanelParams): a printed plate
-(forearm_roll_back_panel) standing proud of the frame's rear face over a step across it, the shaft's bay and the
-opening grown down below the bay's bore, held by 4 magnet pairs (roll_back_magnets). Both are designed here with no
+(forearm_roll_back_panel) standing proud of the frame's rear face over a step across it, over the shaft's bay alone (its
+opening the bay's bore; under the step a ledge, then the frame's rear drops straight down), held by 4 magnet pairs
+(roll_back_magnets). Both are designed here with no
 reference (lib/reference.py NO_REFERENCE) - THIS file locks their numbers (pieces, volume, bounding box, measured on the
 build and written in) and what they are: the panel's outer face proud out past the rear line, one plane, its sides the
 frame's side faces carried on, its top end and top corners the tower's facets, its outer outline chamfered; the plate
 t thick over the room behind it, closed by the skirt, the magnets in posts on the step's floor; run_gap off the turning
-shaft, no locating rim; its grill's slots open onto the bay and grill_inset inside the opening's walls; the frame's
-step, opening and pockets; each magnet pressed to its pocket's bottom, the pair facing across the step's floor - and all
+shaft, no locating rim; its grill's slots open onto the bay, grill_inset inside its bore; the frame's step, ledge and
+pockets; each magnet pressed to its pocket's bottom, the pair facing across the step's floor - and all
 of it clear of the rest of the drive. The elbow motor and its board against the whole module over the elbow's range:
 tests/forearm/test_roll_drive.py."""
 import math
@@ -26,7 +27,9 @@ from lib.forearm.roll import (
     back_grill_field,
     back_magnet,
     back_magnet_depths,
+    back_opening_s,
     back_point,
+    rear_drop,
     rear_line,
 )
 from lib.geom import cylinder
@@ -41,8 +44,8 @@ CHAMFER = min(B.proud, EDGE_CHAMFER)
 PANEL, MAGNETS, FRAME = "forearm_roll_back_panel", "roll_back_magnets", "forearm_roll_block"
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    PANEL: (1, 10476.006, (-29.9, -51.693655, -37.564985), (59.8, 81.593655, 42.10556)),
-    MAGNETS: (8, 113.097, (-28.3, -47.765033, -32.883766), (56.6, 61.301854, 31.353201)),
+    PANEL: (1, 7746.151, (-29.9, -29.911262, -25.285291), (59.8, 59.811262, 32.029481)),
+    MAGNETS: (8, 113.097, (-28.3, -21.444642, -18.50489), (56.6, 34.981463, 19.177939)),
 }
 
 
@@ -118,26 +121,24 @@ def test_the_build_matches_its_numbers(name):
 
 
 @pytest.mark.slow
-def test_the_frames_step_opening_and_pockets():
-    """The step across the rear face (t deep, its bottom edge at `bottom`; the face whole below it, at the rear line's
-    probe too); the opening grown down below the bay's bore, opening_depth in, the frame solid past it and below its
-    bottom, 8 or more of the frame left over the motor's pocket; the magnets' pockets in the step's floor, 1.5 or more
-    of wall to the bay's bore, the side faces and the tower's octagon (the upper pair beside the bore, as high as its
-    facets leave room)."""
+def test_the_frames_step_ledge_and_pockets():
+    """The step across the rear face (t deep, its bottom edge at `bottom`, just under the bay's bore - which meets the
+    face down to back_opening_s -); under it the face whole for `ledge`, then nothing: the frame's rear drops straight down
+    (roll.py rear_drop), 20 or more over the motor's pocket; the opening the bay's bore alone, the frame solid beside it;
+    the magnets' pockets in the step's floor, 1.5 or more of wall to the bay's bore, the side faces and the tower's
+    octagon (the upper pair beside the bore, as high as its facets leave room; the lower pair beside its lower half)."""
     block = built.part(FRAME)
-    for x, s in ((0.0, -50.0), (25.0, 10.0), (-10.0, 30.0)):
+    assert -back_opening_s(DEFAULT) - B.bottom >= 3.0                                  # the skirt and its margin under the bore
+    for x, s in ((24.0, -25.0), (25.0, 10.0), (-10.0, 30.0)):
         assert not is_inside(block, *back_point(x, s, B.t - 0.2, DEFAULT)) and is_inside(block, *back_point(x, s, B.t + 0.2, DEFAULT)), (x, s)
-    assert is_inside(block, *back_point(0.0, B.bottom - 1.0, 0.5, DEFAULT)) and is_inside(block, *back_point(0.0, -60.0, 0.5, DEFAULT))
-    for x in (-24.0, 0.0, 24.0):
-        assert not is_inside(block, *back_point(x, -38.0, B.opening_depth - 0.5, DEFAULT))
-        assert is_inside(block, *back_point(x, -38.0, B.opening_depth + 0.5, DEFAULT))
-    assert is_inside(block, *back_point(0.0, B.opening_bottom - 0.5, B.opening_depth - 0.5, DEFAULT))
-    assert is_inside(block, *back_point(D.bay_r + 0.5, -20.0, B.t + 1.0, DEFAULT))   # the side wall beside it
-    # the opening's floor at its bottom edge (its point nearest the motor's pocket, in the pocket's z range) over the
-    # pocket's top
-    _y0, y1, z0, z1 = motor_pocket(DEFAULT)
-    _x, y, z = back_point(0.0, B.opening_bottom, B.opening_depth, DEFAULT)
-    assert z0 < z < z1 and y - y1 >= 8.0
+    assert is_inside(block, *back_point(0.0, B.bottom - B.ledge + 0.5, 0.5, DEFAULT))
+    y_v, z_v = rear_drop(DEFAULT)                                     # the ledge's foot, the vertical face down from it
+    assert (y_v, z_v) == pytest.approx(back_point(0.0, B.bottom - B.ledge, 0.0, DEFAULT)[1:])
+    assert is_inside(block, 0.0, y_v - 5.0, z_v + 0.5) and not is_inside(block, 0.0, y_v - 5.0, z_v - 0.5)
+    assert not is_inside(block, *back_point(0.0, -20.0, B.t + 1.0, DEFAULT))                  # the bore ...
+    assert is_inside(block, *back_point(D.bay_r + 0.5, -20.0, B.t + 1.0, DEFAULT))   # ... the side wall beside it
+    _y0, y1, _z0, _z1 = motor_pocket(DEFAULT)
+    assert rear_drop(DEFAULT)[0] - y1 >= 20.0
     for x, s in B.magnet_points:
         assert not is_inside(block, *back_point(x, s, B.t + B.pocket_depth - 0.1, DEFAULT)) and is_inside(block, *back_point(x, s, B.t + B.pocket_depth + 0.1, DEFAULT))
         assert D.block_x[1] - (abs(x) + B.pocket_dia / 2.0) >= 1.5
@@ -181,7 +182,7 @@ def test_the_panel_stands_proud_and_clear_of_the_shaft(module):
 
 @pytest.mark.slow
 def test_the_plate_its_chamfer_the_skirt_and_the_room(module):
-    """Probed across a side (s -20, clear of the grill and the magnets) and at the top: the plate t thick from proud
+    """Probed across a side (s -5, clear of the grill and the magnets) and at the top: the plate t thick from proud
     out, its outer outline chamfered CHAMFER at 45 deg; behind it the room proud deep, closed by the skirt skirt_w wide in
     the face's plane - the plane of the print's layers: 4 perimeters - off the side faces and, at the top, off the tower's
     facets where they come nearest (at the room's top or its floor: they lean); each magnet's post skirt_w round its
@@ -190,16 +191,16 @@ def test_the_plate_its_chamfer_the_skirt_and_the_room(module):
     half, top = D.block_x[1] - B.side_clear, D.tower_y - B.side_clear
     for h in (B.proud - CHAMFER + 0.05, B.proud - 0.05):          # the chamfer, inset h - (proud - CHAMFER)
         inset = h - (B.proud - CHAMFER)
-        assert is_inside(panel, *back_point(half - inset - 0.1, -20.0, -h, DEFAULT)), h
-        assert not is_inside(panel, *back_point(half - inset + 0.1, -20.0, -h, DEFAULT)), h
+        assert is_inside(panel, *back_point(half - inset - 0.1, -5.0, -h, DEFAULT)), h
+        assert not is_inside(panel, *back_point(half - inset + 0.1, -5.0, -h, DEFAULT)), h
     x = half - B.skirt_w - 1.0                                    # under the outer face, inside the room's footprint
     for depth in (-B.proud + 0.1, B.t - B.proud - 0.1):
-        assert is_inside(panel, *back_point(x, -20.0, depth, DEFAULT)), depth                    # the plate
+        assert is_inside(panel, *back_point(x, -5.0, depth, DEFAULT)), depth                    # the plate
     for depth in (B.t - B.proud + 0.1, B.t / 2.0, B.t - 0.1):
-        assert not is_inside(panel, *back_point(x, -20.0, depth, DEFAULT)), depth                # the room
+        assert not is_inside(panel, *back_point(x, -5.0, depth, DEFAULT)), depth                # the room
     for depth in (B.t - B.proud + 0.1, B.t - 0.1):                # the skirt along the side, skirt_w thick
-        assert is_inside(panel, *back_point(half - B.skirt_w + 0.1, -20.0, depth, DEFAULT)), depth
-        assert not is_inside(panel, *back_point(half - B.skirt_w - 0.1, -20.0, depth, DEFAULT)), depth
+        assert is_inside(panel, *back_point(half - B.skirt_w + 0.1, -5.0, depth, DEFAULT)), depth
+        assert not is_inside(panel, *back_point(half - B.skirt_w - 0.1, -5.0, depth, DEFAULT)), depth
     _z0, (nu, _nv), (tu, _tv) = back_face(DEFAULT)
     s_top = [(top + nu * d) / tu for d in (B.t - B.proud, B.t)]  # the top end along the face at the room's top and floor
     edge = min(s_top) - B.skirt_w
@@ -214,20 +215,21 @@ def test_the_plate_its_chamfer_the_skirt_and_the_room(module):
 @pytest.mark.slow
 def test_the_grill(module):
     """The grill (lib/style.py GRILL_SLOT / GRILL_PITCH): one hole in the panel's outer face per slot, grill_w wide on the
-    roll axis' line and every grill_pitch beside it, ribs between them; the field grill_inset inside the opening's walls
-    and bottom, the magnets' pockets further; every slot opens through the room onto the bay and the opening (nothing
-    of the frame behind it)."""
+    roll axis' line and every grill_pitch beside it (probed at the roll axis' point, where the field is widest), ribs
+    between them; the field grill_inset inside the bay's bore, the magnets' pockets further; every slot opens through the
+    room onto the bay (nothing of the frame behind it)."""
     panel, frame = _leaf(module, PANEL), _leaf(module, FRAME)
-    half, bottom, c = back_grill_field(DEFAULT)
-    assert (half, bottom, c) == pytest.approx((D.bay_r - B.grill_inset, B.opening_bottom + B.grill_inset, B.opening_r - B.grill_inset))
+    field = back_grill_field(DEFAULT).bounding_box()
+    half = D.bay_r - B.grill_inset
+    assert (field.min.X, field.max.X, field.min.Y) == pytest.approx((-half, half, -(back_opening_s(DEFAULT) - B.grill_inset)))
     n = int((half - B.grill_w / 2.0) // B.grill_pitch)
     outer = [f for f in panel.faces() if all(abs(_out(v) - B.proud) < 1e-6 for v in f.vertices())]
     assert len(outer) == 1 and len(outer[0].inner_wires()) == 2 * n + 1 == 11
     for k in range(-n, n + 1):
         x = k * B.grill_pitch
-        assert not is_inside(panel, *back_point(x, -20.0, PLATE, DEFAULT)), k
-        assert not is_inside(panel, *back_point(x + B.grill_w / 2.0 - 0.05, -20.0, PLATE, DEFAULT)), k
-        assert is_inside(panel, *back_point(x + B.grill_w / 2.0 + 0.05, -20.0, PLATE, DEFAULT)), k
+        assert not is_inside(panel, *back_point(x, 0.0, PLATE, DEFAULT)), k
+        assert not is_inside(panel, *back_point(x + B.grill_w / 2.0 - 0.05, 0.0, PLATE, DEFAULT)), k
+        assert is_inside(panel, *back_point(x + B.grill_w / 2.0 + 0.05, 0.0, PLATE, DEFAULT)), k
     grill = back_grill(DEFAULT)
     for x, s in B.magnet_points:
         assert closest_points(grill, back_magnet(x, s, back_magnet_depths(DEFAULT)[1], DEFAULT)).distance >= 4.0, (x, s)

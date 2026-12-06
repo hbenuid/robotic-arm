@@ -6,8 +6,9 @@ upper arm's round end) hulled up to the tower round the roll axis; under its und
 part (elbow_flange: a post - the SolidWorks j3_coupler's journal carried up -, the shoulder and the stub down into
 j1_link's bore) on the frame's spigot; the elbow 90T pulley bolts up through it into the frame, so j3_coupler#1 is
 retired (lib/placements.py RETIRED); the 40 mm kit motor + MKS board ON the elbow axis in its pocket
-(open down through the octagon's bottom - the motor slides up into it, turned so its connector and the board's motor plug
-point down into the opening -, the side face closed, the pocket's front wall the plate, its 4x M3 from the front face,
+(open down through the bottom - the motor slides up into it, turned so its connector and the board's motor plug point
+down into the opening - and at the back: the frame's rear drops straight down under the back panel, the MKS board out
+past it -, the side face closed, the pocket's front wall the plate, its 4x M3 from the front face,
 heads flush in counterbores: roll_motor_screws) and the 20T on the motor shaft hub out (its teeth toward the motor, its
 set screws toward the wrist), its far end pulley_gap over the front face;
 the roll belt's tensioner on the frame's front face (the idler on a printed spacer, roll_idler_spacer - nothing grows
@@ -18,8 +19,7 @@ and its neck on to bearing 1, its flat front face the forearm's wall bolts onto)
 collar that holds bearing 1: its journal through it, the rotor clamp's nuts in its flange - in
 through the frame's back), clamped with the forearm's wall by 4x M4 from the wall's counterbores through the wall and
 both pieces into nuts in the shaft's flange (roll_clamp_screws, roll_clamp_nuts: on the rotor; forearm_link). The shaft's bay is closed by a removable back panel standing proud of the
-frame's rear face (forearm_roll_back_panel, in a step across the face, over the bay and the opening grown down below
-it), held by 4 magnet pairs (roll_back_magnets) - both on the stator. MODULE FRAME (lib/forearm/params.py RollDriveParams): origin on the roll axis at the elbow
+frame's rear face (forearm_roll_back_panel, in a step across the face, over the bay alone), held by 4 magnet pairs (roll_back_magnets) - both on the stator. MODULE FRAME (lib/forearm/params.py RollDriveParams): origin on the roll axis at the elbow
 axis' station, +Z along the roll axis toward the wrist, +X = host +Z (N), +Y = up in the arm's swing plane, the elbow
 axis along X at y_elbow (the arm's elbow offset below the roll axis); the arm places it through lib/mounts.py
 MODULE_MOUNTS ("forearm_roll_drive#1" on j2_link#1). Every station comes from lib/forearm stack_positions() - never type
@@ -80,7 +80,7 @@ OCCURRENCES = [
     # the back panel in the frame's step on the rear face, over the shaft's bay, and its magnet pairs (built at their stations)
     ("forearm_roll_back_panel", None, _at()),
     ("roll_back_magnets",     None, _at()),
-    # the home sensor (RollHomeParams): its carrier on the opening's floor under the panel (built at its station), the
+    # the home sensor (RollHomeParams): its carrier on the bay's floor under the panel (built at its station), the
     # KY-003 on it behind the shaft and the board's M2s + nuts (in the KY-003's frame); the magnet in the shaft's rear face
     ("roll_home_carrier",     None, _at()),
     ("ky003_hall_sensor",     "forearm_roll", _HOME_SENSOR),
@@ -96,8 +96,8 @@ BODIES = {"rotor": ROTOR, "stator": frozenset(part for part, _, _ in OCCURRENCES
 # Totals lock (tests/test_assembly.py, test_robot.py; robot/ inertials sum the same rows): whole module + per body.
 # Re-derive with totals() / totals("stator") after any geometry change.
 EXPECTED: dict[str, Any] = {
-    "leaves": 24, "solids": 59, "solid_volume": 391300.125,
-    "bodies": {"stator": {"leaves": 19, "solids": 48, "solid_volume": 345198.549},
+    "leaves": 24, "solids": 59, "solid_volume": 347819.915,
+    "bodies": {"stator": {"leaves": 19, "solids": 48, "solid_volume": 301718.339},
                "rotor": {"leaves": 5, "solids": 11, "solid_volume": 46101.576}},
 }
 

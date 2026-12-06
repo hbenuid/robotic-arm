@@ -150,9 +150,9 @@ magnet's and fasteners' numbers (no reference), the clip's teardrop holes and sl
 the magnet on the 90T's face, over the chip at home and clear of the sensor and the clip over the travel, the wrist's
 turning parts and the gripper clear of them; `test_roll_home`: the forearm_roll home sensor - the home angle, the
 switch's zone past the lower end for every A3144 operate point and the carrier's play, the layout behind the shaft (the
-chip `air` back, the header 0.98 off the shaft, the tube's axis into the motor's pocket behind the board's cover), its
-carrier's, magnet's and fasteners' numbers (no reference), the carrier's teardrop holes, head pockets and tube, its fit
-in the module (on the floor, the panel clear of it - no rim -, the wire hole open to the pocket), the magnet in the shaft,
+chip `air` back, the header 0.98 off the shaft, the leg's foot about the bay's bore), its carrier's, magnet's and
+fasteners' numbers (no reference), the carrier's teardrop holes, head pockets and foot on the bore, its fit in the
+module (the foot on the bay's floor, the panel clear of it - no rim, no wire hole), the magnet in the shaft,
 over the chip at home and the rotor clear of the sensor over the travel; `test_wrist_motor_screws`: the
 wrist-pitch motor's 4x M3 (no reference) - its numbers, the elbow motor's screw and seat, the counterbores on `j2_link`,
 the heads flush in place; `test_roll_motor_screws`: the roll motor's 4x M3 (no reference) - its numbers, the same head
@@ -162,7 +162,7 @@ reference) - their numbers, on the rotor, the wall's counterbores, the heads on 
 at the shaft's rear face, the nuts on their seats and held from turning by the pockets, clear of the drive and the
 forearm; `test_roll_back_panel`: the roll frame's back panel and its magnet pairs (no
 reference) - their numbers, the panel standing `proud` past the rear line - its sides and top carried on, its
-chamfer, skirt, room and posts - and `run_gap` off the turning shaft, no rim, the frame's step, opening and pockets, the magnets on their pockets' bottoms, clear of the drive; `helpers.in_host()` places any
+chamfer, skirt, room and posts - and `run_gap` off the turning shaft, no rim, its grill inside the bay's bore, the frame's step, ledge (the vertical face under it) and pockets, the magnets on their pockets' bottoms, clear of the drive; `helpers.in_host()` places any
 occurrence in `j2_link`'s frame,
 `helpers.in_drive_frame()` in the roll drive's mount frame - `j2_link`'s before the forearm's turn,
 `lib/placements.py TURNS` - and `j2_link_in_drive_frame()` the turned forearm in it; `helpers.forearm()` is `j2_link`
