@@ -85,6 +85,7 @@ async function poll() {
     }
     ingest(st);
     render(st);
+    document.dispatchEvent(new CustomEvent("dashboard-state", { detail: st }));   // the Twin tab (twin.js)
   } catch (e) {
     $("conn").textContent = `no answer: ${e.message}`;
     $("online-dot").classList.remove("on");

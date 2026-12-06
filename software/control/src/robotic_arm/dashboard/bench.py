@@ -413,7 +413,21 @@ class Bench:
                 "arm_limits": self.zero_deg is not None,   # the arm's saved limits apply
                 "unsaved": bool(self.unsaved()),
                 "board_differs": bool(self.board_diff()),
+                "twin": self.twin_view(),
             }
+
+    def twin_view(self) -> dict[str, Any]:
+        """What the Twin tab draws for this motor, in joint degrees (the URDF's angle): `deg` the measured angle (from
+        the encoder's zero without a reference; None before a reading, and in bench mode, where the motor is no
+        joint), `target_deg` the target of the move under way (None: none, or a jog, run or homing, which have none),
+        `min_deg` / `max_deg` the limits as the Limits block shows them (None: open)."""
+        with self._lock:
+            if self.mode != "joint":
+                return {"deg": None, "target_deg": None, "min_deg": None, "max_deg": None}
+            view = self.limit_view()
+            return {"deg": self.value_now(),
+                    "target_deg": None if self._target is None else self.to_value(self._target),
+                    "min_deg": view["min"], "max_deg": view["max"]}
 
     # --- units ------------------------------------------------------------------------------------------------------
 

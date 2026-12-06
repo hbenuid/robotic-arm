@@ -48,6 +48,9 @@ robot/
   one), efforts / velocities and jaw travel (`lib/params.py`), the axis signs (`robot/frames.py`), the link-membership
   assumptions the URDF ledger lists, which CAN id drives which joint: `docs/open_issues.md`. The six revolute joints
   are `software/control/src/robotic_arm/config.py`'s `JOINTS`; the jaws (the MG996R) are not on the CAN bus.
+- The software reads `arm.urdf` and `meshes/*.stl` as committed, at run time: `software/control`'s `kinematics.py`
+  and the dashboard's Twin tab, which draws the arm from them (its `tests/test_twin.py` checks the URDF's joints
+  against `config.JOINTS` and that every mesh it names is there). A change here shows in the Twin at its next start.
 - **The reductions the software must match** (`lib/params.py`): `BASE_YAW_RATIO` (base_yaw: the 120T, the
   motor's 20T and the belt), `CYCLOIDAL_RATIO` (shoulder_pitch: the drive's shell
   turns, the same way as its motor - the port's hub turned against it), `ELBOW_RATIO` (elbow_pitch: two stages, the

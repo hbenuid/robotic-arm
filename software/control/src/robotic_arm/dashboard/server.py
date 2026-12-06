@@ -32,7 +32,7 @@ from serial.tools import list_ports
 
 from robotic_arm import config, settings
 from robotic_arm.can_interface import CANInterface
-from robotic_arm.dashboard import routines, saved
+from robotic_arm.dashboard import routines, saved, twin
 from robotic_arm.dashboard.bench import BENCH_RPM_CEILING, Refused
 from robotic_arm.dashboard.rig import Rig
 
@@ -43,6 +43,10 @@ STATIC = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/ping.js": ("ping.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/twin.js": ("twin.js", "text/javascript; charset=utf-8"),
+    # three.js 0.187.0 (MIT), served from the page's own files: the CSP takes scripts from this server only.
+    **{f"/vendor/three/{name}": (f"vendor/three/{name}", "text/javascript; charset=utf-8")
+       for name in ("three.module.js", "three.core.js", "orbit_controls.js", "stl_loader.js")},
 }
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; "
        "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -237,14 +241,21 @@ def make_server(rig: Rig, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> 
                 return self._refuse(HTTPStatus.FORBIDDEN, "the dashboard answers only at 127.0.0.1 / localhost")
             if url.path in STATIC:
                 name, ctype = STATIC[url.path]
-                body = (static / name).read_bytes()
+                body = static.joinpath(*name.split("/")).read_bytes()
                 if name == "index.html":
                     body = body.replace(b"__TOKEN__", token.encode())
                 return self._send(HTTPStatus.OK, body, ctype, {"Content-Security-Policy": CSP})
+            if url.path.startswith("/mesh/"):   # the Twin tab's link meshes: only those the arm's model names
+                path = twin.mesh_file(url.path.removeprefix("/mesh/"))
+                if path is None:
+                    return self._refuse(HTTPStatus.NOT_FOUND, "no such mesh")
+                return self._send(HTTPStatus.OK, path.read_bytes(), "model/stl")
             if not url.path.startswith("/api/"):
                 return self._refuse(HTTPStatus.NOT_FOUND, "not found")
             if not self._token_ok():
                 return self._refuse(HTTPStatus.FORBIDDEN, "missing or wrong token: reload the page")
+            if url.path == "/api/twin":
+                return self._json(twin.page_model())
             rig.touch()
             q = {k: v[-1] for k, v in parse_qs(url.query).items()}
             if url.path == "/api/state":

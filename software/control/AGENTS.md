@@ -20,8 +20,16 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
 - `src/robotic_arm/` is the package (hatchling, `packages = ["src/robotic_arm"]`). It imports nothing outside
   itself but python-can and pyserial: other projects install it (`uv add --editable`), so keep it that way.
 - Layers, each calling only those below it: `can_interface` → `motor_driver` → `joint` → `arm`; `config` holds the
-  arm's constants, `settings` the arm's saved settings, `fake` simulates boards. The dashboard (`dashboard/`) sits on
-  top.
+  arm's constants, `settings` the arm's saved settings, `fake` simulates boards. `kinematics` reads the CAD's
+  `cad/robot/arm.urdf` (found from its own place in the checkout; standard library only) and places the links for
+  given angles; it calls no other layer. The dashboard (`dashboard/`) sits on top.
+- The Twin tab (`dashboard/twin.py`, `static/twin.js`) only draws: it sends nothing, and the page gets its angles
+  from the motor cards it already polls (`Bench.twin_view`). `static/vendor/three/` is three.js 0.187.0 from the npm
+  package, served as the page's own files (the CSP takes scripts from the server only): never edited, except the two
+  addons' `from 'three'` line, rewritten to `./three.module.js` (no import map: an inline script). A bump copies
+  `build/three.module.js`, `build/three.core.js`, `examples/jsm/controls/OrbitControls.js` and
+  `examples/jsm/loaders/STLLoader.js` (as `orbit_controls.js` / `stl_loader.js`: every name lowercase) and that line
+  again; `tests/test_twin.py` checks it. The meshes go out at `/mesh/<name>` - only those the URDF names.
 - The arm's saved settings (`settings.py`, `arm_settings.json` beside it, committed) are what every program that
   drives the arm uses: each joint's position limits, preset (where its homing ends, inside them) and home angle
   (the angle homing gives its switch), top and normal speed, board ramp, S-curve and board settings. The limits and

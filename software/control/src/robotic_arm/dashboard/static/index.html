@@ -7,6 +7,7 @@
 <title>Motor dashboard</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
+<script src="/twin.js" type="module"></script>
 </head>
 <body>
 <div class="app">
@@ -210,6 +211,7 @@
       <button data-tab="tests">Tests</button>
       <button data-tab="tuning">Tuning</button>
       <button data-tab="advanced">Advanced</button>
+      <button data-tab="twin">Twin</button>
     </nav>
 
     <div class="pane" id="tab-setup">
@@ -496,6 +498,36 @@
         </div>
         <div class="logbox"><table id="log-table"><tbody></tbody></table></div>
         <p class="muted small" id="bus-counts"></p>
+      </section>
+    </div>
+
+    <div class="pane hidden" id="tab-twin">
+      <section class="block">
+        <div class="row between">
+          <h3>Twin</h3>
+          <div class="tools">
+            <label class="inline small muted" title="A faint arm at the targets of the moves under way"><input id="twin-ghost" type="checkbox" checked> where it's heading</label>
+            <button id="twin-reset" class="btn ghost small">Reset view</button>
+          </div>
+        </div>
+        <div class="twin-view" id="twin-view"><div class="twin-msg" id="twin-msg">The arm's model loads when this tab opens.</div></div>
+        <p class="muted small">Drag to turn, right-drag to pan, scroll to zoom. The arm is drawn from the boards' encoders and the CAD's model (cad/robot/arm.urdf): a joint is only as right as its reference and sign.</p>
+        <table class="kv twin-tip"><tbody>
+          <tr><td>Tip (tool0)</td><td class="mono" id="twin-tip">—</td></tr>
+          <tr id="twin-target-row" class="hidden"><td>Heading to</td><td class="mono" id="twin-target-tip">—</td></tr>
+        </tbody></table>
+        <p class="muted small" id="twin-tip-note"></p>
+      </section>
+      <section class="block">
+        <h3>Joints</h3>
+        <table class="twin-joints" id="twin-joints"><tbody></tbody></table>
+        <p class="muted small">
+          <span class="twin-key live"></span>live
+          <span class="twin-key unref"></span>not referenced (from power-on)
+          <span class="twin-key near"></span>near a limit
+          <span class="twin-key at"></span>at or past a limit
+          <span class="twin-key off"></span>no reading (last angle, else 0°)
+        </p>
       </section>
     </div>
   </aside>

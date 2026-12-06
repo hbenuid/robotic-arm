@@ -7,7 +7,7 @@ this arm.
 
 ```
   user interface        dashboard/ (every board on the bus, in the browser); another project's code
-  kinematics            - planned: numeric FK / IK from cad/robot/arm.urdf
+  kinematics            kinematics.py the arm's model from cad/robot/arm.urdf, forward kinematics (IK planned)
   arm (layer 4)         arm.py        every board on one bus: send all, collect, e-stop all, checked moves
   joint (layer 3)       joint.py      one joint: degrees <-> counts, the arm's limits and the caller's
   motor driver (2)      motor_driver.py  the MKS protocol for one board: frames, check bytes, replies
@@ -56,6 +56,14 @@ Every multi-board operation sends all its frames first and only then waits, so a
 `send_all` / `collect` / `request_all`, `emergency_stop` (`F7` to every mapped board), `read_positions` (angles with
 timestamps), `move_joints` (all targets checked first: one bad target and nothing moves; a joint given no speed or ramp
 takes its saved ones).
+
+**Kinematics** (`kinematics.py`: `load`, `forward`, `position`, `Model`). Reads `cad/robot/arm.urdf` - the links, the
+joints (origin, axis, limits, the jaws' mimic) and each link's mesh - with the standard library's XML reader, and
+places every link for a set of joint values: degrees for the revolute joints, mm for the prismatic jaws, the URDF's
+angle being the software's (config.py: a joint's positive is the URDF's direction). The file is the repo's, found
+from the package's place in the checkout: an editable install has it, a copy of the package without the repo has no
+model (`load` raises FileNotFoundError). It calls no other layer: a caller hands it angles - the dashboard's Twin tab
+the boards' (`dashboard/twin.py`, which also serves the model and meshes to the page, where three.js draws them).
 
 **Fake boards** (`FakeBoards`, `FakeBoard`). A thread on a virtual channel answering the driver's commands from a
 small state model. It records every frame it saw. Tests and the dashboard's `--fake` use it; it is not the firmware.
@@ -109,7 +117,7 @@ From the club's design, adapted to this arm:
   that, `zero_deg` = the joint's saved home angle.
 - **Arm:** `home_all()` in a safe order (each switch's zone lies past its joint's lower end, `cad/robot/AGENTS.md`),
   `enable_all()`, `wait_all()`, a configured heartbeat (`98`) so a crashed host stops the arm.
-- **Kinematics:** forward and inverse kinematics from `cad/robot/arm.urdf`'s joint origins. The IK has to be
+- **Kinematics:** inverse kinematics on `kinematics.py`'s model (the forward kinematics is built). The IK has to be
   **numeric**: the elbow and the wrist carry offsets, so the last three axes do not meet (`cad/docs/open_issues.md`).
   The club's DH table is the Arctos's and does not apply. A planner here also keeps the poses the joint limits allow
   but the arm cannot reach: the gripper into the upper arm past `ELBOW_GRIPPER_FREE_DEG`, and the table under the

@@ -201,6 +201,16 @@ presses Set zero for it once it reports stopped, and refuses moves until then. A
 late (the shoulder and elbow boards: 1.4-1.8 s), so the dashboard keeps trying for up to 10 s, and a late answer
 counts; if none comes, moves stay refused until you press Set zero. The Set zero button stays for any other time.
 
+**The Twin tab** draws the arm in 3D, posed from every board's encoder ten times a second. It only draws: it sends
+nothing. The model is the CAD's (`cad/robot/arm.urdf` and its meshes, read by `kinematics.py`), loaded the first time
+the tab opens. Drag to turn, right-drag to pan, scroll to zoom. Each link takes the colour of the joint that turns it:
+grey live; amber not referenced (its angle counts from where the encoder was at power-on, as its card says); orange
+within 5° of a limit; red at or past one; dark grey no reading (no board, offline, or in bench mode: its last angle,
+else 0°). A faint blue arm shows where the moves under way are heading. Below it: the tip (the URDF's `tool0`,
+between the jaw tips) in mm from the base's bottom face at the base_yaw axis, x forward, z up, and where it is heading.
+A joint is drawn only as right as its reference, home angle and `sign`; the jaws have no feedback (the MG996R is not
+on the bus), so they stay at 0, centred.
+
 **Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
 anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
 after the last one. A jog aims at most 2 s of travel ahead (never past a limit), and its keep-alives move that target
@@ -233,6 +243,7 @@ src/robotic_arm/
   joint.py                     layer 3: degrees <-> counts, limits
   settings.py                  the arm's saved settings: arm_settings.json beside it (limits, speeds, ramps, boards)
   arm.py                       layer 4: every board - send all, collect, e-stop all, checked moves
+  kinematics.py                the arm's model, read from cad/robot/arm.urdf; forward kinematics
   fake.py                      simulated boards on the virtual bus
   dashboard/                   the dashboard (`dashboard`): every board on the bus, in the browser
     bus.py                       the one thread on the CAN bus: queue, polls, replies, log
@@ -242,7 +253,8 @@ src/robotic_arm/
     saved.py                     the arm's settings file as the page changes it; bench mode's values on this machine
     shaping.py                   S-curve moves: the speed streamed to the board as F5 updates
     server.py                    the local HTTP server and the command; finds the CANable
-    static/                      the page (HTML, CSS, JS)
+    twin.py                      the Twin tab's model, meshes and tip
+    static/                      the page (HTML, CSS, JS; twin.js the Twin tab, vendor/three/ three.js 0.187.0)
 tests/                         pytest, on the virtual bus and the fake boards
 docs/architecture.md           the layers, using the package, the plan for the next layers
 docs/mks_can_protocol.md       the CAN commands, checked against the MKS manual V1.0.9
