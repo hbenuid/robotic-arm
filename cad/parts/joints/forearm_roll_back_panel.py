@@ -4,8 +4,9 @@ the shaft's bay - it covers the bay alone; lift it off and the roll shaft and it
 on, its top end and corners the tower's facets, its outer outline chamfered -, clear of the turning shaft, held by 4
 magnet pairs (roll_back_magnets: one disc in a pocket in the frame's step, one in a pocket in a post under the plate),
 no locating rim. A grill of straight slots up the face is cut through it over the bay, inside its bore - the turning
-shaft shows behind it (lib/forearm/roll.py back_grill). Nothing passes through
-it: the forearm's cables take another route.
+shaft shows behind it (lib/forearm/roll.py back_grill). A keyhole lets the cables out (lib/forearm/roll.py
+back_keyhole): cable_w wide, its round end on the roll axis, down out through its bottom edge - they leave the rotor's
+bore straight back and turn down in it, and the panel lifts off over them still plugged in.
 
 Designed here, no reference: tests/forearm/test_roll_back_panel.py holds its numbers (lib/forearm/roll.py
 build_back_panel(cfg), every number lib/forearm/params.py BackPanelParams, in the drive's MODULE frame at its station -

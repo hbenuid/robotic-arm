@@ -238,11 +238,13 @@ class WristBackPanelParams:
     outline the frame's, its outer outline chamfered at 45 deg as tall as it stands, so the frame's outline chamfer runs
     on out in one face. Held by magnet pairs (parts/wrist/wrist_back_magnets) - one disc in a pocket in the step's floor,
     one in a pocket in a post (skirt_w round it) under the plate, each pressed to its pocket's bottom, both where they
-    were with the panel flush -, set by the plate's free face: no locating rim (the user's choice). A notch at its edge
-    toward the motor lets the gripper servo's cable out of the rotor's bore (it joins the motor's cables there and crosses
-    the wrist joint near its axis); a second over the MKS board's near side plug's room. A grill of straight slots
-    (lib/style.py GRILL_SLOT / GRILL_PITCH) is cut through it over the bay, grill_inset inside the bay's bore, the
-    turning shaft behind it. Positions are module (x, y), on the rear plane (lib/wrist/roll.py rear_plane)."""
+    were with the panel flush -, set by the plate's free face: no locating rim (the user's choice). A keyhole lets the
+    cables out of the rotor's bore (the user's pick of three): notch_w wide, its round end centred on R', from there out
+    through its edge toward the motor - the gripper servo's cable comes straight back out of the bore, lies in it from
+    the edge and goes on to the motor's cables, crossing the wrist joint near its axis; a notch over the MKS board's near
+    side plug's room where one reaches under it. A grill of straight slots (lib/style.py GRILL_SLOT / GRILL_PITCH) is
+    cut through it over the bay, grill_inset inside the bay's bore and grill_clear short of the keyhole, the turning
+    shaft behind it. Positions are module (x, y), on the rear plane (lib/wrist/roll.py rear_plane)."""
 
     t: float = 2.5                      # the step's depth, square to the rear plane = the plate's thickness
     proud: float = 3.0                  # the plate's outer face out past the rear plane (the user's pick of 0.6 .. 3.0; the
@@ -261,12 +263,15 @@ class WristBackPanelParams:
     #                                     mirrored about R' as the frame is (3+ of
     #                                     wall to it and to the coupler face, 0.8+ to the panel's edges: two beads of a 0.4 nozzle), the -X
     #                                     pair on the motor's side clear of the plate
-    notch_w: float = 6.0                # the gripper servo's cable's notch, from its edge toward the motor ...
-    notch_reach: float = 9.0            # ... this far inside the bay's bore; a groove under it across the step's floor ...
+    notch_w: float = 2 * GRILL_PITCH + GRILL_SLOT   # the cables' keyhole (lib/wrist/roll.py cable_keyhole), 10 wide: the
+    #                                     rotor's bore (WristRollParams.bore) and the three middle grill slots with their ribs, so a
+    #                                     rib as wide as the grill's stays each side; its round end on R', out through the edge toward
+    #                                     the motor; a groove under its outer end across the step's floor ...
     notch_groove: float = 2.0           # ... this deep, into the board's window
     grill_inset: float = 3.5            # the grill's field (lib/wrist/roll.py back_grill): the octagon about R' with its corners this
     #                                     far inside the bay's bore (where the locating ring's inner edge stood, 1.6 in) ...
-    grill_clear: float = 1.6            # ... its edge toward the motor this far short of the cable's notch
+    grill_edge: float = 12.1            # ... its edge toward the motor this far from R' (y) ...
+    grill_clear: float = 1.6            # ... and its slots this far short of the keyhole
     grill_w: float = GRILL_SLOT         # the grill's slots (lib/style.py), along y (toward the motor), through along R' ...
     grill_pitch: float = GRILL_PITCH    # ... at this pitch along x, one on R'
 

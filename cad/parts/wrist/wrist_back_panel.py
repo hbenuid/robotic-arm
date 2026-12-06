@@ -3,8 +3,9 @@ standing proud of wrist_link's slanted rear over the tower, over a step and the 
 it off and the wrist roll shaft and its clamp nuts are open to reach, and the shaft goes in or out along the roll axis.
 A plate lifted off the step, the room behind it closed by a skirt, its outer outline chamfered so the frame's outline
 chamfer runs on out; held by 4 magnet pairs (wrist_back_magnets: one disc in a pocket in the frame's step, one in a
-pocket in a post under the plate), no locating rim; a notch at its edge toward the motor lets the gripper servo's cable
-out of the rotor's bore, another clears the MKS board's near side plug. A grill of straight slots is cut through it over
+pocket in a post under the plate), no locating rim; a keyhole from the roll axis out through its edge toward the
+motor lets the cables straight out of the rotor's bore (lib/wrist/roll.py cable_keyhole), a notch clears the MKS board's
+near side plug where one reaches under it. A grill of straight slots is cut through it over
 the bay - the turning shaft shows behind it (lib/wrist/roll.py back_grill).
 
 Designed here, no reference: tests/wrist/test_back_panel.py holds its numbers (lib/wrist/roll.py build_back_panel(cfg),

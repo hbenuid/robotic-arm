@@ -6,8 +6,8 @@ reference (lib/reference.py NO_REFERENCE) - THIS file locks their numbers (piece
 build and written in) and what they are: the panel's outer face proud out past the rear line, one plane, its sides the
 frame's side faces carried on, its top end and top corners the tower's facets, its outer outline chamfered; the plate
 t thick over the room behind it, closed by the skirt, the magnets in posts on the step's floor; run_gap off the turning
-shaft, no locating rim; its grill's slots open onto the bay, grill_inset inside its bore; the frame's step, ledge and
-pockets; each magnet pressed to its pocket's bottom, the pair facing across the step's floor - and all
+shaft, no locating rim; its grill's slots open onto the bay, grill_inset inside its bore and grill_clear off the cables'
+keyhole, which runs from the roll axis down out through its bottom edge; the frame's step, ledge and pockets; each magnet pressed to its pocket's bottom, the pair facing across the step's floor - and all
 of it clear of the rest of the drive. The elbow motor and its board against the whole module over the elbow's range:
 tests/forearm/test_roll_drive.py."""
 import math
@@ -25,6 +25,7 @@ from lib.forearm.roll import (
     back_face,
     back_grill,
     back_grill_field,
+    back_keyhole,
     back_magnet,
     back_magnet_depths,
     back_opening_s,
@@ -44,7 +45,7 @@ CHAMFER = min(B.proud, EDGE_CHAMFER)
 PANEL, MAGNETS, FRAME = "forearm_roll_back_panel", "roll_back_magnets", "forearm_roll_block"
 # name -> (solids, volume mm^3, bbox min, bbox size): the build's own numbers
 LOCKS = {
-    PANEL: (1, 7746.151, (-29.9, -29.911262, -25.285291), (59.8, 59.811262, 32.029481)),
+    PANEL: (1, 7267.467, (-29.9, -29.911262, -25.285291), (59.8, 59.811262, 32.029481)),
     MAGNETS: (8, 113.097, (-28.3, -21.444642, -18.50489), (56.6, 34.981463, 19.177939)),
 }
 
@@ -215,25 +216,49 @@ def test_the_plate_its_chamfer_the_skirt_and_the_room(module):
 @pytest.mark.slow
 def test_the_grill(module):
     """The grill (lib/style.py GRILL_SLOT / GRILL_PITCH): one hole in the panel's outer face per slot, grill_w wide on the
-    roll axis' line and every grill_pitch beside it (probed at the roll axis' point, where the field is widest), ribs
-    between them; the field grill_inset inside the bay's bore, the magnets' pockets further; every slot opens through the
-    room onto the bay (nothing of the frame behind it)."""
+    roll axis' line and every grill_pitch beside it (probed just over the keyhole's round end and its clearance, where
+    the field is still as wide as over the axis), ribs between them; the field grill_inset inside the bay's bore, the
+    slots grill_clear short of the cables' keyhole, the magnets' pockets further; every slot opens through the room onto
+    the bay (nothing of the frame behind it)."""
     panel, frame = _leaf(module, PANEL), _leaf(module, FRAME)
     field = back_grill_field(DEFAULT).bounding_box()
     half = D.bay_r - B.grill_inset
     assert (field.min.X, field.max.X, field.min.Y) == pytest.approx((-half, half, -(back_opening_s(DEFAULT) - B.grill_inset)))
     n = int((half - B.grill_w / 2.0) // B.grill_pitch)
     outer = [f for f in panel.faces() if all(abs(_out(v) - B.proud) < 1e-6 for v in f.vertices())]
-    assert len(outer) == 1 and len(outer[0].inner_wires()) == 2 * n + 1 == 11
+    assert len(outer) == 1 and len(outer[0].inner_wires()) == 2 * n + 1 == 11   # the keyhole runs out through the edge
+    s = B.cable_w / 2.0 + B.grill_clear + 1.0
     for k in range(-n, n + 1):
         x = k * B.grill_pitch
-        assert not is_inside(panel, *back_point(x, 0.0, PLATE, DEFAULT)), k
-        assert not is_inside(panel, *back_point(x + B.grill_w / 2.0 - 0.05, 0.0, PLATE, DEFAULT)), k
-        assert is_inside(panel, *back_point(x + B.grill_w / 2.0 + 0.05, 0.0, PLATE, DEFAULT)), k
+        assert not is_inside(panel, *back_point(x, s, PLATE, DEFAULT)), k
+        assert not is_inside(panel, *back_point(x + B.grill_w / 2.0 - 0.05, s, PLATE, DEFAULT)), k
+        assert is_inside(panel, *back_point(x + B.grill_w / 2.0 + 0.05, s, PLATE, DEFAULT)), k
     grill = back_grill(DEFAULT)
+    assert closest_points(grill, back_keyhole(DEFAULT)).distance == pytest.approx(B.grill_clear, abs=1e-3)
     for x, s in B.magnet_points:
         assert closest_points(grill, back_magnet(x, s, back_magnet_depths(DEFAULT)[1], DEFAULT)).distance >= 4.0, (x, s)
     assert interference(grill, frame) == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.slow
+def test_the_cable_keyhole(module):
+    """The cables' keyhole: cable_w wide - the three middle grill slots and their ribs, so the ribs beside it are the
+    grill's own -, its round end centred on the roll axis' point, open from there down out through the panel's bottom
+    edge, through the plate and the skirt; the panel whole just beside it and over its round end; the magnets' pockets
+    well clear."""
+    panel = _leaf(module, PANEL)
+    assert B.cable_w == pytest.approx(2 * B.grill_pitch + B.grill_w)
+    r = B.cable_w / 2.0
+    for s in (r - 0.3, 0.0, -10.0, -25.0, B.bottom + B.gap + 0.3):
+        for depth in (PLATE, B.t - 0.3):                         # through the plate and the skirt
+            assert not is_inside(panel, *back_point(0.0, s, depth, DEFAULT)), (s, depth)
+            assert not is_inside(panel, *back_point(r - 0.3, min(s, 0.0), depth, DEFAULT)), (s, depth)
+    for s in (-5.0, -15.0):                                       # the ribs beside it (to the next slots at r + grill_pitch - ...)
+        assert is_inside(panel, *back_point(r + 0.3, s, PLATE, DEFAULT)) and is_inside(panel, *back_point(-r - 0.3, s, PLATE, DEFAULT)), s
+    assert is_inside(panel, *back_point(0.0, r + 0.3, PLATE, DEFAULT))                    # over the round end
+    keyhole = back_keyhole(DEFAULT)
+    for x, s in B.magnet_points:
+        assert closest_points(keyhole, back_magnet(x, s, back_magnet_depths(DEFAULT)[1], DEFAULT)).distance >= 4.0, (x, s)
 
 
 @pytest.mark.slow
