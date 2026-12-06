@@ -20,7 +20,7 @@ const S = {
   st: null, samples: [], sampleSeq: 0, logSeq: 0, noticeSeq: 0,
   logPaused: false, graphPaused: false, graphSpan: 30, speedSrc: "encoder", showCmd: true, pidLoop: "vfoc",
   context: null, jogs: {}, activeKey: null, cards: {}, sensorRows: {}, armed: null,   // jogs: motor key -> its running jog (jogStart)
-  routineKey: null, routineTable: null, questionKey: null, findings: null, filled: false,
+  routineKey: null, routineTable: null, questionKey: null, findings: null, filled: false, armKey: null,
 };
 
 // --- server ---------------------------------------------------------------------------------------------------------
@@ -230,6 +230,7 @@ function render(st) {
   $("ref-needed").classList.toggle("hidden", !noRef);
   renderLimits(st);
   renderProfile(st);
+  renderArm(st);
   const busy = testing ? `test: ${st.routine.title}` : st.motion || (moving ? r.status_name : null);
   $("motion-state").textContent = busy || "idle";
   $("motion-state").className = `pill ${busy ? "busy" : ""}`;
@@ -243,8 +244,8 @@ function render(st) {
   // setup
   $("cap-text").textContent = `max ${Math.floor(st.joint_speed_ceiling * 10) / 10}`;   // the motor's ceiling, geared
   $("bench-ceiling").textContent = `max ${st.bench_rpm_ceiling}`;
-  $("limits-hint").textContent = joint_mode ? `The arm's own range: ${st.hard_limits[0]} to ${st.hard_limits[1]}° (Use arm range, under Limits, sets it once the joint has a reference).` :
-    joint ? `1 motor turn = ${fmt(360 * joint.gear_ratio, 1)}° at ${st.joint}.` : "";
+  $("limits-hint").textContent = joint_mode ? `A trial value until Save (Arm settings, above): saved ${fmt(st.arm_settings.saved.max_speed_dps, 1)} °/s.` :
+    joint ? `Bench mode's is this machine's, kept as you apply it. 1 motor turn = ${fmt(360 * joint.gear_ratio, 1)}° at ${st.joint}.` : "";
   $("config-sign").textContent = st.config_sign > 0 ? "+1" : "−1";
   $("sign-plus").classList.toggle("on", st.sign > 0);
   $("sign-minus").classList.toggle("on", st.sign < 0);
@@ -301,6 +302,8 @@ function renderMotors(st) {
     card.querySelector(".mc-num").textContent = i + 1;
     card.querySelector(".dot").classList.toggle("on", m.online);
     card.querySelector(".mc-name").textContent = m.joint;
+    card.querySelector(".mc-name").classList.toggle("unsaved", m.unsaved);   // a • : trial values not saved
+    card.querySelector(".mc-name").title = m.unsaved ? "Values on the page differ from the arm's saved settings (Setup: Arm settings)" : "";
     card.querySelector(".mc-id").textContent = `id ${m.can_id}`;
     card.querySelector(".mc-x").classList.toggle("hidden", m.active || st.motors.length === 1);
     card.querySelector(".v").textContent = m.value === null ? "—" : fmt(m.value, 1);
@@ -309,7 +312,8 @@ function renderMotors(st) {
       offTarget(m) ? `<span class="bad">off target: Set zero</span>` :
       m.testing ? `<span class="busy">test</span>` : m.moving ? `<span class="busy">moving</span>` : "stopped";
     const power = m.enabled === null ? "?" : m.enabled ? `<span class="on">on</span>` : "off";
-    card.querySelector(".mc-sub").innerHTML = `id ${m.can_id} · ${m.speed === null ? "—" : fmt(m.speed, m.mode === "joint" ? 1 : 0)} ${m.speed_unit} · ${power} · ${state}` +
+    card.querySelector(".mc-sub").innerHTML = (m.board_differs ? `<span class="bad">board differs</span> · ` : "") +
+      `id ${m.can_id} · ${m.speed === null ? "—" : fmt(m.speed, m.mode === "joint" ? 1 : 0)} ${m.speed_unit} · ${power} · ${state}` +
       (m.limits_on ? "" : ` · <span class="bad">limits off</span>`);
     const home = card.querySelector(".mc-home");
     const [word, raw] = m.switch_on === null ? ["?", ""] : homeWords(m.switch_on);
@@ -488,25 +492,94 @@ function renderProfile(st) {
     (st.mode === "joint" ? `, ${fmt(st.speed_factor * 6 * st.gear_ratio, 3)} °/s at ${st.joint}.` : ".");
 }
 
+// The limits: with a reference the arm's saved ones (Here, a typed angle or × writes arm_settings.json at once; a side
+// not saved is the hard limit), without one this run's own (a side not set is open).
 function renderLimits(st) {
-  const L = st.limits;
+  const L = st.limits, arm = L.arm, joint = st.mode === "joint";
   $("limits-box").classList.toggle("off", !L.on);
   const sw = $("limits-toggle");
   sw.classList.toggle("on", L.on);
   sw.setAttribute("aria-pressed", String(L.on));
   sw.querySelector(".slabel").textContent = L.on ? "ON" : "OFF";
+  const kind = $("limits-kind");
+  kind.textContent = arm ? "saved" : "this run";
+  kind.className = `chip small-chip ${arm ? "ok" : "warn"}`;
+  kind.title = arm ? "The arm's saved limits (arm_settings.json): every program that drives the arm keeps them" :
+    "The saved limits are not active: the joint has no reference. These limits are this run's only";
+  const [hlo, hhi] = L.hard;
   for (const side of ["min", "max"]) {
-    const input = $(`lim-${side}`), v = L[side];
+    const input = $(`lim-${side}`), v = L[side], set = L[`${side}_set`], hard = side === "min" ? hlo : hhi;
     if (document.activeElement !== input) input.value = v === null ? "" : round(v, 2);
-    input.title = v === null ? "no limit this side" : "";
-    $(`lim-${side}-clear`).disabled = v === null;
+    input.title = v === null ? "no limit this side" : arm && !set ? "the hard limit (config.JOINTS): nothing saved this side" : "";
+    input.disabled = arm && !joint;
+    const clear = $(`lim-${side}-clear`);
+    clear.disabled = arm ? !set || !joint : v === null;
+    clear.title = arm ? `Clear the saved ${side}: back to the hard limit, ${hard}° (saved at once)` : `Clear the ${side}: no limit that side`;
+    const here = $(`lim-${side}-here`);
+    here.disabled = arm && !joint;
+    here.title = arm ? `Save the ${side} limit where the joint is now (written to arm_settings.json at once)` :
+      `Set the ${side} limit where the motor is now (this run only: the joint has no reference)`;
   }
-  const arm = $("lim-arm"), [lo, hi] = st.hard_limits;
-  arm.disabled = !L.arm_ready;
-  arm.title = L.arm_ready ? `Set the limits to ${st.joint}'s range: ${lo} to ${hi}°` :
-    "Needs a reference: home the joint, or set where it is (Setup)";
   $("limits-note").textContent = !L.on ? "Off: free movement. Only the speed cap and STOP apply." :
-    L.min === null && L.max === null ? `None set: move to an end and press Here${L.arm_ready ? ", or Use arm range" : ""}.` : "";
+    arm && joint ? `Saved for the arm: Here or a typed angle saves at once, × goes back to the hard limit (${hlo} / ${hhi}°).` :
+    arm ? "The arm's saved limits, in motor degrees: set them in joint mode." :
+    `Saved limits not active: no reference (home the joint). These are this run's${L.min === null && L.max === null ? ": none set" : ""}.`;
+}
+
+// The Setup tab's Arm settings: the page's value of each, the saved one, and a mark where they differ; Save writes
+// the page's; the board's own settings against the saved, and the button that writes the saved ones to it.
+function boardText(st, b) {
+  if (!b) return "not read";
+  const mode = b.work_mode === null ? "mode ?" : `${b.work_mode} ${st.work_modes[b.work_mode] ?? ""}`;
+  return [mode, b.current_ma === null ? "? mA" : `${b.current_ma} mA`, b.microsteps === null ? "? µsteps" : `${b.microsteps} µsteps`,
+    b.holding_current === null ? "hold ?" : `hold ${(b.holding_current + 1) * 10} %`].join(" · ");
+}
+
+function boardValue(st, field, v) {
+  if (v === null) return "not readable";
+  return field === "work_mode" ? `${v} ${st.work_modes[v] ?? ""}` : field === "current_ma" ? `${v} mA` :
+    field === "holding_current" ? `${(v + 1) * 10} %` : String(v);
+}
+
+function renderArm(st) {
+  const A = st.arm_settings, t = A.trial, s = A.saved, u = new Set(A.unsaved), joint = st.mode === "joint";
+  const [hlo, hhi] = st.hard_limits;
+  const lim = `${s.min_deg === null ? `${hlo} (hard)` : fmt(s.min_deg, 2)} … ${s.max_deg === null ? `${hhi} (hard)` : fmt(s.max_deg, 2)}°`;
+  const shape = (p) => (p.kind === "scurve" ? `S-curve ${p.curve}, ${p.ease_s} s` : "board ramp only");
+  const recorded = Object.values(s.board).some((v) => v !== null);
+  const rows = [
+    ["Limits", st.limits.arm ? "saved at once" : "not active: no reference", lim, false],
+    ["Speed limit", `${fmt(t.max_speed_dps, 1)} °/s`, `${fmt(s.max_speed_dps, 1)} °/s`, u.has("max_speed_dps")],
+    ["Speed", `${fmt(t.speed_dps, 2)} °/s`, `${fmt(s.speed_dps, 2)} °/s`, u.has("speed_dps")],
+    ["Board ramp", `acc ${t.acc}`, `acc ${s.acc}`, u.has("acc")],
+    ["Smoothing", shape(t.smoothing), shape(s.smoothing), u.has("smoothing")],
+    ["Board", boardText(st, A.board_now), recorded ? boardText(st, s.board) : "not recorded: Save reads it", A.board_diff.length > 0],
+  ];
+  const key = JSON.stringify([st.joint, rows]);
+  if (key !== S.armKey) {
+    S.armKey = key;
+    $("arm-rows").replaceChildren(...rows.map(([name, page, saved, differs]) => {
+      const tr = document.createElement("tr");
+      tr.classList.toggle("differs", differs);
+      [name, page, saved].forEach((c) => tr.append(Object.assign(document.createElement("td"), { textContent: c })));
+      return tr;
+    }));
+  }
+  $("arm-joint").textContent = `· ${st.joint}`;
+  $("arm-file").textContent = A.file ? "arm_settings.json" : "arm_settings.json, read only: this run writes no file";
+  $("arm-file").title = A.file || "";
+  $("arm-save").classList.toggle("ghost", !A.unsaved.length && recorded);
+  const diff = A.board_diff;
+  $("arm-board").classList.toggle("hidden", !diff.length);
+  $("arm-board-text").textContent = diff.length ? `The board differs from the saved settings: ${diff.map((d) =>
+    `${d.name} ${boardValue(st, d.field, d.board)} (saved ${boardValue(st, d.field, d.saved)})`).join(", ")}.` : "";
+  $("arm-problem").classList.toggle("hidden", !A.smoothing_problem);
+  $("arm-problem").textContent = A.smoothing_problem ? `Smoothing: ${A.smoothing_problem}.` : "";
+  $("arm-commit").classList.toggle("hidden", A.uncommitted !== true);
+  $("arm-commit").textContent = "Saved, not committed yet: arm_settings.json changed in this checkout. Commit it on a branch and open a pull request (or ask a Claude session to).";
+  $("speed-head").classList.toggle("unsaved", joint && u.has("speed_dps"));
+  $("smooth-head").classList.toggle("unsaved", u.has("acc") || u.has("smoothing"));
+  $("speed-limit-head").classList.toggle("unsaved", u.has("max_speed_dps"));
 }
 
 function setStat(id, text, fresh) {
@@ -1099,15 +1172,13 @@ function bind() {
   };
   for (const side of ["min", "max"]) {
     const input = $(`lim-${side}`);
-    $(`lim-${side}-here`).onclick = () => act("limit", { side, here: true }, $("motion-msg"), `${side} limit set here`);
-    $(`lim-${side}-clear`).onclick = () => act("limit", { side, value: null }, $("motion-msg"), `${side} cleared: open`);
+    $(`lim-${side}-here`).onclick = () => act("limit", { side, here: true }, $("motion-msg"));   // the server says what
+    $(`lim-${side}-clear`).onclick = () => act("limit", { side, value: null }, $("motion-msg"));   // it did (saved or not)
     input.addEventListener("change", () => {
-      const value = input.value === "" ? null : parseFloat(input.value);
-      act("limit", { side, value }, $("motion-msg"), value === null ? `${side} cleared: open` : `${side} limit set`);
+      act("limit", { side, value: input.value === "" ? null : parseFloat(input.value) }, $("motion-msg"));
     });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
   }
-  $("lim-arm").onclick = () => act("arm_limits", {}, $("motion-msg"), "limits set to the arm's range");
   $("run-cw").onclick = () => act("run", { cw: true, rpm: num("run-rpm"), acc: int("acc-num") }, $("motion-msg"), "running CW");
   $("run-ccw").onclick = () => act("run", { cw: false, rpm: num("run-rpm"), acc: int("acc-num") }, $("motion-msg"), "running CCW");
   $("soft-stop").onclick = () => { jogStop(false, S.activeKey); act("stop", {}, $("motion-msg"), "stopping"); };   // the shown motor's
@@ -1140,6 +1211,15 @@ function bind() {
   $("limits-apply").onclick = () => {
     const body = S.st.mode === "joint" ? { joint_speed: num("lim-jspeed") } : { bench_rpm: num("lim-brpm") };
     act("speed_limits", body, $("limits-msg"), "applied").then((r) => { if (r.ok) S.context = null; });
+  };
+  $("arm-save").onclick = () => act("save_settings", {}, $("arm-msg"));
+  $("arm-board-write").onclick = () => {
+    const st = S.st, diff = st.arm_settings.board_diff;
+    if (!diff.length) return;
+    const list = diff.map((d) => `${d.name} ${boardValue(st, d.field, d.saved)}`).join(", ");
+    if (confirm(`Write the saved board settings to ${st.joint}'s board (id ${st.can_id}): ${list}? They are saved on the board.`)) {
+      act("write_saved_board", {}, $("arm-msg"));
+    }
   };
   $("sign-plus").onclick = () => act("sign", { sign: 1 }, $("ref-msg"), "sign +1");
   $("sign-minus").onclick = () => act("sign", { sign: -1 }, $("ref-msg"), "sign −1");

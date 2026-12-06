@@ -249,6 +249,12 @@ th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line
 th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--raised); }
 .tablebox { max-height: 220px; overflow: auto; margin-top: 6px; }
 table.kv td:first-child { color: var(--muted); }
+#arm-table td:nth-child(2) { color: var(--text); }
+#arm-table td:first-child { white-space: nowrap; }
+#arm-table tr.differs td:nth-child(2) { color: var(--warn); }
+#arm-table tr.differs td:first-child::after, .unsaved::after { content: " •"; color: var(--warn); }
+#arm-table thead th { position: static; }
+.mc-sub .warn { color: var(--warn); }
 .logbox { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 7px; }
 #log-table td { font-family: ui-monospace, Menlo, monospace; white-space: nowrap; font-size: 11px; }
 #log-table td.text { white-space: normal; font-family: inherit; }
