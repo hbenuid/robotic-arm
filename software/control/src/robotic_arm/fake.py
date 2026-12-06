@@ -80,6 +80,10 @@ class FakeBoard:
     settle_short: int = 0           # a position move ends this many counts short (V1.0.8+'s arrival window, 0x95)
     ramped_stop_ignored: bool = False   # an F4 / F5 stop with acc > 0 is answered 1 and the move runs on (the arm's
                                         # V1.0.6 elbow, sometimes: dashboard/bench.py's notes)
+    stuck_off_target: bool = False  # with an encoder_offset, a position move comes to rest on its target but then
+                                    # reads 3 (slowing down) at 0 RPM and sends no 2, until a stop or a new motion
+                                    # (the arm's wrist_pitch V1.0.9 board, its coordinate drifted: dashboard/bench.py)
+    stuck: bool = False             # ... and it is so now
     sim_time: float = field(default_factory=time.monotonic)
 
     def speed_factor(self) -> float:
@@ -108,6 +112,7 @@ def _accel(acc: int) -> float:
 
 def _halt(board: FakeBoard) -> None:
     board.velocity, board.target, board.run_rpm, board.speed_rpm, board.status = 0.0, None, 0, 0, 1
+    board.stuck = False
 
 
 class FakeBoards:
@@ -190,13 +195,16 @@ class FakeBoards:
         moved = v * dt
         if board.target is not None and (abs(rem) <= 1 or (moved * rem > 0 and abs(moved) >= abs(rem))):
             pos, v, board.target = float(board.target), 0.0, None
+            board.stuck = board.stuck_off_target and board.encoder_offset != 0
         else:
             pos += moved
         board.position = math.floor(pos)
         board.sub = pos - board.position
         board.velocity = v
         board.speed_rpm = round(v / COUNTS_PER_RPM_S)
-        if v == 0.0 and board.target is None and board.run_rpm == 0:
+        if board.stuck:
+            board.status = 3   # at rest, still "slowing down"; its 2 waits for a stop
+        elif v == 0.0 and board.target is None and board.run_rpm == 0:
             board.status = 1
             if board.done_code is not None:
                 code, board.done_code = board.done_code, None
@@ -215,6 +223,7 @@ class FakeBoards:
         """0xF4 / 0xF5 / 0xF6 on a simulate=True board: start the motion; the tick answers 2 when it ends."""
         if not board.enabled:
             return [bytes([code, 0])]
+        board.stuck = False
         f = board.speed_factor()
         if code == Cmd.SPEED:
             speed, board.acc = ((data[0] & 0x0F) << 8) | data[1], data[2]

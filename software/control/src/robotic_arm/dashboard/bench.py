@@ -54,6 +54,11 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   lost power, its encoder's zero moved.
 - A move to a position that comes to rest more than OFF_TARGET_DEG of the joint from its target (_check_landed): the
   board's F4 / F5 coordinate has drifted from what 0x31 reads, so its moves wait for Set zero or homing.
+  A drifted board may never say it has come to rest: wrist_pitch's V1.0.9 board, its coordinate ~2035 counts (9.9 deg
+  of the joint) off after a stall, STOP and release-stall (2026-12-05), brought each move to rest past its target and
+  then read 3 (slowing down) at 0 RPM, with no second reply, until a stop. So a move whose board reads a motion
+  status at 0 RPM while its encoder holds still (within STILL_COUNTS) for REST_S has come to rest (_stuck_at_rest):
+  it gets a ramped F5 stop, which put that board's status back to 1, and the landing check above judges it.
 - A board that comes on - first seen, or back from a silence - gets Set zero (0x92) once it reports stopped, and no
   move goes out before: after power-on 0x31 reads the encoder's own angle while F4 / F5 count from the power-on
   spot, so every target would land that far off (seen on V1.0.9: 1551 counts) until 0x92 or homing. A board just
@@ -145,6 +150,8 @@ IO_S = 0.1                # the active motor's
 BACKGROUND_IO_S = 0.25    # an inactive one's
 SWITCH_GAP_S = 1.0        # IN_1 reads further apart (a test polling other reads): a change between them has no angle
 OFF_TARGET_DEG = 1.0      # a move at rest further than this (of the joint) from its target: moves wait for Set zero
+REST_S = 0.5              # a move whose board reads a motion status at 0 RPM, its encoder still this long, is at rest
+STILL_COUNTS = 4          # ... still: within this many counts (a board at rest reads +/-1; 1 RPM is 273 counts/s)
 SAMPLES_MAX = 120_000     # about 40 min of positions at the 20 ms poll
 RECORD_MAX = 2_000_000
 # Codes the raw box refuses: they move the motor past every check here. The motion panel and the tests send them.
@@ -319,6 +326,8 @@ class Bench:
         self._motion_ended = 0.0                # time.monotonic() of the last motion's end
         self._target: int | None = None         # a move's target, counts, until it comes to rest (not a jog's, a run's)
         self.off_target: float | None = None    # joint deg: the last move came to rest this far off; moves wait
+        self._still_counts: int | None = None   # the encoder's count when it last moved more than STILL_COUNTS ...
+        self._still_since = 0.0                 # ... and when (time.monotonic()): _stuck_at_rest
         self._last_acc = config.DEFAULT_ACC
         self._jog: int | None = None
         self._jog_keepalive = 0.0
@@ -682,8 +691,9 @@ class Bench:
         self._notices.add(text, level)
         self.worker.note(text)
 
-    def _require_idle(self, what: str) -> None:
-        if self.routine is not None and self.routine.active:
+    def _require_idle(self, what: str, *, routine: bool = False) -> None:
+        """Refused while the motor moves, or (unless `routine`: the test's own step) while a test runs."""
+        if not routine and self.routine is not None and self.routine.active:
             raise Refused(f"a test is running ({self.routine.title}): cancel it before {what}")
         if self.motion is not None:
             raise Refused(f"the motor is busy ({self.motion}): stop it before {what}")
@@ -1187,6 +1197,8 @@ class Bench:
         with self._lock:
             if code == Cmd.READ_ENCODER and (counts := decode_encoder(reply)) is not None:
                 r.counts, r.updated["counts"] = counts, now
+                if self._still_counts is None or abs(counts - self._still_counts) > STILL_COUNTS:
+                    self._still_counts, self._still_since = counts, now
                 self._add_sample()
             elif code == Cmd.READ_SPEED and len(d) >= 3:
                 r.speed_rpm, r.updated["speed_rpm"] = decode_int16(d[1:3]), now
@@ -1249,6 +1261,35 @@ class Bench:
                         "coordinate has drifted from what it reads, so every move would land that far off. Moves "
                         "wait for Set zero (it does not move the motor) or homing", "warn")
 
+    def _stuck_at_rest(self, since: float) -> bool:
+        """The board still reads a motion status (2-4) at 0 RPM, but its encoder has held still for REST_S, all of it
+        after `since`: the move has come to rest and the board will not say so (a drifted coordinate: the module's
+        notes). A stalled board is not this. Under the lock."""
+        r = self.readout
+        return (r.status in (2, 3, 4) and r.speed_rpm == 0 and not r.stalled
+                and not any(self._stale(k, 0.5) for k in ("status", "speed_rpm", "counts"))
+                and time.monotonic() - max(self._still_since, since) >= REST_S)
+
+    def _settle_stuck(self) -> None:
+        """Under the lock: a move at rest whose board still reads it moving (_stuck_at_rest). A ramped F5 stop puts
+        the board's status back to stopped (seen: 01, 02, then status 1) and the move ends; its target is kept, so the
+        landing check judges where it came to rest."""
+        self._stop_shaper()
+        self.worker.purge(self.can_id, MOTION_CODES)
+        self.worker.send(self.can_id, move_to_axis_request(0, 0, self._last_acc), priority=True)
+        self._end_motion()
+        self._expect_stopped(self._last_acc, 0)
+        self.worker.note(f"{self.joint_config.name}: at rest, though its board still reads it moving: stop sent")
+
+    def check_landing(self) -> float | None:
+        """A test's move has ended: read the encoder now and judge where it came to rest (_check_landed). Returns
+        off_target: None when it landed on its target."""
+        self.fresh_counts()
+        with self._lock:
+            if self._target is not None and self.motion is None:
+                self._check_landed()
+            return self.off_target
+
     def _back_on_target(self) -> None:
         """Set zero or homing put the board's coordinate and its reading back on one count. Under the lock."""
         self.off_target, self._target = None, None
@@ -1282,6 +1323,8 @@ class Bench:
             if (self.motion in ("move", "jog", "run") and now - self._motion_since > 0.3 and self.readout.status == 1
                     and self.readout.updated.get("status", 0) > self._motion_since + 0.2 and self._jog is None):
                 self._end_motion()   # stopped by status (when no second reply came)
+            if self.motion == "move" and self._jog is None and self._stuck_at_rest(self._motion_since):
+                self._settle_stuck()   # at rest, though the board reads it moving: its target stays to be judged
             if (self._target is not None and self.motion is None and self.readout.status == 1
                     and not self._stale("status", 0.3)
                     and self.readout.updated.get("counts", 0) > self._motion_ended + 0.05):
@@ -1586,10 +1629,11 @@ class Bench:
                 raise Refused(f"acc {acc} outside 0..{MAX_ACC}")
         self._start_motion("run", speed_request(int(cw), whole, acc), acc)
 
-    def set_zero(self) -> None:
-        """0x92: the current position becomes the encoder's zero; the reference and your limits follow it."""
+    def set_zero(self, *, routine: bool = False) -> None:
+        """0x92: the current position becomes the encoder's zero; the reference and your limits follow it. `routine`:
+        a test's own (centre homing starts with it), sent while that test runs."""
         with self._lock:
-            self._require_idle("setting the zero")
+            self._require_idle("setting the zero", routine=routine)
             shift = self.readout.counts
             if shift is None or self._stale("counts", 0.5):
                 raise Refused("no fresh encoder reading: is the board answering?")

@@ -643,10 +643,16 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
     it one way and back, and set the joint's home angle at the middle of the four edges. That middle is where the
     magnet stands over the chip, the home angle means. Each edge alone moves with the switch's operate
     point, the gap, the magnet and the temperature, and the edges each way lie a hysteresis apart; the middle of all
-    four moves with none of them. The encoder's zero is not moved: the reference is set from the middle's count, at
-    the joint's home angle (its saved one, else 0)."""
+    four moves with none of them. The reference is set from the middle's count, at the joint's home angle (its saved
+    one, else 0).
+    It starts with Set zero (0x92, no motion; the reference follows the zero): the coordinate F5 aims in and what 0x31
+    reads are on one count again, so a board whose coordinate drifted (bench's notes) homes all the same. A joint whose
+    last move came to rest off its target waits for the user's Set zero, as its moves do (the user's choice); a drift
+    that shows during the homing stops it, saying so."""
     if bench.mode != "joint":
         raise Refused("centre homing sets the joint's home angle: switch to joint mode")
+    if bench.off_target is not None:
+        raise Refused(_drift_text(bench))
     toward = -1 if _num(p, "toward", -1, -1, 1) < 0 else 1
     on = int(_num(p, "trigger", 0, 0, 1))      # IN_1's level while the switch sees the magnet (a KY-003: low)
     cap = bench.speed_cap()   # each joint at no more than its own speed limit (the Homing tab asks one pair of all)
@@ -656,15 +662,26 @@ def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
     max_search = _num(p, "max_search", bench.search_span() + 10, 1, 720)
     bench.speed_to_rpm(search)   # the speed cap, before anything moves
     bench.speed_to_rpm(speed)
+    bench.set_zero(routine=True)
     before = bench.reference_snapshot()
     bench.clear_reference("centre homing sets it again")   # the saved limits pause: a switch past one is still found
     try:
         _centre_home(bench, r, toward, on, search, speed, acc, max_search)
-    except BaseException:
-        # cancelled, stopped or failed: the encoder's zero did not move, so the reference from before still holds
-        bench.restore_reference(before, "centre homing ended without finding home; it does not move the encoder's zero")
+    except BaseException as e:
+        # cancelled, stopped or failed: the encoder's zero did not move since its Set zero, so the reference from
+        # before (which followed that zero) still holds
+        bench.restore_reference(before, "centre homing ended without finding home")
+        if isinstance(e, Refused) and bench.off_target is not None:
+            raise Refused(_drift_text(bench)) from e
         raise
     _then_preset(bench, r, p)
+
+
+def _drift_text(bench: Bench) -> str:
+    """Why a homing stops on a joint whose moves come to rest off their targets (bench.off_target)."""
+    return (f"{bench.joint_config.name}'s moves come to rest {bench.off_target or 0:+.2f}° from their targets - its "
+            "board's move coordinate has drifted from what its encoder reads: press Set zero (it does not move the "
+            "motor), then home again")
 
 
 def _home_source(bench: Bench) -> str:
@@ -730,6 +747,8 @@ def _centre_home(bench: Bench, r: Routine, toward: int, on: int, search: float, 
     if bench.wait_motion_end(seq, CENTRE_MAX_ZONE_DEG / speed + 5.0, r.cancel) is None:
         r.check()
         raise Refused("the move to the middle did not end")
+    if bench.check_landing() is not None:   # the last move: no next one checks it
+        raise Refused(_drift_text(bench))
     home = bench.home_angle()
     bench.reference_at(centre, home, f"centre homed: the switch's middle is the home angle, {home:g} deg")
     (on1, off1), (on2, off2) = ((bench.to_value(a), bench.to_value(b)) for _, a, b in passes)

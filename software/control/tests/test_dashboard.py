@@ -953,7 +953,8 @@ def test_centre_homing_puts_home_deg_at_the_middle_of_the_switch(bench, sim):
     lo, hi = sim.boards[ELBOW].switch_zone               # reference while it runs; the encoder's zero is the shaft's
     r = run(bench, "centre", toward=-1, trigger=0, search_speed=30, speed=10, acc=250, timeout=30)
     assert r.status == "done", r.error
-    middle = (lo + hi) / 2                               # -51 deg of the joint from the shaft's zero
+    middle = (lo + hi) / 2 - sim.boards[ELBOW].origin    # -51 deg of the joint from the shaft's zero, in the counts
+    #                                                      of homing's own Set zero (it starts with one)
     assert bench.to_value(round(middle)) == pytest.approx(0.0, abs=0.05)   # the home angle (none saved: 0)
     here = bench.to_value(known(bench.fresh_counts()))   # read now: the last poll can predate the move's end
     assert here == pytest.approx(0.0, abs=0.1)                               # and the joint sits there
@@ -998,6 +999,67 @@ def test_a_stopped_move_is_not_off_target_and_a_tests_next_leg_catches_one(bench
     r = run(bench, "repeat", a=0, b=10, cycles=1, speed=30, acc=250, dwell=0)
     assert r.status == "failed" and "press Set zero" in (r.error or "")
     assert bench.off_target == pytest.approx(-3.0)
+
+
+def ramped_stops(sim: FakeBoards) -> int:
+    """The F5 stops (speed 0) sent to the elbow's board so far."""
+    return sum(1 for f in frames(sim, Cmd.MOVE_TO_AXIS) if f[1:3] == b"\x00\x00")
+
+
+def test_a_drifted_board_that_never_says_it_came_to_rest_is_stopped_and_judged(bench, sim):
+    bench.enable(True)
+    board = sim.boards[ELBOW]
+    move_with_the_page_on(bench, 3, 30)                  # a board that says so: no stop of its own
+    time.sleep(0.8)
+    assert ramped_stops(sim) == 0 and bench.off_target is None
+    board.encoder_offset, board.stuck_off_target = 2048, True   # 2 deg, and at rest it reads 3 with no 2 (wrist_pitch)
+    move_with_the_page_on(bench, 8, 30)                  # ends: at rest though the board reads it slowing down
+    assert ramped_stops(sim) == 1                        # the stop that put its status back
+    wait_until(lambda: bench.off_target is not None)
+    assert bench.off_target == pytest.approx(2.0)
+    assert not board.stuck and board.status == 1
+    with pytest.raises(Refused, match="press Set zero"):
+        bench.move_to(0, 30, 250)
+
+
+HOME: dict[str, Any] = {"toward": -1, "trigger": 0, "search_speed": 30, "speed": 10, "acc": 250}
+
+
+def test_centre_homing_waits_for_set_zero_off_target_and_starts_with_one(bench, sim):
+    bench.enable(True)
+    board = sim.boards[ELBOW]
+    board.encoder_offset = 2048
+    move_with_the_page_on(bench, 5, 30)
+    wait_until(lambda: bench.off_target is not None)
+    zeros = len(frames(sim, Cmd.SET_ZERO))
+    r = run(bench, "centre", **HOME)
+    assert r.status == "failed" and "press Set zero (it does not move the motor), then home again" in (r.error or "")
+    assert len(frames(sim, Cmd.SET_ZERO)) == zeros       # the user's to press (the user's choice)
+    bench.set_zero()
+    board.encoder_offset, board.stuck_off_target = 3072, True   # drifted again, unseen: no move since
+    r = run(bench, "centre", timeout=30, **HOME)
+    assert r.status == "done", r.error                   # its own Set zero put the coordinate back first
+    assert len(frames(sim, Cmd.SET_ZERO)) == zeros + 2 and board.encoder_offset == 0
+    assert bench.off_target is None
+    assert bench.to_value(known(bench.fresh_counts())) == pytest.approx(0.0, abs=0.1)   # the middle: home, 0
+
+
+def test_a_drift_during_centre_homing_stops_it_saying_press_set_zero(bench, sim):
+    bench.enable(True)
+    board = sim.boards[ELBOW]
+    r = routines.start(bench, "centre", HOME)
+    wait_until(lambda: bench.motion == "move")           # its first leg, after its own Set zero
+    board.encoder_offset, board.stuck_off_target = 2048, True   # a stall's drift, say
+    deadline = time.monotonic() + 15
+    while r.active:
+        bench.touch()
+        assert time.monotonic() < deadline, r.progress
+        time.sleep(0.02)
+    assert r.status == "failed"
+    assert "come to rest" in (r.error or "") and "press Set zero (it does not move the motor), then home again" in (
+        r.error or "")
+    assert abs(known(bench.off_target)) == pytest.approx(2.0, abs=0.1)
+    assert not board.stuck and bench.motion is None
 
 
 def test_cancel_stops_one_joints_homing_at_once_and_brings_its_reference_back(bench, sim):
