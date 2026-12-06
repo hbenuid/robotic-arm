@@ -6,7 +6,8 @@ front face's long edges faceted straight, nothing proud of the face it prints on
 elbow's output flange, its own part under the frame's underside), the pulley (rotor, the output - its integral 90T is the
 GT2 ring of lib/pulley/teeth.py - its hub on through the tower to bearing 1), the shaft (rotor, a collar that holds
 bearing 1), the back panel (stator, a plate standing proud of the frame's rear face over the shaft's bay - its step, the
-opening and the magnets on the rear face: back_face / back_point; its grill: back_grill) and the belt tensioner's spacer (stator,
+opening and the magnets on the rear face: back_face / back_point; its grill: back_grill; the cables' keyhole:
+back_keyhole) and the belt tensioner's spacer (stator,
 roll_idler_spacer, between the frame's front face and the idler)."""
 from __future__ import annotations
 
@@ -134,17 +135,33 @@ def back_grill_field(cfg: ForearmConfig = DEFAULT):
     return back_opening(cfg, b.grill_inset) + bd.Pos(0.0, top / 2.0) * bd.Rectangle(2.0 * half, top)
 
 
+def _back_keyhole_face(cfg: ForearmConfig = DEFAULT, grow: float = 0.0):
+    """The cables' keyhole seen square to the rear face (local x, s), `grow` out round it: cable_w wide, its round end
+    centred on the roll axis' point, from there down past the panel's bottom edge."""
+    b = cfg.drive.back
+    r, low = b.cable_w / 2.0 + grow, b.bottom - 5.0
+    return bd.Circle(r) + bd.Pos(0.0, low / 2.0) * bd.Rectangle(2.0 * r, -low)
+
+
+def back_keyhole(cfg: ForearmConfig = DEFAULT, grow: float = 0.0):
+    """What the cables' keyhole (BackPanelParams cable_w) takes out of the back panel, `grow` out round it: cut through
+    square to the rear face, from past the plate's outer face to past the step's floor, as the grill is."""
+    b = cfg.drive.back
+    return _on_back(_back_keyhole_face(cfg, grow), -1.0 - b.proud, b.proud + b.t + 2.0, cfg)
+
+
 def back_grill(cfg: ForearmConfig = DEFAULT):
     """What the back panel's grill takes away (BackPanelParams grill_*, lib/style.py GRILL_SLOT / GRILL_PITCH): straight
     slots up the rear face, one on the roll axis' line, cut through the panel square to the face and clipped to the field
     (back_grill_field) - over the bay the tower's octagon carried in to the field's half width, so the slots' ends follow
-    the panel's own top corners."""
+    the panel's own top corners - and grill_clear short of the cables' keyhole (back_keyhole)."""
     d, b = cfg.drive, cfg.drive.back
     half, top, bottom = d.bay_r - b.grill_inset, _back_top(cfg), -back_opening_s(cfg)
     n = int((half - b.grill_w / 2.0) // b.grill_pitch)
     slots = [bd.Pos(k * b.grill_pitch, (bottom + top) / 2.0) * bd.Rectangle(b.grill_w, top - bottom) for k in range(-n, n + 1)]
-    cut = _on_back(sum(slots[1:], slots[0]) & back_grill_field(cfg), -1.0 - b.proud, b.proud + b.t + 2.0, cfg)   # from past the
-    return cut & _z_prism(tower_section(cfg, d.tower_y - half))                       # plate's outer face to past the step's floor
+    field = back_grill_field(cfg) - _back_keyhole_face(cfg, b.grill_clear)
+    cut = _on_back(sum(slots[1:], slots[0]) & field, -1.0 - b.proud, b.proud + b.t + 2.0, cfg)   # from past the plate's
+    return cut & _z_prism(tower_section(cfg, d.tower_y - half))                       # outer face to past the step's floor
 
 
 # ---- the home sensor (RollHomeParams): where its parts sit, the shaft's magnet pocket ---------------------------------
@@ -438,7 +455,8 @@ def build_back_panel(cfg: ForearmConfig = DEFAULT):
     chamfered (proud_prism, lib/style.py EDGE_CHAMFER); behind the plate the room carried proud deep - the plate clear
     of the turning shaft's rear face with no relief -, closed by the skirt (skirt_w, off the tower's facets too), the
     posts round the magnets' pockets standing on the step's floor, the pockets where they were with the panel flush; the
-    grill's slots through it over the bay and the opening (back_grill). No locating rim."""
+    grill's slots through it over the bay and the opening (back_grill); the cables' keyhole from the roll axis down out
+    through its bottom edge (back_keyhole). No locating rim."""
     d, b = cfg.drive, cfg.drive.back
     _z0, (nu, nv), _t = back_face(cfg)
     out = (0.0, nu, nv)
@@ -460,7 +478,7 @@ def build_back_panel(cfg: ForearmConfig = DEFAULT):
     body = body - room
     for x, s in b.magnet_points:
         body = body - _on_back(bd.Pos(x, s) * bd.Circle(b.pocket_dia / 2.0), b.t - b.pocket_depth, b.pocket_depth + NUDGE, cfg)
-    return single_solid(body - back_grill(cfg))
+    return single_solid(body - back_grill(cfg) - back_keyhole(cfg))
 
 
 def build_idler_spacer(cfg: ForearmConfig = DEFAULT):

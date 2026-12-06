@@ -317,8 +317,11 @@ class BackPanelParams:
     it) under the plate, each pressed to its pocket's bottom, both where they were with the panel flush -, and set by the
     step's bottom edge: no locating rim (the user's choice). A grill of straight slots up the face (lib/style.py
     GRILL_SLOT / GRILL_PITCH) is cut through it over the bay, grill_inset inside the bore, the turning shaft behind it.
-    Positions on the rear face are (x, s): module x, and s along the face from the point where the roll axis meets it,
-    up toward the tower's top (lib/forearm/roll.py back_face)."""
+    A keyhole lets the cables out (the user's pick of three): cable_w wide, its round end centred on the roll axis, from
+    there down out through the panel's bottom edge, cut through square to the face - the cables leave the rotor's bore
+    straight back along the axis and turn down in it, and the panel lifts off over them still plugged in; the grill's
+    slots stop grill_clear short of it. Positions on the rear face are (x, s): module x, and s along the face from the
+    point where the roll axis meets it, up toward the tower's top (lib/forearm/roll.py back_face)."""
 
     t: float = 2.5                        # the step's depth, square to the rear face = the plate's thickness
     proud: float = 3.0                    # the plate's outer face out past the rear face (the user's pick of 0.6 .. 3.0)
@@ -344,6 +347,9 @@ class BackPanelParams:
     #                                       width (where the locating rim's inner edge stood, 1.6 in)
     grill_w: float = GRILL_SLOT           # the grill's slots (lib/style.py), up the face, through ...
     grill_pitch: float = GRILL_PITCH      # ... at this pitch, one on the roll axis' line
+    cable_w: float = 2 * GRILL_PITCH + GRILL_SLOT   # the cables' keyhole (lib/forearm/roll.py back_keyhole), 10 wide: the
+    #                                       three middle slots and their ribs, so a rib as wide as the grill's stays each side
+    grill_clear: float = 1.6              # the grill's slots stop this far short of the keyhole (the wrist panel's)
 
 
 @dataclass(frozen=True)
@@ -359,8 +365,8 @@ class RollHomeParams:
     (parts/joints/roll_home_carrier): the board's plate, a leg back and down inside the bay's bore to its foot, which
     stands on the bore's floor (its underside the bore's own curve) - nothing holds it down or locates it: the carrier is
     not the bracket on the arm (docs/open_issues.md, the home brackets). No screw into the frame (the home sensors' rule
-    asks for M3 into a nut or an insert: the user's choice). The frame has no wire hole for the sensor's lead: its way out
-    of the bay, which the back panel closes, is open (docs/open_issues.md). The board by its two holes on 2 M2 up through
+    asks for M3 into a nut or an insert: the user's choice). The frame has no wire hole for the sensor's lead: it leaves the
+    bay through the back panel's keyhole (BackPanelParams cable_w; docs/open_issues.md). The board by its two holes on 2 M2 up through
     the plate (heads under it) into nuts on its component side. Prints on its -X side (the M2 holes teardrops). Frames:
     the module frame (lib/forearm/roll.py home_*); the leg's foot's (x, s, depth) as the back panel's (roll.py back_point)."""
 

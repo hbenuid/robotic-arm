@@ -3,7 +3,7 @@ the roll shaft, in the roll frame's bay under the back panel, and a Ø6 x 2 N52 
 in the shaft's rear face (cut for a Ø6 x 3: the magnet 1.0 in from the face), which stands over the chip at
 FOREARM_ROLL_HOME_DEG (lib/params.py). The carrier's leg runs down inside the bay's bore to its foot, which stands on the
 bore's floor - nothing holds it down or locates it, and the carrier is not the bracket on the arm (docs/open_issues.md,
-the home brackets); the frame has no wire hole for the sensor's lead (its way out of the bay: docs/open_issues.md).
+the home brackets); the frame has no wire hole for the sensor's lead (it leaves the bay through the back panel's keyhole).
 
 The home angle is where the switch's zone sits: it must run on past the lower end of the travel for every operate point
 the A3144 may have (lib/sensors.py A3144_OPERATE_MT, switch_half_width()) - by more than the carrier can sit off its

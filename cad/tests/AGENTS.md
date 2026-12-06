@@ -122,7 +122,7 @@ drive - its axis the wrist offset across the pitch axis, the stack, the stock be
 clean pairs against `wrist_link`, the pancake's way in from the bottom, the plate's slots on its tapped holes and its
 pilot; `test_back_panel`: the wrist frame's back panel
 and its magnet pairs (no reference) - their numbers, the panel standing `proud` and flat past the rear plane, its
-chamfer, skirt, room and posts, `run_gap` off the turning shaft, no rim, its notches, the frame's step and pockets, the magnets on their pockets' bottoms, clear of the
+chamfer, skirt, room and posts, `run_gap` off the turning shaft, no rim, its cables' keyhole and notches, the frame's step and pockets, the magnets on their pockets' bottoms, clear of the
 drive; `test_roll_screws`: the drive's fasteners - the pancake's 4x M3, the rotor's 4x M4 + nuts (from the shaft's rear
 end into the connector; no reference) - their numbers, their seats, the counterbores in the plate's front face the pancake's heads sit in, the
 wrist 90T's nuts' way in from the pocket kept open; `test_roll_home`: the wrist_roll home sensor - the home angle,
@@ -152,7 +152,7 @@ turning parts and the gripper clear of them; `test_roll_home`: the forearm_roll 
 switch's zone past the lower end for every A3144 operate point and the carrier's play, the layout behind the shaft (the
 chip `air` back, the header 0.98 off the shaft, the leg's foot about the bay's bore), its carrier's, magnet's and
 fasteners' numbers (no reference), the carrier's teardrop holes, head pockets and foot on the bore, its fit in the
-module (the foot on the bay's floor, the panel clear of it - no rim, no wire hole), the magnet in the shaft,
+module (the foot on the bay's floor, the panel clear of it - no rim, no wire hole: the lead leaves through the panel's keyhole), the magnet in the shaft,
 over the chip at home and the rotor clear of the sensor over the travel; `test_wrist_motor_screws`: the
 wrist-pitch motor's 4x M3 (no reference) - its numbers, the elbow motor's screw and seat, the counterbores on `j2_link`,
 the heads flush in place; `test_roll_motor_screws`: the roll motor's 4x M3 (no reference) - its numbers, the same head
@@ -162,7 +162,7 @@ reference) - their numbers, on the rotor, the wall's counterbores, the heads on 
 at the shaft's rear face, the nuts on their seats and held from turning by the pockets, clear of the drive and the
 forearm; `test_roll_back_panel`: the roll frame's back panel and its magnet pairs (no
 reference) - their numbers, the panel standing `proud` past the rear line - its sides and top carried on, its
-chamfer, skirt, room and posts - and `run_gap` off the turning shaft, no rim, its grill inside the bay's bore, the frame's step, ledge (the vertical face under it) and pockets, the magnets on their pockets' bottoms, clear of the drive; `helpers.in_host()` places any
+chamfer, skirt, room and posts - and `run_gap` off the turning shaft, no rim, its grill inside the bay's bore, its cables' keyhole, the frame's step, ledge (the vertical face under it) and pockets, the magnets on their pockets' bottoms, clear of the drive; `helpers.in_host()` places any
 occurrence in `j2_link`'s frame,
 `helpers.in_drive_frame()` in the roll drive's mount frame - `j2_link`'s before the forearm's turn,
 `lib/placements.py TURNS` - and `j2_link_in_drive_frame()` the turned forearm in it; `helpers.forearm()` is `j2_link`

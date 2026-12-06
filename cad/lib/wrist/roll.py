@@ -162,11 +162,24 @@ def back_magnet_depths(cfg: WristConfig = DEFAULT) -> tuple[float, float]:
     return b.t + b.pocket_depth - b.magnet_t, b.t - b.pocket_depth
 
 
+def _keyhole_face(cfg: WristConfig = DEFAULT, grow: float = 0.0):
+    """The cables' keyhole in module (x, y), `grow` out round it: notch_w wide, its round end centred on R', from there
+    on toward the motor past the panel's edge."""
+    r, s = cfg.roll.back.notch_w / 2.0 + grow, toward_motor(cfg)
+    return bd.Circle(r) + bd.Pos(0.0, s * FAR / 2.0) * bd.Rectangle(2.0 * r, FAR)
+
+
+def cable_keyhole(cfg: WristConfig = DEFAULT, grow: float = 0.0):
+    """What the cables' keyhole (WristBackPanelParams notch_w) takes out of the back panel, `grow` out round it: cut
+    through along R', as the grill is."""
+    return _z_prism(_keyhole_face(cfg, grow))
+
+
 def _notches(cfg: WristConfig):
-    """What the back panel leaves open over the bay: the gripper servo's cable's notch (from notch_reach inside the bay's
-    bore out through its edge toward the motor) and the board's near side plug's room (plug_clear round it)."""
-    d, b, s = cfg.roll, cfg.roll.back, toward_motor(cfg)
-    cut = box((-b.notch_w / 2.0, b.notch_w / 2.0), _bottom(s * (d.bay_r - b.notch_reach), cfg), (-FAR, FAR))
+    """What the back panel leaves open over the bay: the cables' keyhole (from R' out through its edge toward the motor)
+    and the board's near side plug's room (plug_clear round it)."""
+    d, s = cfg.roll, toward_motor(cfg)
+    cut = cable_keyhole(cfg)
     w0, w1, _, _ = board_window(cfg)
     near = w0 if s > 0 else w1
     for x0, x1, y0, y1, _z0, _z1 in board_plug_rooms(cfg).values():
@@ -176,21 +189,22 @@ def _notches(cfg: WristConfig):
 
 
 def back_grill_field(cfg: WristConfig = DEFAULT) -> tuple[float, float]:
-    """The back panel's grill field (WristBackPanelParams grill_inset / grill_clear), in module (x, y): (flats, edge) -
-    an octagon about R' with its corners grill_inset inside the bay's bore, and its edge toward the motor (y) grill_clear
-    short of the cable's notch."""
+    """The back panel's grill field (WristBackPanelParams grill_inset / grill_edge), in module (x, y): (flats, edge) -
+    an octagon about R' with its corners grill_inset inside the bay's bore, and its edge toward the motor (y) grill_edge
+    from R'."""
     d, b, s = cfg.roll, cfg.roll.back, toward_motor(cfg)
     corner = d.bay_r - b.grill_inset
-    return corner * math.cos(math.pi / SIDES), s * (d.bay_r - b.notch_reach - b.grill_clear)
+    return corner * math.cos(math.pi / SIDES), s * b.grill_edge
 
 
 def back_grill(cfg: WristConfig = DEFAULT):
     """What the back panel's grill takes away (WristBackPanelParams grill_*, lib/style.py GRILL_SLOT / GRILL_PITCH):
-    straight slots along y, one on R', clipped to the field (back_grill_field) and cut through along R' - as the panel's
-    notches are, so the field keeps its inset off the bay's bore at every depth."""
+    straight slots along y, one on R', clipped to the field (back_grill_field), grill_clear short of the cables' keyhole,
+    and cut through along R' - as the panel's notches are, so the field keeps its inset off the bay's bore at every
+    depth."""
     b, s = cfg.roll.back, toward_motor(cfg)
     flats, edge = back_grill_field(cfg)
-    field = faceted_end(flats) & bd.Pos(0.0, edge - s * FAR / 2.0) * bd.Rectangle(4 * FAR, FAR)
+    field = (faceted_end(flats) & bd.Pos(0.0, edge - s * FAR / 2.0) * bd.Rectangle(4 * FAR, FAR)) - _keyhole_face(cfg, b.grill_clear)
     n = int((flats - b.grill_w / 2.0) // b.grill_pitch)
     slots = [bd.Pos(k * b.grill_pitch, 0.0) * bd.Rectangle(b.grill_w, 4 * flats) for k in range(-n, n + 1)]
     return _z_prism(sum(slots[1:], slots[0]) & field)
@@ -276,8 +290,9 @@ def build_back_panel(cfg: WristConfig = DEFAULT):
     the frame's (chamfered with it) -, the plate standing proud out of the rear plane over it, its outer outline chamfered
     as tall as it stands (proud_prism: one 45 deg face carrying the frame's outline chamfer on out); behind the plate the
     room carried proud deep, closed by the skirt (skirt_w wide where the plate leans in over its top), the posts round the
-    magnets' pockets standing on the step's floor, the pockets where they were with the panel flush; its notches over the
-    bay (the cable's, the board's near plug's), the grill's slots through it over the bay (back_grill). No locating rim."""
+    magnets' pockets standing on the step's floor, the pockets where they were with the panel flush; the cables' keyhole
+    from R' out through its edge toward the motor (cable_keyhole) and the board's near plug's notch, the grill's slots
+    through it over the bay (back_grill). No locating rim."""
     b, s = cfg.roll.back, toward_motor(cfg)
     point, (nx, ny, nz) = rear_plane(cfg)
     w0, w1, _, _ = board_window(cfg)

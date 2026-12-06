@@ -85,8 +85,8 @@ BODIES = {"rotor": ROTOR, "stator": frozenset(part for part, _, _ in OCCURRENCES
 # Totals lock (tests/test_assembly.py, test_robot.py; robot/ inertials sum the same rows): whole module + per body.
 # Re-derive with totals() / totals("stator") after any geometry change.
 EXPECTED: dict[str, Any] = {
-    "leaves": 18, "solids": 62, "solid_volume": 92363.864,
-    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 68097.322},
+    "leaves": 18, "solids": 62, "solid_volume": 92081.451,
+    "bodies": {"stator": {"leaves": 13, "solids": 51, "solid_volume": 67814.909},
                "rotor": {"leaves": 5, "solids": 11, "solid_volume": 24266.542}},
 }
 

@@ -132,9 +132,9 @@
   </link>
   <link name="elbow_link">
     <inertial>
-      <origin xyz="0.007907 -0.019886 0.015203" rpy="0 0 0" />
-      <mass value="0.711484" />
-      <inertia ixx="1.042465e-03" ixy="7.869704e-05" ixz="-2.714056e-05" iyy="5.100356e-04" iyz="6.743454e-05" izz="9.061648e-04" />
+      <origin xyz="0.00793 -0.019854 0.015199" rpy="0 0 0" />
+      <mass value="0.710876" />
+      <inertia ixx="1.041562e-03" ixy="7.928964e-05" ixz="-2.722015e-05" iyy="5.095562e-04" iyz="6.732646e-05" izz="9.048173e-04" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
@@ -170,9 +170,9 @@
   </link>
   <link name="wrist_pitch_link">
     <inertial>
-      <origin xyz="0.001106 0.012543 0.006884" rpy="0 0 0" />
-      <mass value="0.442532" />
-      <inertia ixx="4.924989e-04" ixy="-2.833990e-05" ixz="-7.780196e-06" iyy="2.611369e-04" iyz="-3.974194e-05" izz="3.456910e-04" />
+      <origin xyz="0.001123 0.012523 0.006879" rpy="0 0 0" />
+      <mass value="0.442155" />
+      <inertia ixx="4.922513e-04" ixy="-2.851900e-05" ixz="-7.826297e-06" iyy="2.609683e-04" iyz="-3.968727e-05" izz="3.453097e-04" />
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
