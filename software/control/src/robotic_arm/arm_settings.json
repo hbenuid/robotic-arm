@@ -2,49 +2,57 @@
   "about": "The arm's saved settings, which every program that drives the arm uses: robotic_arm/settings.py says what each field means. The dashboard writes this file (Min / Max here at once, the rest with Save); commit it through a branch and a pull request.",
   "joints": {
     "base_yaw": {
-      "min_deg": null,
-      "max_deg": null,
+      "min_deg": -179.83,
+      "max_deg": 180.1,
+      "preset_deg": 0.0,
+      "home_deg": -4.0,
       "max_speed_dps": 50.0,
       "speed_dps": 20.0,
       "acc": 1,
       "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
-      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+      "board": {"work_mode": 4, "current_ma": 2000, "holding_current": 4, "microsteps": 16}
     },
     "shoulder_pitch": {
-      "min_deg": null,
-      "max_deg": null,
+      "min_deg": -113.62,
+      "max_deg": 52.74,
+      "preset_deg": 15.0,
+      "home_deg": 35.0,
       "max_speed_dps": 50.0,
       "speed_dps": 17.0,
       "acc": 1,
       "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
-      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+      "board": {"work_mode": 4, "current_ma": 2000, "holding_current": 4, "microsteps": 16}
     },
     "elbow_pitch": {
-      "min_deg": null,
-      "max_deg": null,
+      "min_deg": -28.1,
+      "max_deg": 127.49,
       "max_speed_dps": 50.0,
-      "speed_dps": 21.0,
-      "acc": 2,
+      "speed_dps": 20.0,
+      "acc": 1,
       "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
-      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+      "board": {"work_mode": 5, "current_ma": 1600, "holding_current": 4, "microsteps": 16}
     },
     "forearm_roll": {
       "min_deg": null,
       "max_deg": null,
+      "preset_deg": 0.0,
+      "home_deg": 18.0,
       "max_speed_dps": 50.0,
       "speed_dps": 30.0,
-      "acc": 2,
+      "acc": 1,
       "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
-      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+      "board": {"work_mode": 5, "current_ma": 1600, "holding_current": 4, "microsteps": 16}
     },
     "wrist_pitch": {
       "min_deg": null,
       "max_deg": null,
+      "preset_deg": 0.0,
+      "home_deg": 85.0,
       "max_speed_dps": 50.0,
-      "speed_dps": 23.5,
-      "acc": 2,
+      "speed_dps": 30.0,
+      "acc": 1,
       "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
-      "board": {"work_mode": null, "current_ma": null, "holding_current": null, "microsteps": null}
+      "board": {"work_mode": 5, "current_ma": 1600, "holding_current": 4, "microsteps": 16}
     },
     "wrist_roll": {
       "min_deg": null,
