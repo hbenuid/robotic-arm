@@ -17,7 +17,7 @@ const COLORS = {             // style.css's palette; the legend's .twin-key swat
 };
 const WORDS = { live: "live", unref: "not referenced", near: "near a limit", at: "at a limit", off: "no reading" };
 const CHIP = { live: "ok", unref: "warn", near: "warn", at: "err", off: "" };
-const HOME_VIEW = { camera: [0.12, 0.74, 0.42], target: [-0.14, 0, 0.23] };   // the motor side (+Y), as in the photos
+const HOME_VIEW = { camera: [0.14, 0.84, 0.46], target: [-0.14, 0, 0.27] };   // the motor side (+Y), as in the photos
 
 const $ = (id) => document.getElementById(id);
 const T = { started: false, model: null, joints: new Map(), view: null, solid: null, ghost: null, st: null, frame: 0 };

@@ -215,7 +215,7 @@ between the jaw tips) in mm from the base's bottom face at the base_yaw axis, x 
 Each joint is drawn at its angle mapped to the CAD's by `arm_settings.json`'s `urdf_offset_deg` (the CAD's angle where
 the joint reads 0) and `urdf_direction` (-1 where the joint's + turns it against the CAD's +): with every joint at 0 -
 homed and at its preset, or just powered on unreferenced - the twin shows the arm as it stands then, upper arm level
-over the base's back, forearm straight up, gripper square to it. A joint is drawn only as right as its reference and
+over the base's back, forearm and gripper straight up. A joint is drawn only as right as its reference and
 that mapping (measured from photos and the user's account of each +; the rolls' directions are not known yet); the
 jaws have no feedback (the MG996R is not on the bus), so they stay at 0, centred.
 

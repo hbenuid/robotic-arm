@@ -192,14 +192,14 @@ def test_each_joint_stands_at_its_offset_plus_its_direction_times_its_first_card
 # The mapping measured on 2026-12-05 (the arm homed, every joint at its preset 0; which way each + turns it), as
 # arm_settings.json got it: (urdf_offset_deg, urdf_direction).
 MEASURED = {"base_yaw": (0.0, 1), "shoulder_pitch": (-132.42, -1), "elbow_pitch": (89.41, -1),
-            "forearm_roll": (0.0, None), "wrist_pitch": (72.87, 1), "wrist_roll": (0.0, None)}
+            "forearm_roll": (0.0, None), "wrist_pitch": (-17.14, 1), "wrist_roll": (0.0, None)}
 MEASURED_ARM = {n: JointSettings(urdf_offset_deg=o, urdf_direction=d) for n, (o, d) in MEASURED.items()}
 
 
 def test_the_measured_mapping_draws_the_arms_preset_pose_and_turns_each_joint_its_way(model):
-    """At 0: upper arm level over the base's back, forearm straight up, the gripper square to it (the user's photos).
+    """At 0: upper arm level over the base's back, forearm and gripper straight up (the user's photos and account).
     Each joint's +: the shoulder drops the upper arm, the elbow straightens the forearm, the wrist tips the gripper
-    down (the user's answers)."""
+    outward, away from the base (the user's answers)."""
     frames = kinematics.forward(model, twin.urdf_angles([], MEASURED_ARM))
 
     def axis(link: str, i: int) -> tuple[float, ...]:   # a link's axis i in the base frame
@@ -207,7 +207,7 @@ def test_the_measured_mapping_draws_the_arms_preset_pose_and_turns_each_joint_it
 
     assert near(axis("upper_arm_link", 0), (-1.0, 0.0, 0.0), 1e-3)   # shoulder -> elbow: level, toward -x
     assert near(axis("forearm_link", 2), (0.0, 0.0, 1.0), 1e-3)      # along the forearm: straight up
-    assert abs(axis("wrist_roll_link", 2)[2]) < 1e-3                   # toward the tool: level, square to it
+    assert near(axis("wrist_roll_link", 2), (0.0, 0.0, 1.0), 1e-3)   # toward the tool: straight up
 
     def after(joint: str, link: str) -> tuple[float, ...]:   # `link`'s place with `joint` at +10 on the dashboard
         cards = [{"joint": joint, "twin": {"deg": 10.0, "target_deg": None}}]
@@ -217,7 +217,7 @@ def test_the_measured_mapping_draws_the_arms_preset_pose_and_turns_each_joint_it
             for link in ("elbow_link", "wrist_pitch_link", "tool0")}
     assert after("shoulder_pitch", "elbow_link")[2] < zero["elbow_link"][2]          # the upper arm drops
     assert after("elbow_pitch", "wrist_pitch_link")[0] < zero["wrist_pitch_link"][0]  # the forearm leans away (-x)
-    assert after("wrist_pitch", "tool0")[2] < zero["tool0"][2]                        # the gripper tips down
+    assert after("wrist_pitch", "tool0")[0] < zero["tool0"][0]                        # the gripper tips outward
 
 
 def test_a_home_angle_change_moves_the_urdf_offset_so_the_drawing_stays(channel, sim):
