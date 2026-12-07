@@ -217,6 +217,14 @@ Only a homing run counts (a reference typed in by hand does not), and only you s
 moves the arm only through `robotic_arm.Arm`, which refuses every move until all six joints are homed this way
 (`Arm.check_homing`, below) and never sends homing, Set zero, calibration or a restart.
 
+**Live joint angles for another program**: while the dashboard runs, it sends every joint's angle 20 times a second
+to UDP port 8766 on this computer (`--angles-port` picks another, 0 none) - for a program that watches the arm while
+you drive it here, such as the EC518 project's OptiTrack viewer. Each message is JSON: each joint's angle as the page
+shows it, that angle in the CAD's terms (mapped by `urdf_offset_deg` / `urdf_direction`), the time of the encoder
+reading behind it (`time.time_ns()`'s clock) and whether the joint is homed; `dashboard/share.py` has the format. It
+only goes out: nothing comes back through it, so it cannot move anything, and it does not count as the page, so
+closing the page still stops the arm.
+
 **The Twin**, the page's middle, draws the arm in 3D, posed from every board's encoder ten times a second. It only
 draws: it sends nothing. The model is the CAD's (`cad/robot/arm.urdf` and its meshes, read by `kinematics.py`),
 loaded when the page opens. Drag to turn, right-drag to pan, scroll to zoom. Each link takes the colour of the joint

@@ -16,7 +16,8 @@ def test_a_second_quit_signal_does_not_cut_the_closing_short(tmp_path):
     # `uv run` passes a SIGTERM on to the dashboard, which can get the same signal straight too: two at once
     env = os.environ | {"XDG_CONFIG_HOME": str(tmp_path)}   # its settings folder: not this machine's
     proc = subprocess.Popen(
-        [sys.executable, "-m", "robotic_arm.dashboard.server", "--fake", "--no-browser", "--no-scan", "--port", "0"],
+        [sys.executable, "-m", "robotic_arm.dashboard.server", "--fake", "--no-browser", "--no-scan", "--port", "0",
+         "--angles-port", "0"],   # no angles for a program that may be listening on this machine
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     try:
         assert proc.stdout is not None
