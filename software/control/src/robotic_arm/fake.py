@@ -84,6 +84,10 @@ class FakeBoard:
                                     # reads 3 (slowing down) at 0 RPM and sends no 2, until a stop or a new motion
                                     # (the arm's wrist_pitch V1.0.9 board, its coordinate drifted: dashboard/bench.py)
     stuck: bool = False             # ... and it is so now
+    overshoot: int = 0              # a position move's shaft reads this many counts past its target as the move
+                                    # ends (2 sent), and is back on it OVERSHOOT_S later (the arm's wrist_roll V1.0.9:
+                                    # 144 counts, back within 0.5 deg of its joint in 0.25 s: dashboard/bench.py)
+    bounce: float = 0.0             # ... the counts it reads past it now (0x30 / 0x31; IN_1 does not see it)
     sim_time: float = field(default_factory=time.monotonic)
 
     def speed_factor(self) -> float:
@@ -99,6 +103,7 @@ SET_CAN_ID = 0x8B   # 5.2.11: the board moves to the new id (FakeBoards._set_can
 
 
 COUNTS_PER_RPM_S = 0x4000 / 60   # counts per second at 1 RPM
+OVERSHOOT_S = 0.25               # FakeBoard.overshoot: how long the shaft takes to come back
 
 
 def _int48(value: int) -> bytes:
@@ -180,6 +185,9 @@ class FakeBoards:
         dt, board.sim_time = min(0.05, now - board.sim_time), now
         if dt <= 0:
             return
+        if board.bounce:
+            back = board.overshoot / OVERSHOOT_S * dt
+            board.bounce = 0.0 if abs(board.bounce) <= back else board.bounce - math.copysign(back, board.bounce)
         a = _accel(board.acc) * board.speed_factor()   # the ramp steps one speed value at a time
         pos = board.position + board.sub
         rem = 0.0
@@ -196,6 +204,7 @@ class FakeBoards:
         if board.target is not None and (abs(rem) <= 1 or (moved * rem > 0 and abs(moved) >= abs(rem))):
             pos, v, board.target = float(board.target), 0.0, None
             board.stuck = board.stuck_off_target and board.encoder_offset != 0
+            board.bounce = math.copysign(board.overshoot, rem)
         else:
             pos += moved
         board.position = math.floor(pos)
@@ -310,10 +319,10 @@ class FakeBoards:
             self._next_report.pop((board.can_id, data[0]), None)
             return [bytes([Cmd.AUTO_REPORT, data[0], 1])]
         if code == Cmd.READ_ENCODER_CARRY:
-            carry, value = divmod(board.position + board.encoder_offset, 0x4000)
+            carry, value = divmod(board.position + board.encoder_offset + round(board.bounce), 0x4000)
             return [bytes([code]) + carry.to_bytes(4, "big", signed=True) + encode_uint16(value)]
         if code == Cmd.READ_ENCODER:
-            return [bytes([code]) + _int48(board.position + board.encoder_offset)]
+            return [bytes([code]) + _int48(board.position + board.encoder_offset + round(board.bounce))]
         if code == Cmd.READ_SPEED:
             return [bytes([code]) + board.speed_rpm.to_bytes(2, "big", signed=True)]
         if code == Cmd.READ_IO:

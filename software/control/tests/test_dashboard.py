@@ -1038,6 +1038,31 @@ def test_a_stopped_move_is_not_off_target_and_a_tests_next_leg_catches_one(bench
     assert bench.off_target == pytest.approx(-3.0)
 
 
+def test_a_landing_that_springs_back_onto_its_target_is_not_off_target(bench, sim):
+    bench.enable(True)
+    board = sim.boards[ELBOW]
+    board.overshoot = 2048                               # 2 deg past as the board says it arrived (wrist_roll's bounce)
+    move_with_the_page_on(bench, 5, 30)
+    wait_until(lambda: bench.twin_view()["target_deg"] is None)   # judged: back inside OFF_TARGET_DEG
+    wait_until(lambda: bench.value_now() == pytest.approx(5.0, abs=0.05))   # and then on it
+    assert bench.off_target is None
+    r = run(bench, "repeat", a=0, b=10, cycles=1, speed=30, acc=250, dwell=0)   # each next leg judges the last
+    assert r.status == "done", r.error
+    assert bench.off_target is None
+    assert bench.check_landing() is None                 # a test's last move: judged the same way
+
+
+def test_a_drift_under_a_bounce_is_judged_where_the_shaft_comes_to_rest(bench, sim):
+    bench.enable(True)
+    board = sim.boards[ELBOW]
+    board.overshoot, board.encoder_offset = 2048, 3072   # a 2 deg bounce on a 3 deg drift
+    started = time.monotonic()
+    move_with_the_page_on(bench, 5, 30)
+    wait_until(lambda: bench.off_target is not None)
+    assert bench.off_target == pytest.approx(3.0, abs=0.05)   # the drift alone, not 5
+    assert time.monotonic() - started < 3.0 + bench_module.LAND_WAIT_S
+
+
 def ramped_stops(sim: FakeBoards) -> int:
     """The F5 stops (speed 0) sent to the elbow's board so far."""
     return sum(1 for f in frames(sim, Cmd.MOVE_TO_AXIS) if f[1:3] == b"\x00\x00")
@@ -1079,6 +1104,15 @@ def test_centre_homing_waits_for_set_zero_off_target_and_starts_with_one(bench, 
     assert len(frames(sim, Cmd.SET_ZERO)) == zeros + 2 and board.encoder_offset == 0
     assert bench.off_target is None
     assert bench.to_value(known(bench.fresh_counts())) == pytest.approx(0.0, abs=0.1)   # the middle: home, 0
+
+
+def test_centre_homing_on_a_joint_whose_legs_spring_back_finishes(bench, sim):
+    bench.enable(True)
+    sim.boards[ELBOW].overshoot = 1618                   # 1.58 deg of the joint past each leg's end (wrist_roll's)
+    r = run(bench, "centre", timeout=30, **HOME)
+    assert r.status == "done", r.error
+    assert bench.off_target is None
+    wait_until(lambda: bench.to_value(known(bench.fresh_counts())) == pytest.approx(0.0, abs=0.1))   # the middle
 
 
 def test_a_drift_during_centre_homing_stops_it_saying_press_set_zero(bench, sim):

@@ -55,6 +55,10 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   lost power, its encoder's zero moved.
 - A move to a position that comes to rest more than OFF_TARGET_DEG of the joint from its target (_check_landed): the
   board's F4 / F5 coordinate has drifted from what 0x31 reads, so its moves wait for Set zero or homing.
+  A landing off its target is judged again once the encoder has held still (within STILL_COUNTS) for REST_S, or
+  LAND_WAIT_S after the move ended: the arm's wrist_roll (V1.0.9, a 1:2 drive: 1 deg of the joint is 91 counts) read
+  144 counts (+1.58 deg of the joint) past its target the instant its board answered 2, and was back within 0.5 deg
+  0.25 s later (2026-12-06, a centre homing's legs, three tries in a row). A landing on its target passes at once.
   A drifted board may never say it has come to rest: wrist_pitch's V1.0.9 board, its coordinate ~2035 counts (9.9 deg
   of the joint) off after a stall, STOP and release-stall (2026-12-05), brought each move to rest past its target and
   then read 3 (slowing down) at 0 RPM, with no second reply, until a stop. So a move whose board reads a motion
@@ -160,6 +164,8 @@ SWITCH_GAP_S = 1.0        # IN_1 reads further apart (a test polling other reads
 OFF_TARGET_DEG = 1.0      # a move at rest further than this (of the joint) from its target: moves wait for Set zero
 REST_S = 0.5              # a move whose board reads a motion status at 0 RPM, its encoder still this long, is at rest
 STILL_COUNTS = 4          # ... still: within this many counts (a board at rest reads +/-1; 1 RPM is 273 counts/s)
+LAND_WAIT_S = 1.5         # a landing off its target waits for the encoder to hold still REST_S, at most this long
+LAND_POLL_S = 0.02        # ... read this often while a move or a test waits for it
 SAMPLES_MAX = 120_000     # about 40 min of positions at the 20 ms poll
 RECORD_MAX = 2_000_000
 # Codes the raw box refuses: they move the motor past every check here. The motion panel and the tests send them.
@@ -1287,21 +1293,43 @@ class Bench:
         self.motion, self._jog, self._jog_goal = None, None, None
         self._motion_ended = time.monotonic()
 
-    def _check_landed(self) -> None:
+    def _check_landed(self) -> bool:
         """A move has come to rest: further than OFF_TARGET_DEG of the joint from its target, the board's F4 / F5
         coordinate has drifted from what 0x31 reads (seen on the shoulder's V1.0.6 board: 8.37 deg, after jogs and
         STOPs), so every target - the limits' too - lands that far off. Moves wait for Set zero (0x92 puts both back
-        on one count) or homing. Under the lock."""
-        target, self._target = self._target, None
-        counts = self.readout.counts
-        if target is None or counts is None or self.readout.updated.get("counts", 0) <= self._motion_ended:
-            return   # no reading since it came to rest: no measure of where it landed
+        on one count) or homing. A landing off its target is not judged until the encoder has held still for REST_S
+        or the move ended LAND_WAIT_S ago (a shaft still springing back: the module's notes): False then, and the
+        target stays for a later look. Under the lock."""
+        target, counts = self._target, self.readout.counts
+        read_at = self.readout.updated.get("counts", 0)
+        if target is None or counts is None or read_at <= self._motion_ended:
+            self._target = None
+            return True   # no reading since it came to rest: no measure of where it landed
         off = self.sign * (counts - target) / self.joint().counts_per_deg
+        if (abs(off) > OFF_TARGET_DEG and read_at - self._still_since < REST_S
+                and time.monotonic() - self._motion_ended < LAND_WAIT_S):
+            return False
+        self._target = None
         if abs(off) > OFF_TARGET_DEG:
             self.off_target = off
             self.notice(f"A move came to rest {off:+.2f} deg (of the joint) from its target: the board's target "
                         "coordinate has drifted from what it reads, so every move would land that far off. Moves "
                         "wait for Set zero (it does not move the motor) or homing", "warn")
+        return True
+
+    def _await_landing(self) -> None:
+        """The last move has ended: judge where it came to rest (_check_landed) before what comes next, reading the
+        encoder now - a poll from before it arrived would be short of it - and again while a landing off its target
+        settles (at most LAND_WAIT_S after the move ended). Not under the lock."""
+        while True:
+            with self._lock:
+                if self._target is None or self.motion is not None:
+                    return
+            self.fresh_counts()
+            with self._lock:
+                if self._target is None or self.motion is not None or self._check_landed():
+                    return
+            time.sleep(LAND_POLL_S)
 
     def _stuck_at_rest(self, since: float) -> bool:
         """The board still reads a motion status (2-4) at 0 RPM, but its encoder has held still for REST_S, all of it
@@ -1324,12 +1352,10 @@ class Bench:
         self.worker.note(f"{self.joint_config.name}: at rest, though its board still reads it moving: stop sent")
 
     def check_landing(self) -> float | None:
-        """A test's move has ended: read the encoder now and judge where it came to rest (_check_landed). Returns
-        off_target: None when it landed on its target."""
-        self.fresh_counts()
+        """A test's move has ended: judge where it came to rest (_await_landing). Returns off_target: None when it
+        landed on its target."""
+        self._await_landing()
         with self._lock:
-            if self._target is not None and self.motion is None:
-                self._check_landed()
             return self.off_target
 
     def _back_on_target(self) -> None:
@@ -1487,11 +1513,8 @@ class Bench:
                       target: int | None = None) -> int:
         """Send a motion frame; returns the event seq from before it (to wait for its end). Raises Refused. `target`:
         a move's position in counts, checked when it comes to rest (_check_landed)."""
-        if self._target is not None and self.motion is None:
-            self.fresh_counts()   # the last move's rest, read now: a poll from before it arrived would be short of it
+        self._await_landing()   # the last move, at rest (a test's next leg comes before the tick's check)
         with self._lock:
-            if self._target is not None and self.motion is None:
-                self._check_landed()   # the last move, at rest (a test's next leg comes before the tick's check)
             self._require_zeroed()
             if not routine:
                 if self.routine is not None and self.routine.active:
