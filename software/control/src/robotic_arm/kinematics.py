@@ -2,6 +2,8 @@
 
 The first piece of the kinematics layer (docs/architecture.md): `load()` reads the URDF's links, joints and meshes,
 and `forward()` places every link for a set of joint values. The dashboard's Twin draws the arm from it.
+`load_markers()` reads the motion-capture balls glued on the arm (cad/robot/markers.json, beside the URDF): each on a
+link, in that link's frame, so `forward()` places them too.
 
 The URDF is a file of this repo (`URDF`, found from this file's place in the checkout), so a copy of the package
 installed without the repo has no model: `load()` raises FileNotFoundError. Standard library only, like config.py.
@@ -14,6 +16,7 @@ urdf_offset_deg and urdf_direction (settings.JointSettings.to_urdf): the arm's 0
 
 from __future__ import annotations
 
+import json
 import math
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
@@ -22,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 URDF = Path(__file__).resolve().parents[4] / "cad" / "robot" / "arm.urdf"
+MARKERS = URDF.parent / "markers.json"
 KINDS = ("revolute", "continuous", "prismatic", "fixed")
 
 type Vec = tuple[float, float, float]
@@ -92,6 +96,53 @@ class Model:
                                                                 "offset": j.mimic[2]}}
                        for j in self.joints],
         }
+
+
+@dataclass(frozen=True)
+class Marker:
+    """A motion-capture ball glued on the arm: `name`, the `link` it is glued to, `point` where on that link's surface
+    and `normal` the way the surface faces there (unit), both in the link's frame, the ball's `diameter` and the `glue`
+    between ball and surface. Metres."""
+
+    name: str
+    link: str
+    point: Vec
+    normal: Vec
+    diameter: float
+    glue: float
+
+    def centre(self) -> Vec:
+        """The ball's centre in its link's frame: the glue and half the diameter out along the normal."""
+        out = self.glue + self.diameter / 2.0
+        return (self.point[0] + out * self.normal[0], self.point[1] + out * self.normal[1],
+                self.point[2] + out * self.normal[2])
+
+
+def load_markers(path: Path = MARKERS) -> tuple[Marker, ...]:
+    """Read the motion-capture balls (cad/robot/markers.json: millimetres; each ball's `name`, `link`, `diameter_mm`,
+    `point_mm` and `normal` in that link's frame, and the file's `glue_mm`). Raises FileNotFoundError when the file is
+    not there, ValueError for one this reader does not take (a field missing or wrong, a name twice)."""
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} not found: the balls are read from the repo's cad/robot/")
+    try:
+        data = json.loads(path.read_text())
+        glue = float(data["glue_mm"]) / 1000.0
+        markers = []
+        for m in data["markers"]:
+            nx, ny, nz = (float(v) for v in m["normal"])
+            n = math.sqrt(nx * nx + ny * ny + nz * nz)
+            px, py, pz = (float(v) / 1000.0 for v in m["point_mm"])
+            diameter = float(m["diameter_mm"]) / 1000.0
+            if n == 0.0 or diameter <= 0.0 or glue < 0.0:
+                raise ValueError(f"ball {m['name']}: a zero normal, or a size or glue below zero")
+            markers.append(Marker(str(m["name"]), str(m["link"]), (px, py, pz), (nx / n, ny / n, nz / n), diameter,
+                                  glue))
+    except (KeyError, TypeError) as e:
+        raise ValueError(f"{path.name}: not a ball list this reader takes ({e!r})") from e
+    names = [m.name for m in markers]
+    if len(set(names)) != len(names):
+        raise ValueError(f"{path.name}: a ball name twice ({sorted(names)})")
+    return tuple(markers)
 
 
 def load(path: Path = URDF) -> Model:

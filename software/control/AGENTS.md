@@ -33,6 +33,11 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   `build/three.module.js`, `build/three.core.js`, `examples/jsm/controls/OrbitControls.js` and
   `examples/jsm/loaders/STLLoader.js` (as `orbit_controls.js` / `stl_loader.js`: every name lowercase) and that line
   again; `tests/test_twin.py` checks it. The meshes go out at `/mesh/<name>` - only those the URDF names.
+  The Twin also draws the motion-capture balls glued on the arm, each a grey sphere on its link (named when pointed at,
+  hidden with the "tracker balls" box): `kinematics.load_markers` reads them from `cad/robot/markers.json`, beside
+  the URDF (what each field means and how a ball is re-derived: `cad/robot/AGENTS.md` Tracker balls), and `/api/twin`
+  sends each one's centre in its link's frame. A file that cannot be read leaves the arm drawn without them, the box
+  disabled and its tooltip saying why; `tests/test_twin.py` checks every ball sits on a link of the URDF.
 - The arm's saved settings (`settings.py`, `arm_settings.json` beside it, committed) are what every program that
   drives the arm uses: each joint's position limits, preset (where its homing ends, inside them) and home angle
   (the angle homing gives its switch), top and normal speed, board ramp, S-curve and board settings. The limits and

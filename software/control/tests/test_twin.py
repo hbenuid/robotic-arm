@@ -125,6 +125,67 @@ def test_the_page_model_names_each_mesh_by_its_file_name(model):
     assert twin.mesh_file("../arm.urdf") is None and twin.mesh_file("arm.urdf") is None
 
 
+# --- the motion-capture balls (cad/robot/markers.json) --------------------------------------------------------------
+
+def test_every_ball_in_the_repo_sits_on_a_link_of_the_model(model):
+    balls = kinematics.load_markers()
+    assert balls, "cad/robot/markers.json lists no balls"
+    assert len({b.name for b in balls}) == len(balls)
+    for b in balls:
+        assert b.link in model.links, b.name
+        assert 0.005 <= b.diameter <= 0.030, b.name          # 5-30 mm: a ball, in metres
+        assert math.hypot(*b.normal) == pytest.approx(1.0)
+        assert 0.0 <= b.glue <= 0.005
+        assert max(abs(v) for v in b.point) < 0.4, b.name   # on the arm, not in mm by mistake
+
+
+def test_a_balls_centre_is_its_glue_and_half_its_size_out_along_the_normal(tmp_path):
+    f = tmp_path / "markers.json"
+    f.write_text(json.dumps({"glue_mm": 1.0, "glue_measured": False, "markers": [
+        {"name": "A", "link": "base_link", "diameter_mm": 10.0, "point_mm": [10.0, 0.0, 0.0], "normal": [0.0, 0.0, 2.0]}]}))
+    (a,) = kinematics.load_markers(f)
+    assert a.normal == (0.0, 0.0, 1.0) and a.diameter == pytest.approx(0.010) and a.glue == pytest.approx(0.001)
+    assert near(a.centre(), (0.010, 0.0, 0.006), 1e-12)
+
+
+def test_a_ball_list_this_reader_does_not_take_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        kinematics.load_markers(tmp_path / "none.json")
+    ball = {"name": "A", "link": "base_link", "diameter_mm": 10.0, "point_mm": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0]}
+    cases = {
+        "twice": {"glue_mm": 1.0, "markers": [ball, ball]},
+        "no glue": {"markers": [ball]},
+        "zero normal": {"glue_mm": 1.0, "markers": [{**ball, "normal": [0.0, 0.0, 0.0]}]},
+        "no link": {"glue_mm": 1.0, "markers": [{k: v for k, v in ball.items() if k != "link"}]},
+    }
+    for case, data in cases.items():
+        f = tmp_path / "markers.json"
+        f.write_text(json.dumps(data))
+        with pytest.raises(ValueError):
+            kinematics.load_markers(f)
+            pytest.fail(case)
+
+
+def test_the_page_model_carries_each_ball_on_its_link(model):
+    page = twin.page_model()
+    balls = kinematics.load_markers()
+    assert page["markers_error"] is None
+    assert [m["name"] for m in page["markers"]] == [b.name for b in balls]
+    for m, b in zip(page["markers"], balls, strict=True):
+        assert m["link"] == b.link and m["radius"] == pytest.approx(b.diameter / 2)
+        assert near(tuple(m["xyz"]), b.centre())
+
+
+def test_a_ball_on_a_link_the_model_lacks_is_left_out_and_named(model, monkeypatch):
+    on = kinematics.Marker("A", "base_link", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.01, 0.001)
+    off = kinematics.Marker("B", "no_such_link", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.01, 0.001)
+    monkeypatch.setattr(twin, "_load_markers", lambda: (on, off))
+    page = twin.page_markers(model)
+    assert [m["name"] for m in page["markers"]] == ["A"] and "B" in page["markers_error"]
+    monkeypatch.setattr(twin, "_load_markers", lambda: "no balls: not found")
+    assert twin.page_markers(model) == {"markers": [], "markers_error": "no balls: not found"}
+
+
 # --- the bench's twin view and the rig's tip ------------------------------------------------------------------------
 
 @pytest.fixture
