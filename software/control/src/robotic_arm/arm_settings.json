@@ -9,7 +9,7 @@
       "urdf_offset_deg": 0.0,
       "urdf_direction": 1,
       "max_speed_dps": 50.0,
-      "speed_dps": 20.0,
+      "speed_dps": 15.0,
       "acc": 1,
       "smoothing": {"kind": "scurve", "curve": "smoothstep", "ease_s": 0.5, "rate_hz": 50.0, "follow_acc": 240},
       "board": {"work_mode": 4, "current_ma": 2000, "holding_current": 4, "microsteps": 16}
@@ -22,7 +22,7 @@
       "urdf_offset_deg": -134.41,
       "urdf_direction": -1,
       "max_speed_dps": 50.0,
-      "speed_dps": 17.0,
+      "speed_dps": 15.0,
       "acc": 1,
       "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
       "board": {"work_mode": 4, "current_ma": 2000, "holding_current": 4, "microsteps": 16}
@@ -35,14 +35,14 @@
       "urdf_offset_deg": 89.41,
       "urdf_direction": -1,
       "max_speed_dps": 50.0,
-      "speed_dps": 20.0,
+      "speed_dps": 15.0,
       "acc": 1,
       "smoothing": {"kind": "board", "curve": "smoothstep", "ease_s": 0.6, "rate_hz": 50.0, "follow_acc": 240},
       "board": {"work_mode": 5, "current_ma": 1600, "holding_current": 4, "microsteps": 16}
     },
     "forearm_roll": {
-      "min_deg": null,
-      "max_deg": null,
+      "min_deg": -180.0,
+      "max_deg": 180.0,
       "preset_deg": 0.0,
       "home_deg": -18.0,
       "urdf_offset_deg": 0.0,
@@ -54,8 +54,8 @@
       "board": {"work_mode": 5, "current_ma": 1600, "holding_current": 4, "microsteps": 16}
     },
     "wrist_pitch": {
-      "min_deg": null,
-      "max_deg": null,
+      "min_deg": -140.17,
+      "max_deg": 35.72,
       "preset_deg": 0.0,
       "home_deg": -85.0,
       "urdf_offset_deg": -17.14,
