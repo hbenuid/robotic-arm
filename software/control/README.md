@@ -220,7 +220,9 @@ the joint reads 0) and `urdf_direction` (-1 where the joint's + turns it against
 homed and at its preset, or just powered on unreferenced - the twin shows the arm as it stands then, upper arm level
 over the base's back, forearm and gripper straight up. A joint is drawn only as right as its reference and
 that mapping (measured from photos and the user's account of each +; the rolls' directions are not known yet); the
-jaws have no feedback (the MG996R is not on the bus), so they stay at 0, centred.
+jaws have no feedback (the MG996R is not on the bus), so they stay at 0, centred. The grey balls on the links are the
+motion-capture (OptiTrack) balls glued on the arm, at their real sizes, from `cad/robot/markers.json`: point at one
+for its name and link, and untick **tracker balls** to hide them.
 
 **Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
 anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
