@@ -232,7 +232,9 @@ goes quiet for 2 s (tab closed, laptop asleep). The constant-speed run is bench 
 Every move to a position is checked where it comes to rest: more than 1° of the joint from its target means the
 board's target coordinate has drifted from what it reads (the shoulder's V1.0.6 board: 8.37°, after jogs and STOPs;
 wrist_pitch's V1.0.9 board: 9.9°, after a stall, STOP and release-stall), so every move - the limits too - would land
-that far off. The page warns, the card and the Homing tab say "off target", and that joint's moves, jogs and homing
+that far off. A landing off its target is measured again once the motor has stood still for 0.5 s (1.5 s after the
+move at most): wrist_roll's shaft reads 1.6° past its target the moment its board says it arrived, and is back within
+0.5° a quarter second later. The page warns, the card and the Homing tab say "off target", and that joint's moves, jogs and homing
 wait for Set zero (it does not move the motor; the Homing tab's row has the button) or the board's own homing. A
 drifted board may never say a move has ended (wrist_pitch's read "slowing down" at 0 RPM, with no reply, until a
 stop): a move whose motor has stood still for 0.5 s while its board still reads it moving gets a ramped stop, which
