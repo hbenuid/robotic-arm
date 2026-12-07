@@ -89,6 +89,14 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   Cancel and STOP stop it).
   Speed and smoothing are each joint's own (`Bench.speeds`, `Bench.profile`), by the user's choice: nothing carries
   over from one joint to another, so a setting the page shows is the active motor's, held on the server.
+- The live angle stream (`dashboard/share.py`, the user's choices, 2026-12-06): every `SHARE_S` the dashboard sends one
+  UDP datagram to 127.0.0.1:`--angles-port` (default `DEFAULT_PORT` 8766, always on; 0 none) - each joint's
+  `Bench.share_view`: its angle, its URDF angle by the saved mapping, the encoder reading's receive time
+  (`Readout.counts_ns`, python-can's timestamp, `time.time_ns()`'s clock) and homed. It is how another program (the
+  EC518 viewer) watches the arm while the dashboard holds the bus. Keep it one way: the dashboard never reads that
+  socket, nothing it carries can move, home, zero or change a setting, and it never touches the rig (`Rig.touch`), so
+  the page-silence stop still fires (`tests/test_share.py` checks). A change to the datagram's fields bumps
+  `share.VERSION`.
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
   ratios, limits and home angles against `cad/lib/params.py` (`tests/test_config.py` checks the imports). What the
   table must match - the joints, the reductions and which way round `gear_ratio` reads (output turns per motor

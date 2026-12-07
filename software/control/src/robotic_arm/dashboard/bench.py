@@ -234,6 +234,8 @@ class Readout:
     home_status: tuple[int, ...] | None = None
     version: str | None = None
     cmd_rpm: float | None = None      # a shaped move's commanded speed, RPM signed with the encoder's count
+    counts_ns: int | None = None      # when `counts` came: its frame's python-can receive time, ns (time.time_ns()'s
+    #                                   clock, for another program to line it up: share.py)
     updated: dict[str, float] = field(default_factory=dict)
 
 
@@ -469,6 +471,19 @@ class Bench:
             return {"deg": self.value_now(),
                     "target_deg": None if self._target is None else self.to_value(self._target),
                     "min_deg": view["min"], "max_deg": view["max"]}
+
+    def share_view(self) -> dict[str, Any]:
+        """What the live angle stream (share.py) sends for this joint: `deg` its angle now (as twin_view: None before
+        a reading and in bench mode), `urdf_deg` that angle mapped to the URDF's by the arm's saved settings
+        (JointSettings.to_urdf), `t_ns` when the reading behind it came (python-can's receive time, ns), `homed` (by
+        a homing, as the card says), `referenced` (homed or set by hand) and `online`."""
+        with self._lock:
+            deg = self.value_now() if self.mode == "joint" else None
+            mapping = self.arm.joint(self.joint_config.name)
+            return {"deg": deg, "urdf_deg": None if deg is None else mapping.to_urdf(deg),
+                    "t_ns": None if deg is None else self.readout.counts_ns,
+                    "homed": self.zero_deg is not None and self.reference.startswith(("homed", "centre homed")),
+                    "referenced": self.zero_deg is not None, "online": self._online}
 
     # --- units ------------------------------------------------------------------------------------------------------
 
@@ -1305,6 +1320,7 @@ class Bench:
         with self._lock:
             if code == Cmd.READ_ENCODER and (counts := decode_encoder(reply)) is not None:
                 r.counts, r.updated["counts"] = counts, now
+                r.counts_ns = round(reply.timestamp * 1e9)
                 if self._still_counts is None or abs(counts - self._still_counts) > STILL_COUNTS:
                     self._still_counts, self._still_since = counts, now
                 self._add_sample()

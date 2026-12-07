@@ -32,7 +32,7 @@ from serial.tools import list_ports
 
 from robotic_arm import config, homing, settings
 from robotic_arm.can_interface import CANInterface
-from robotic_arm.dashboard import routines, saved, twin
+from robotic_arm.dashboard import routines, saved, share, twin
 from robotic_arm.dashboard.bench import BENCH_RPM_CEILING, Refused
 from robotic_arm.dashboard.rig import Rig
 
@@ -352,6 +352,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--priority-estop", action="store_true",
                         help="STOP sends V1.0.9's immediate form (F7 01) - once the boards are known to run it")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"the page's port (default {DEFAULT_PORT})")
+    parser.add_argument("--angles-port", type=int, default=share.DEFAULT_PORT,
+                        help=f"send the live joint angles to 127.0.0.1 on this UDP port, one way, for another program "
+                             f"(default {share.DEFAULT_PORT}; 0: none)")
     parser.add_argument("--no-browser", action="store_true", help="do not open the page")
     parser.add_argument("--no-scan", action="store_true",
                         help="only --joint's board: do not look for the others, at start or as they come on "
@@ -410,6 +413,11 @@ def main(argv: list[str] | None = None) -> None:
         names = [f"{rig.motors[k].joint_config.name} (id {rig.motors[k].can_id})" for k in rig.ordered()]
         print(f"Motors: {', '.join(names)}" + (f" - {len(added)} found on the bus" if added else ""))
         rig.watch()   # and the boards that come on later
+    stream = None
+    if args.angles_port:
+        stream = share.AngleStream(rig, args.angles_port, simulated=fake is not None).start()
+        print(f"Live joint angles: UDP 127.0.0.1:{args.angles_port}, {round(1 / share.SHARE_S)} a second (one way: "
+              "for another program to read; nothing comes back through it)")
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Dashboard: {url}   (Ctrl+C stops every moving motor and quits)", flush=True)
 
@@ -438,6 +446,8 @@ def main(argv: list[str] | None = None) -> None:
         if any(b.motion is not None or b.readout.status not in (None, 1) for b in rig.motors.values()):
             confirmed = rig.halt_all("the dashboard is closing")
             print("STOP:", "confirmed" if all(confirmed.values()) else "sent")
+        if stream is not None:
+            stream.close()
         server.server_close()
         rig.close()
         can.close()
