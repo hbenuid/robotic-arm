@@ -167,10 +167,11 @@
         <div class="tools">
           <span class="muted small">Drag to turn, right-drag to pan, scroll to zoom</span>
           <label class="inline small muted" title="A faint arm at the targets of the moves under way"><input id="twin-ghost" type="checkbox" checked> where it's heading</label>
+          <label class="inline small muted" id="twin-markers-label" title="The motion-capture balls glued on the arm (cad/robot/markers.json); point at one for its name"><input id="twin-markers" type="checkbox" checked> tracker balls</label>
           <button id="twin-reset" class="btn ghost small">Reset view</button>
         </div>
       </div>
-      <div class="twin-view" id="twin-view"><div class="twin-msg" id="twin-msg">Loading the arm's model …</div></div>
+      <div class="twin-view" id="twin-view"><div class="twin-msg" id="twin-msg">Loading the arm's model …</div><div class="twin-hover hidden" id="twin-hover"></div></div>
     </div>
     <div class="twin-strip">
       <section class="card">

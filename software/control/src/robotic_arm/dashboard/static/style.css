@@ -198,6 +198,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; bor
 .twin-view { position: relative; flex: 1; min-height: 320px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
 .twin-view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; }
 .twin-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; color: var(--muted); }
+.twin-hover { position: absolute; left: 0; top: 0; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); font-size: 12px; pointer-events: none; white-space: nowrap; }
 .twin-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
 .twin-strip p { margin: 6px 0 0; }
 .twin-tip td:first-child { white-space: nowrap; width: 1%; }

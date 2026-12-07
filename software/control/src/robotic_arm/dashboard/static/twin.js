@@ -3,6 +3,8 @@
 // the angles from each motor card's `twin` block in /api/state, which app.js passes on as a "dashboard-state" event.
 // Everything loads when the page opens. Each joint is drawn at its URDF angle: arm_settings.json's
 // urdf_offset_deg + urdf_direction x its angle on the dashboard, so each joint's 0 draws where the arm stands at it.
+// The motion-capture balls glued on the arm (cad/robot/markers.json, in /api/twin's `markers`) ride on their links:
+// grey, at their real sizes, named when pointed at, hidden with the "tracker balls" box.
 import * as THREE from "/vendor/three/three.module.js";
 import { OrbitControls } from "/vendor/three/orbit_controls.js";
 import { STLLoader } from "/vendor/three/stl_loader.js";
@@ -13,14 +15,14 @@ const AT_DEG = 0.5;          // this close, or past it: "at"
 const GHOST_MIN_DEG = 0.2;   // the ghost shows while some target is at least this far from its joint
 const COLORS = {             // style.css's palette; the legend's .twin-key swatches match
   live: 0xc9ced8, unref: 0xf5b942, near: 0xf59e5b, at: 0xf87171, off: 0x4a5160, base: 0x8a92a2, jaw: 0x8a92a2,
-  ghost: 0x4f8cff, bg: 0x0d0f13, grid: 0x343a47, grid2: 0x1e232c,
+  ghost: 0x4f8cff, bg: 0x0d0f13, grid: 0x343a47, grid2: 0x1e232c, marker: 0x6f7682,
 };
 const WORDS = { live: "live", unref: "not referenced", near: "near a limit", at: "at a limit", off: "no reading" };
 const CHIP = { live: "ok", unref: "warn", near: "warn", at: "err", off: "" };
 const HOME_VIEW = { camera: [0.14, 0.84, 0.46], target: [-0.14, 0, 0.27] };   // the motor side (+Y), as in the photos
 
 const $ = (id) => document.getElementById(id);
-const T = { model: null, joints: new Map(), view: null, solid: null, ghost: null, st: null, frame: 0 };
+const T = { model: null, joints: new Map(), view: null, solid: null, ghost: null, markers: [], st: null, frame: 0 };
 
 // --- the model and its meshes ---------------------------------------------------------------------------------------
 
@@ -45,6 +47,8 @@ async function start() {
     T.solid = buildArm(model, geometries, false);
     T.ghost = buildArm(model, geometries, true);
     T.view.scene.add(T.solid.root, T.ghost.root);
+    T.markers = addMarkers(model, T.solid);
+    showMarkers();
     message(null);
     if (T.st) update(T.st);
     redraw();
@@ -86,6 +90,8 @@ function makeView() {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.addEventListener("change", redraw);
+  renderer.domElement.addEventListener("pointermove", hover);
+  renderer.domElement.addEventListener("pointerleave", () => $("twin-hover").classList.add("hidden"));
   const view = { box, renderer, scene, camera, controls };
   resetView(view);
   new ResizeObserver(() => resize(view)).observe(box);
@@ -160,6 +166,55 @@ function buildArm(model, geometries, ghost) {
   attach(model.root);
   root.visible = !ghost;
   return { root, links, motions };
+}
+
+// --- the tracker balls ----------------------------------------------------------------------------------------------
+
+// Each ball as a grey sphere in its link's group (the link's frame), so it moves with the link; a ball whose link the
+// arm lacks is left out (the server names it in `markers_error`).
+function addMarkers(model, arm) {
+  const material = new THREE.MeshStandardMaterial({ color: COLORS.marker, metalness: 0.1, roughness: 0.45 });
+  const balls = [];
+  for (const m of model.markers || []) {
+    const link = arm.links.get(m.link);
+    if (!link) continue;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(m.radius, 24, 16), material);
+    ball.position.set(...m.xyz);
+    ball.userData = { name: m.name, link: m.link };
+    link.group.add(ball);
+    balls.push(ball);
+  }
+  const box = $("twin-markers"), label = $("twin-markers-label");
+  box.disabled = balls.length === 0;
+  if (model.markers_error) label.title = `${label.title}. ${model.markers_error}`;
+  return balls;
+}
+
+function showMarkers() {
+  for (const ball of T.markers) ball.visible = $("twin-markers").checked;
+  $("twin-hover").classList.add("hidden");
+  redraw();
+}
+
+// The name of the ball under the pointer, beside it; nothing while a button is down (turning or panning the view).
+const ray = new THREE.Raycaster();
+function hover(e) {
+  const tip = $("twin-hover");
+  const shown = T.markers.filter((b) => b.visible);
+  if (!T.view || e.buttons || !shown.length) {
+    tip.classList.add("hidden");
+    return;
+  }
+  const r = T.view.renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), T.view.camera);
+  const hit = ray.intersectObjects(shown, false)[0];
+  if (!hit) {
+    tip.classList.add("hidden");
+    return;
+  }
+  tip.textContent = `${hit.object.userData.name} · ${hit.object.userData.link}`;
+  tip.style.transform = `translate(${e.clientX - r.left + 12}px, ${e.clientY - r.top + 12}px)`;
+  tip.classList.remove("hidden");
 }
 
 // A joint's value in the URDF's units, from `values` (degrees; mm for a prismatic joint). A mimic follows its leader.
@@ -270,5 +325,6 @@ function showTip(twin, joints) {
 
 document.addEventListener("dashboard-state", (e) => update(e.detail));
 $("twin-ghost").addEventListener("change", () => T.st && update(T.st));
+$("twin-markers").addEventListener("change", showMarkers);
 $("twin-reset").addEventListener("click", () => T.view && resetView(T.view));
 start();   // a module script runs once the page is parsed

@@ -11,7 +11,8 @@ robot/
 ├── meshes/<link>.stl  # per-link meshes in mm (committed) - tools/robot/export_link_meshes.py
 ├── arm.urdf           # SOURCE OF TRUTH (hand-edited ledger + numbers from tools/robot/derive.py)
 ├── arm.srdf           # MoveIt2 semantics: chain base_link->tool0, gripper group, home/open/closed states
-└── arm.sdf            # model-level SDF 1.12 derived from the URDF
+├── arm.sdf            # model-level SDF 1.12 derived from the URDF
+└── markers.json       # the motion-capture balls glued on the arm, each in its URDF link's frame (Tracker balls, below)
 ```
 
 ## Robot description
@@ -93,6 +94,22 @@ robot/
   wrist_roll's (a KY-003 upright on a fin glued beside the roll pulley's face, its magnet glued on the face's rim:
   `lib/wrist/params.py WristRollHomeParams`), likewise but the other way: the zone runs on past the upper end, homing
   turns toward + until the switch turns on; `WRIST_ROLL_RATIO`'s 2:1 puts a motor turn at 180° of the joint.
+
+## Tracker balls (`markers.json`)
+- The OptiTrack balls the user glued on the arm, one line each: `name`, the URDF `link` it is glued to, `diameter_mm`,
+  `point_mm` (where on the link's surface) and `normal` (which way that surface faces), both in that link's frame at
+  the capture pose, millimetres; `placed` says how the spot was found (a face the user picked in the CAD Viewer and
+  its middle, or a place read from photos, checked by eye in the viewer), `occurrence` / `face` the part and the
+  viewer's face ref. The ball's centre is `point_mm` + (`glue_mm` + half the diameter) x `normal`; `glue_mm` is a
+  guess (`glue_measured` false). The spots and the glue are estimates to confirm with Motive (`docs/open_issues.md`).
+- Who reads it: the dashboard's Twin draws the balls on their links (`software/control` `kinematics.load_markers`;
+  `tests/test_twin.py` checks every ball is on a link of `arm.urdf`), and the course project (EC518-Final-Project)
+  reads it through its robotic-arm submodule. It is the arm's data, keyed by link and ball name: which Motive body is
+  on which link is the course project's (its own config), not this file's.
+- A change to a link's frame (a joint's origin or axis, a re-derived frame in `frames.py`) moves every ball on that
+  link and its children: re-derive their `point_mm` / `normal` from the parts they sit on, in the same commit.
+  Re-deriving a ball means finding the point on its face and turning it into the link's frame - URDF origins at
+  zero, `assemblies/arm.step` being `base_link`'s frame at the capture pose.
 
 ## Joints and links
 `base_link → base_yaw → shoulder_link → shoulder_pitch → upper_arm_link → elbow_pitch → elbow_link →
