@@ -23,6 +23,17 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
   arm's constants, `settings` the arm's saved settings, `fake` simulates boards. `kinematics` reads the CAD's
   `cad/robot/arm.urdf` (found from its own place in the checkout; standard library only) and places the links for
   given angles; it calls no other layer. The dashboard (`dashboard/`) sits on top.
+- **Homing is the user's** (the user's choices, 2026-12-06): only the user homes, from the dashboard, and no other
+  program moves the arm until all six joints were homed there by a homing run (a hand-set reference does not count)
+  and that homing still holds. `homing.py` is the homing record (`homing.json` in this machine's settings folder,
+  `homing.default_path`): each joint's board and sign, where its switch sits on its encoder, the encoders' last
+  readings; a joint's homing holds while its encoder reads within `MATCH_COUNTS` of that on the same board and sign.
+  `Arm` moves nothing until `check_homing` passes, refuses `USER_ONLY` (homing, Set zero, calibration, restore
+  defaults, restart) always, and writes its last readings back in `save_homing` / on leaving a `with` block. The
+  dashboard's `Rig.sync_homing` keeps the record current (each motor's `Bench.homing_entry`, every
+  `HOMING_SYNC_S`, and the last readings on close), and a board's first come-on keeps a recorded homing that holds
+  instead of its Set zero (`Bench._keep_homing`). Never add code that homes or zeroes a board on its own, in the
+  package or the dashboard. A test passes its own record (`homing_path` / `HomingFile`), never this machine's.
 - The Twin, the page's middle (`dashboard/twin.py`, `static/twin.js`), only draws: it sends nothing, and the page
   gets its angles from the motor cards it already polls (`Bench.twin_view`). It draws each joint at its URDF angle,
   `JointSettings.to_urdf` - the saved `urdf_offset_deg` + `urdf_direction` x its angle - so the arm's 0 (homed, at
