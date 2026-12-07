@@ -9,6 +9,11 @@ arrive at the same time, each with its own smoothing; if a board does not take i
 The watch (`watch`, the dashboard starts it unless --no-scan) adds a board that comes on after the start: every
 WATCH_S it asks each config.JOINTS id not on the page for 0x40 and adds the joint whose board answers. A motor taken
 off the page stays off until it is added again (Add or Find boards).
+
+The homing record (saved.HomingFile, robotic_arm.homing) follows every motor's homing: every HOMING_SYNC_S, and on
+close with the encoders' last readings, `sync_homing` puts in it each joint homed by the user and takes out each one
+whose homing was lost, so another program (robotic_arm.Arm) and the next dashboard can tell the homing still holds.
+A joint not on the page, or whose board has not come on yet, keeps what the record holds.
 """
 
 from __future__ import annotations
@@ -17,7 +22,7 @@ import threading
 import time
 from typing import Any
 
-from robotic_arm import config
+from robotic_arm import config, homing
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import twin
 from robotic_arm.dashboard.bench import (
@@ -27,10 +32,11 @@ from robotic_arm.dashboard.bench import (
     Refused,
 )
 from robotic_arm.dashboard.bus import BusWorker
-from robotic_arm.dashboard.saved import ArmSettingsFile, SavedJoints
+from robotic_arm.dashboard.saved import ArmSettingsFile, HomingFile, SavedJoints
 from robotic_arm.motor_driver import Cmd, move_to_axis_request
 
 WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page whether a board answers
+HOMING_SYNC_S = 1.0   # how often the homing record catches up with the motors
 
 
 class Rig:
@@ -38,13 +44,14 @@ class Rig:
 
     def __init__(self, can: CANInterface, *, joint_speed: float | None = None,
                  priority_estop: bool = False, label: str = "", saved: SavedJoints | None = None,
-                 arm_settings: ArmSettingsFile | None = None):
+                 arm_settings: ArmSettingsFile | None = None, homing_file: HomingFile | None = None):
         self.worker = BusWorker(can)
         self.notices = Notices()
         self.worker.notify = self.notices.add   # the adapter lost and back (bus.py)
         self.joint_speed, self.priority_estop, self.label = joint_speed, priority_estop, label   # each card's start
         self.saved = saved   # bench mode's speed limit and Speed per joint, kept on this machine (Bench)
         self.arm_settings = arm_settings if arm_settings is not None else ArmSettingsFile()   # the arm's (Bench)
+        self.homing_file = homing_file if homing_file is not None else HomingFile()   # this run's only, without one
         self.motors: dict[str, Bench] = {}
         self.active: str | None = None
         self._next = 1
@@ -52,15 +59,45 @@ class Rig:
         self._taken_off: set[int] = set()   # CAN ids of motors taken off the page: the watch leaves them
         self._watch_stop = threading.Event()
         self._watch_thread: threading.Thread | None = None
+        self._homing_stop = threading.Event()
+        self._homing_thread = threading.Thread(target=self._keep_homing_record, name="dashboard-homing-record",
+                                               daemon=True)
         self.worker.start()
+        self._homing_thread.start()
 
     def close(self) -> None:
         self._watch_stop.set()
+        self._homing_stop.set()
         if self._watch_thread is not None:
             self._watch_thread.join(timeout=2.0)
+        self._homing_thread.join(timeout=2.0)
+        self.sync_homing(final=True)   # the encoders' last readings, before the bus goes
         for bench in list(self.motors.values()):
             bench.close()
         self.worker.close()
+
+    # --- the homing record --------------------------------------------------------------------------------------------
+
+    def sync_homing(self, *, final: bool = False) -> None:
+        """The homing record catches up with the motors: each joint whose board has come on this run, at what its
+        motor says it should hold (Bench.homing_entry: homed by the user, or None); written when that changed, or
+        `final` (closing: the last readings). A record that cannot be written is a notice, not an error."""
+        with self._lock:
+            benches = list(self.motors.values())
+        changes: dict[str, homing.Homed | None] = {}
+        for bench in benches:
+            decided, entry = bench.homing_entry()
+            if decided:
+                changes[bench.joint_config.name] = entry
+        try:
+            self.homing_file.update(changes, final=final)
+        except OSError as e:
+            self.notices.add(f"The homing record could not be written ({e}): another program will find the arm not "
+                             "homed", "warn")
+
+    def _keep_homing_record(self) -> None:
+        while not self._homing_stop.wait(HOMING_SYNC_S):
+            self.sync_homing()
 
     # --- the motors ---------------------------------------------------------------------------------------------------
 
@@ -89,7 +126,7 @@ class Rig:
             self._next += 1
             bench = Bench(worker=self.worker, notices=self.notices, joint=joint, can_id=can_id,
                           joint_speed=self.joint_speed, priority_estop=self.priority_estop, label=self.label,
-                          saved=self.saved, arm_settings=self.arm_settings)
+                          saved=self.saved, arm_settings=self.arm_settings, homing_file=self.homing_file)
             bench.tagged = True
             self.motors[key] = bench
             self._taken_off.discard(can_id)

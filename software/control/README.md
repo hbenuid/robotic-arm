@@ -208,6 +208,15 @@ presses Set zero for it once it reports stopped, and refuses moves until then. A
 late (the shoulder and elbow boards: 1.4-1.8 s), so the dashboard keeps trying for up to 10 s, and a late answer
 counts; if none comes, moves stay refused until you press Set zero. The Set zero button stays for any other time.
 
+**Your homing is kept between programs**: the dashboard keeps a homing record (`homing.json` in this machine's
+settings folder: `~/.config/robotic-arm/`, `%APPDATA%\robotic-arm` on Windows) - the joints you homed, where each
+switch sits on its encoder, and where each encoder was when the dashboard closed. When the dashboard starts again, a
+joint whose encoder still reads where it was left (the boards stayed powered and nothing zeroed them) keeps your
+homing instead of being zeroed, and the page says so; any other joint is zeroed as above and needs homing again.
+Only a homing run counts (a reference typed in by hand does not), and only you start one, here. Another program
+moves the arm only through `robotic_arm.Arm`, which refuses every move until all six joints are homed this way
+(`Arm.check_homing`, below) and never sends homing, Set zero, calibration or a restart.
+
 **The Twin**, the page's middle, draws the arm in 3D, posed from every board's encoder ten times a second. It only
 draws: it sends nothing. The model is the CAD's (`cad/robot/arm.urdf` and its meshes, read by `kinematics.py`),
 loaded when the page opens. Drag to turn, right-drag to pan, scroll to zoom. Each link takes the colour of the joint

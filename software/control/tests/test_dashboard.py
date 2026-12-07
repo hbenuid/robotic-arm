@@ -10,12 +10,13 @@ import threading
 import time
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Any
 
 import can
 import pytest
 
-from robotic_arm import settings
+from robotic_arm import config, homing, settings
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import bench as bench_module
 from robotic_arm.dashboard import bus as bus_module
@@ -24,7 +25,7 @@ from robotic_arm.dashboard import saved as saved_module
 from robotic_arm.dashboard.bench import Bench, Refused
 from robotic_arm.dashboard.bus import describe
 from robotic_arm.dashboard.rig import Rig
-from robotic_arm.dashboard.saved import ArmSettingsFile, SavedJoints
+from robotic_arm.dashboard.saved import ArmSettingsFile, HomingFile, SavedJoints
 from robotic_arm.dashboard.shaping import Profile
 from robotic_arm.fake import FakeBoard, FakeBoards
 from robotic_arm.motor_driver import INT24_MAX, Cmd, MotorDriver
@@ -463,11 +464,13 @@ def test_the_page_says_when_the_saved_file_is_not_committed(tmp_path, monkeypatc
 
 
 def test_the_saved_limits_live_in_this_machines_settings_folder(monkeypatch, tmp_path):
-    monkeypatch.setattr(saved_module.sys, "platform", "linux")
+    monkeypatch.setattr(homing.sys, "platform", "linux")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     assert saved_module.default_path() == tmp_path / "robotic-arm" / "dashboard.json"
     assert saved_module.default_path(fake=True) == tmp_path / "robotic-arm" / "dashboard-fake.json"
-    monkeypatch.setattr(saved_module.sys, "platform", "win32")
+    assert homing.default_path() == tmp_path / "robotic-arm" / "homing.json"   # the homing record beside it
+    assert homing.default_path(fake=True) == tmp_path / "robotic-arm" / "homing-fake.json"
+    monkeypatch.setattr(homing.sys, "platform", "win32")
     monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
     assert saved_module.default_path() == tmp_path / "roaming" / "robotic-arm" / "dashboard.json"
 
@@ -562,6 +565,94 @@ def test_a_board_back_from_silence_loses_the_reference(bench, sim):
     sim.boards[ELBOW].respond = True
     wait_until(lambda: bench._online, 2.0)
     wait_until(lambda: bench.zero_deg is None, 1.0)
+
+
+def recorded(path, counts: int, switch: int = 4096, **changes) -> HomingFile:
+    """The elbow homed by the user (centre homing: the switch's middle `switch` counts from the encoder's zero), its
+    encoder left at `counts` - as the dashboard or another program wrote the record before it closed."""
+    sign = next(j.sign for j in config.JOINTS if j.name == "elbow_pitch")
+    entry = homing.Homed(ELBOW, sign, switch, counts, "centre homed", "2026-12-06 21:00:00")
+    homing.save({"elbow_pitch": replace(entry, **changes)}, path)
+    return HomingFile(path)
+
+
+def test_a_recorded_homing_that_holds_is_kept_instead_of_zeroing(channel, tmp_path):
+    board = FakeBoard(ELBOW, simulate=True, position=5000)   # stayed powered: where the last program left it
+    record = recorded(tmp_path / "homing.json", counts=5000)
+    with FakeBoards(channel, [board]) as sim, CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", joint_speed=60.0, homing_file=record)
+        try:
+            wait_until(lambda: not b._first_on and zeroed(b))
+            assert frames(sim, Cmd.SET_ZERO) == []                      # not zeroed: the homing is kept
+            assert b.card()["homed"] and "kept" in b.reference
+            assert b.zero_deg == pytest.approx(-b.sign * 4096 / b.joint().counts_per_deg)   # home angle 0 at 4096
+            decided, entry = b.homing_entry()
+            assert decided and entry is not None and entry.switch_counts == 4096 and entry.counts == 5000
+        finally:
+            b.close()
+
+
+def test_a_recorded_homing_that_does_not_hold_is_zeroed_as_before(channel, tmp_path):
+    board = FakeBoard(ELBOW, simulate=True, position=5000, encoder_offset=9000)   # power cut: its own angle again
+    record = recorded(tmp_path / "homing.json", counts=5000)
+    with FakeBoards(channel, [board]) as sim, CANInterface(channel, "virtual", bitrate=None) as can:
+        b = Bench(can, joint="elbow_pitch", joint_speed=60.0, homing_file=record)
+        try:
+            wait_until(lambda: zeroed(b) and b.readout.counts == 0)
+            assert len(frames(sim, Cmd.SET_ZERO)) == 1 and b.zero_deg is None
+            assert b.homing_entry() == (True, None)                     # the record drops it
+            assert any("no longer holds" in n["text"] for n in b.notices)
+        finally:
+            b.close()
+
+
+def test_the_rig_records_the_users_homing_and_drops_it_when_lost(channel, sim, tmp_path):
+    path = tmp_path / "homing.json"
+    homing.save({"base_yaw": homing.Homed(1, -1, 0, 7, "homed", "2026-12-06 20:00:00")}, path)   # not on the page
+    can = CANInterface(channel, "virtual", bitrate=None)
+    r = Rig(can, joint_speed=60.0, homing_file=HomingFile(path))
+    try:
+        r.add_motor("elbow_pitch", ELBOW)
+        b = r.bench()
+        wait_until(lambda: b.readout.counts is not None and zeroed(b))
+        r.sync_homing()
+        assert set(homing.load(path)) == {"base_yaw"}                  # the elbow is not homed: nothing for it
+        b.homed()                                                        # the board's own homing succeeded
+        r.sync_homing()
+        saved_now = homing.load(path)
+        assert saved_now["elbow_pitch"].switch_counts == 0 and saved_now["elbow_pitch"].how == "homed"
+        assert saved_now["base_yaw"].counts == 7                        # a joint not on the page keeps its entry
+        sim.boards[ELBOW].position = 500
+        wait_until(lambda: b.readout.counts == 500)
+        b.set_zero()                            # Set zero keeps a homing: the switch's place follows the zero
+        r.sync_homing()
+        assert homing.load(path)["elbow_pitch"].switch_counts == -500
+        b.set_sign(-b.sign)                     # the encoder counts the other way: the homing is gone
+        r.sync_homing()
+        assert set(homing.load(path)) == {"base_yaw"}
+    finally:
+        r.close()
+        can.close()
+
+
+def test_closing_the_rig_writes_the_encoders_last_readings(channel, sim, tmp_path):
+    path = tmp_path / "homing.json"
+    can = CANInterface(channel, "virtual", bitrate=None)
+    r = Rig(can, joint_speed=60.0, homing_file=HomingFile(path))
+    try:
+        r.add_motor("elbow_pitch", ELBOW)
+        b = r.bench()
+        wait_until(lambda: b.readout.counts is not None and zeroed(b))
+        b.homed()
+        r.sync_homing()
+        sim.boards[ELBOW].position = 10                                 # moved a little: under the write threshold
+        wait_until(lambda: b.readout.counts == 10)
+        r.sync_homing()
+        assert homing.load(path)["elbow_pitch"].counts == 0             # not written for so little ...
+    finally:
+        r.close()
+        can.close()
+    assert homing.load(path)["elbow_pitch"].counts == 10                # ... until the dashboard closed
 
 
 def test_a_board_that_comes_on_gets_its_zero_set_so_moves_land(channel):

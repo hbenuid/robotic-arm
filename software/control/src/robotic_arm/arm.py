@@ -2,17 +2,27 @@
 
 Every multi-board operation sends all its frames first and only then waits, so a board that does not answer delays
 no other board's command. Every move is checked against the arm's saved settings (settings.py: arm_settings.json,
-loaded by default) and the caller's limits. Homing order, waiting for moves, trajectories: the plan in
-docs/architecture.md.
+loaded by default) and the caller's limits. Waiting for moves, trajectories: the plan in docs/architecture.md.
+
+**Homing is the user's** (the user's choices, 2026-12-06): only the user homes, from the dashboard, and no other
+program moves the arm until all six joints were homed there and that homing still holds. So an Arm moves nothing
+until `check_homing` passes against the homing record the dashboard writes (homing.py), and it never sends what
+homes, zeroes, calibrates or restarts a board (USER_ONLY). `save_homing` (or leaving a `with Arm(...)` block) writes
+the encoders' last readings back, so the dashboard started next keeps the homing.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
+from pathlib import Path
+from types import TracebackType
+from typing import Self
 
 from can import CanError
 
+from robotic_arm import homing
 from robotic_arm.can_interface import CANInterface, Frame
 from robotic_arm.config import JOINTS, REPLY_TIMEOUT_S, JointConfig
 from robotic_arm.joint import Joint, JointLimits, JointSample
@@ -29,6 +39,18 @@ from robotic_arm.settings import ArmSettings, load
 
 ESTOP_TIMEOUT_S = 0.25   # how long emergency_stop() waits for the boards' confirmations, after sending every stop
 
+# What only the user sends, from the dashboard: it homes, moves a board's zero, calibrates or restarts it.
+USER_ONLY = {Cmd.SET_HOME_PARAMS: "homing setup", Cmd.GO_HOME: "homing", Cmd.SET_ZERO: "Set zero",
+             0x9A: "single-turn zero return", Cmd.CALIBRATE: "calibration", Cmd.RESTORE_DEFAULTS: "restoring defaults",
+             Cmd.RESTART: "restart"}
+# What moves a motor: sent only once check_homing has passed.
+MOTION = {Cmd.MOVE_RELATIVE_AXIS, Cmd.MOVE_TO_AXIS, Cmd.SPEED, 0xFD, 0xFE, 0x4A, 0x4B}
+
+
+class HomingError(RuntimeError):
+    """The arm is not homed by the user (or that homing no longer holds), or a program asked for what only the user
+    does: home it in the dashboard."""
+
 
 class Arm:
     """The joints of `joints` (default: config.JOINTS) on `can`; a joint whose can_id is None has no board.
@@ -36,12 +58,18 @@ class Arm:
     `settings`: the arm's saved settings each joint checks its moves against - by default the repo's
     arm_settings.json (settings.load(), which raises SettingsError when the file is missing or broken); a test passes
     its own (settings.defaults(), say). A joint they do not name has no position limits.
+
+    `homing_path`: the homing record `check_homing` reads and `save_homing` writes - by default this machine's
+    (homing.default_path()); a test passes its own. Nothing moves until check_homing has passed (the module's notes).
     """
 
     def __init__(self, can: CANInterface, joints: Iterable[JointConfig] = JOINTS, checksum: Checksum = Checksum.SUM8,
-                 settings: ArmSettings | None = None):
+                 settings: ArmSettings | None = None, homing_path: Path | None = None):
         self.can = can
         self.settings = load() if settings is None else settings
+        self.homing_path = homing.default_path() if homing_path is None else homing_path
+        self.homed = False   # check_homing passed: moves may go out
+        self._homing: dict[str, homing.Homed] = {}
         self.joints: dict[str, Joint] = {}
         for config in joints:
             motor = None if config.can_id is None else MotorDriver(can, config.can_id, checksum)
@@ -49,6 +77,66 @@ class Arm:
         ids = [j.config.can_id for j in self.mapped]
         if len(ids) != len(set(ids)):
             raise ValueError(f"two joints share a CAN id: {ids}")
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, kind: type[BaseException] | None, error: BaseException | None,
+                 trace: TracebackType | None) -> None:
+        self.save_homing()
+
+    def check_homing(self, timeout: float = REPLY_TIMEOUT_S) -> None:
+        """Let moves go out: every joint of the arm (config.JOINTS, all six - the user's choice) has a board here,
+        was homed by the user in the dashboard, and that homing holds (homing.holds: the same board and sign, its
+        encoder where the record left it). Each joint's angles then count from its homing (Joint.zero_deg: the home
+        angle at the switch's place on the encoder). Raises HomingError naming every joint that fails: the user homes
+        the arm in the dashboard."""
+        self.homed, self._homing = False, {}
+        try:
+            record = homing.load(self.homing_path)
+        except ValueError as e:
+            raise HomingError(f"{e}: home the arm in the dashboard") from e
+        replies = self.request_all(bytes([Cmd.READ_ENCODER]), [j.name for j in self.mapped], timeout)
+        problems = []
+        for config in JOINTS:
+            joint = self.joints.get(config.name)
+            if joint is None or joint.motor is None:
+                problems.append(f"{config.name}: no board for it here")
+                continue
+            reply = replies.get(config.name)
+            counts = None if reply is None else decode_encoder(reply)
+            why = homing.holds(record.get(config.name), joint.config.can_id, joint.config.sign, counts)
+            if why is not None:
+                problems.append(f"{config.name}: {why}")
+        if problems:
+            raise HomingError("the arm is not homed - home it in the dashboard (" + "; ".join(problems) + ")")
+        for config in JOINTS:
+            joint, entry = self.joints[config.name], record[config.name]
+            home = 0.0 if joint.settings is None else joint.settings.home()
+            joint.zero_deg = entry.zero_deg(home, joint.counts_per_deg)
+            self._homing[config.name] = entry
+        self.homed = True
+
+    def save_homing(self, timeout: float = REPLY_TIMEOUT_S) -> None:
+        """Before this program lets go of the bus: the encoders' last readings into the homing record, so the
+        dashboard started next (or another program) finds the user's homing still holds. Only once check_homing has
+        passed; a board that does not answer keeps its reading before (check_homing then fails if it moved)."""
+        if not self.homed:
+            return
+        samples = self.read_positions(list(self._homing), timeout)
+        record = {name: replace(entry, counts=samples[name].counts) if name in samples else entry
+                  for name, entry in self._homing.items()}
+        homing.save(record, self.homing_path)
+        self._homing = record
+
+    def _guard(self, data: bytes) -> None:
+        """Refuse what only the user sends, and any motion before check_homing has passed."""
+        code = data[0] if data else None
+        if code in USER_ONLY:
+            raise HomingError(f"{USER_ONLY[code]} (0x{code:02X}) is the user's, from the dashboard: no program sends "
+                              "it")
+        if code in MOTION and not self.homed:
+            raise HomingError("the arm is not homed: home it in the dashboard, then check_homing()")
 
     @property
     def mapped(self) -> list[Joint]:
@@ -65,7 +153,9 @@ class Arm:
         return targets
 
     def send_all(self, data: bytes, names: Iterable[str] | None = None) -> list[str]:
-        """Send `data` to each joint's board (default: every mapped one) without waiting; returns their names."""
+        """Send `data` to each joint's board (default: every mapped one) without waiting; returns their names. What
+        only the user sends, and a motion before check_homing has passed, raise HomingError (_guard)."""
+        self._guard(data)
         targets = self._targets(names)
         for joint in targets:
             joint.board.send(data)
@@ -159,8 +249,10 @@ class Arm:
 
         Every target is checked against the arm's limits - the saved settings - and `limits` (the
         caller's, per joint) before any frame is sent: one bad target raises joint.LimitError and nothing moves.
+        Before check_homing has passed it raises HomingError: nothing moves (the module's notes).
         Returns which boards accepted (1 or 2).
         """
+        self._guard(bytes([Cmd.MOVE_TO_AXIS]))
         frames = {}
         for name, deg in targets.items():
             joint = self._targets([name])[0]

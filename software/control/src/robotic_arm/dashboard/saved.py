@@ -9,6 +9,11 @@ page until its Save writes them (the user's choice). The file is written in the 
 **Bench preferences** (SavedJoints): bench mode is a motor alone, not the arm, so its speed limit and Speed (RPM) stay
 this machine's, in `dashboard.json` in its settings folder (`default_path`; `--fake` keeps its own), saved as the page
 changes them. The bench checks each value again when it reads it back.
+
+**The homing record** (HomingFile): robotic_arm.homing's `homing.json` in the same folder (`homing-fake.json` for
+--fake) - the joints the user homed, where each switch sits on its encoder, and the encoders' last readings - kept
+current as the motors home and lose their homing (Rig.sync_homing), and written with the last readings when the
+dashboard closes, so the next program (another one, or the dashboard again) can tell the homing still holds.
 """
 
 from __future__ import annotations
@@ -17,26 +22,74 @@ import json
 import math
 import os
 import subprocess
-import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from robotic_arm import settings
+from robotic_arm import homing, settings
 from robotic_arm.settings import ArmSettings, JointSettings
 
 GIT_CHECK_S = 10.0   # how often `uncommitted` asks git again
 
 
 def default_path(fake: bool = False) -> Path:
-    """`dashboard.json` (`dashboard-fake.json` for --fake) in this machine's settings folder: %APPDATA%\\robotic-arm
-    on Windows, $XDG_CONFIG_HOME/robotic-arm or ~/.config/robotic-arm elsewhere."""
-    if sys.platform == "win32" and os.environ.get("APPDATA"):
-        base = Path(os.environ["APPDATA"])
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    return base / "robotic-arm" / ("dashboard-fake.json" if fake else "dashboard.json")
+    """`dashboard.json` (`dashboard-fake.json` for --fake) in this machine's settings folder (homing.settings_folder:
+    %APPDATA%\\robotic-arm on Windows, $XDG_CONFIG_HOME/robotic-arm or ~/.config/robotic-arm elsewhere)."""
+    return homing.settings_folder() / ("dashboard-fake.json" if fake else "dashboard.json")
+
+
+class HomingFile:
+    """The homing record (robotic_arm.homing) as the dashboard keeps it: read once at the start, each joint's entry
+    replaced as its motor homes or loses its homing (`update`, from Rig.sync_homing), written whole when it changed.
+    `path` None: kept for this run only (a test's). A record that cannot be read counts as nothing homed (`problem`
+    says why) and is written fresh."""
+
+    def __init__(self, path: Path | None = None):
+        self.path = path
+        self.problem: str | None = None
+        self._lock = threading.Lock()
+        self._joints: dict[str, homing.Homed] = {}
+        if path is not None:
+            try:
+                self._joints = homing.load(path)
+            except ValueError as e:
+                self.problem = str(e)
+        self._written = dict(self._joints)
+
+    def get(self, joint: str) -> homing.Homed | None:
+        with self._lock:
+            return self._joints.get(joint)
+
+    def joints(self) -> dict[str, homing.Homed]:
+        with self._lock:
+            return dict(self._joints)
+
+    def update(self, changes: dict[str, homing.Homed | None], *, final: bool = False) -> None:
+        """Each joint of `changes` at its entry now (None: no longer homed). Written when a joint came or went or its
+        homing changed, or a reading moved more than half of homing.MATCH_COUNTS - and always when `final` (the
+        dashboard closing: the last readings)."""
+        with self._lock:
+            for name, entry in changes.items():
+                if entry is None:
+                    self._joints.pop(name, None)
+                else:
+                    self._joints[name] = entry
+            if self.path is None or not ((final and (self._joints or self._written)) or self._changed()):
+                return   # nothing new - or closing with nothing homed and nothing written: no file for nothing
+            homing.save(self._joints, self.path)
+            self._written = dict(self._joints)
+
+    def _changed(self) -> bool:
+        if self._joints.keys() != self._written.keys():
+            return True
+        for name, entry in self._joints.items():
+            was = self._written[name]
+            if (replace(entry, counts=0) != replace(was, counts=0)
+                    or abs(entry.counts - was.counts) > homing.MATCH_COUNTS // 2):
+                return True
+        return False
 
 
 def _speed(value: object) -> float | None:

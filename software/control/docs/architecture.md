@@ -9,6 +9,7 @@ this arm.
   user interface        dashboard/ (every board on the bus, in the browser); another project's code
   kinematics            kinematics.py the arm's model from cad/robot/arm.urdf, forward kinematics (IK planned)
   arm (layer 4)         arm.py        every board on one bus: send all, collect, e-stop all, checked moves
+  homing record         homing.py     the joints the user homed and the encoders' last readings: moves need it
   joint (layer 3)       joint.py      one joint: degrees <-> counts, the arm's limits and the caller's
   motor driver (2)      motor_driver.py  the MKS protocol for one board: frames, check bytes, replies
   CAN interface (1)     can_interface.py python-can: frames with receive timestamps
@@ -57,7 +58,19 @@ by default `settings.load()`, the repo's file). A joint with `can_id=None` has n
 Every multi-board operation sends all its frames first and only then waits, so a silent board delays nobody:
 `send_all` / `collect` / `request_all`, `emergency_stop` (`F7` to every mapped board), `read_positions` (angles with
 timestamps), `move_joints` (all targets checked first: one bad target and nothing moves; a joint given no speed or ramp
-takes its saved ones).
+takes its saved ones). **Homing is the user's** (the user's choices): an Arm moves nothing - `move_joints`, or a
+motion code through `send_all` - until `check_homing` has passed: all six joints homed by the user in the dashboard,
+and that homing still holding (the homing record below). It then counts each joint's angles from that homing. It
+never sends homing, Set zero, calibration, restore defaults or restart (`USER_ONLY`: `HomingError`, whatever the
+state). `save_homing`, or leaving a `with Arm(...) as arm:` block, writes the encoders' last readings back to the
+record, so the dashboard started next keeps the homing.
+
+**Homing record** (`homing.py`: `Homed`, `load`, `save`, `holds`). The joints the user homed in the dashboard, each one's
+board and sign, where its switch sits on its encoder, and the encoders' last readings - `homing.json` in this machine's
+settings folder. The dashboard keeps it current and writes the last readings when it closes; an Arm checks it and
+writes its own last readings back. A joint's homing holds while its encoder reads within `MATCH_COUNTS` of the
+record's last reading on the same board and sign: the boards stayed powered and nothing zeroed them (after a power cut
+an encoder reads its own angle, anywhere in a motor turn). Standard library only.
 
 **Kinematics** (`kinematics.py`: `load`, `forward`, `position`, `Model`). Reads `cad/robot/arm.urdf` - the links, the
 joints (origin, axis, limits, the jaws' mimic) and each link's mesh - with the standard library's XML reader, and
@@ -116,11 +129,11 @@ arm is tuned.
 
 From the club's design, adapted to this arm:
 
-- **Joint:** `start_move(deg)` / `wait_until_done()` (the second `F5` reply or `F1` polling), `is_moving()`,
-  `start_home()`: `90` with hm_mode 0 for the joint's KY-003 switch, then `91`, then `3B` until it succeeds. After
-  that, `zero_deg` = the joint's saved home angle.
-- **Arm:** `home_all()` in a safe order (each switch's zone lies past its joint's lower end, `cad/robot/AGENTS.md`),
-  `enable_all()`, `wait_all()`, a configured heartbeat (`98`) so a crashed host stops the arm.
+- **Joint:** `start_move(deg)` / `wait_until_done()` (the second `F5` reply or `F1` polling), `is_moving()`.
+- **Arm:** `enable_all()`, `wait_all()`, a configured heartbeat (`98`) so a crashed host stops the arm.
+- **No homing here**: the club's design homed from the package (`start_home`, `home_all`). Here homing is the user's,
+  started from the dashboard only (the user's choice, 2026-12-06); the package reads the homing record and refuses to
+  home or zero a board (Arm, above).
 - **Kinematics:** inverse kinematics on `kinematics.py`'s model (the forward kinematics is built). The IK has to be
   **numeric**: the elbow and the wrist carry offsets, so the last three axes do not meet (`cad/docs/open_issues.md`).
   The club's DH table is the Arctos's and does not apply. A planner here also keeps the poses the joint limits allow
@@ -135,6 +148,8 @@ From the club's design, adapted to this arm:
 
 ## A move, top to bottom
 
+0. Once, before any move: `arm.check_homing()` - the user homed all six joints in the dashboard and that homing holds;
+   else `HomingError` and nothing moves.
 1. The caller asks `arm.move_joints({"elbow_pitch": -30.0}, 10.0, 2, limits)`.
 2. `Joint.check_move` checks −30° against the arm's −47..144, its saved limits and the caller's, then turns it into counts
    (`(−30 − zero_deg) × 1024` at 22.5:1) and 10 deg/s into 38 RPM.

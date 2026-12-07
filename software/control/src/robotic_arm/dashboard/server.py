@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, urlparse
 
 from serial.tools import list_ports
 
-from robotic_arm import config, settings
+from robotic_arm import config, homing, settings
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.dashboard import routines, saved, twin
 from robotic_arm.dashboard.bench import BENCH_RPM_CEILING, Refused
@@ -387,8 +387,11 @@ def main(argv: list[str] | None = None) -> None:
     joints = saved.SavedJoints(saved.default_path(fake=args.fake))
     if joints.problem:
         print(f"Saved bench settings not read: {joints.problem}. The page's next change writes the file afresh.")
+    homing_file = saved.HomingFile(homing.default_path(fake=args.fake))
+    if homing_file.problem:
+        print(f"The homing record not read: {homing_file.problem}. Nothing counts as homed; it is written afresh.")
     rig = Rig(can, joint_speed=args.max_joint_speed, priority_estop=args.priority_estop, label=label, saved=joints,
-              arm_settings=arm)
+              arm_settings=arm, homing_file=homing_file)
     first = next(j for j in config.JOINTS if j.name == args.joint)
     rig.add_motor(args.joint, args.can_id or first.can_id or 1)
     try:
@@ -399,6 +402,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"Cannot listen on 127.0.0.1:{args.port} ({e}): is a dashboard running already? --port picks another")
     print(f"Connected to {label}")
     print(f"The arm's saved settings: {settings.DEFAULT_PATH}" + (" (read only: --fake writes nothing)" if fake else ""))
+    kept = ", ".join(sorted(homing_file.joints())) or "none"
+    print(f"The homing record: {homing_file.path} (homed by you: {kept}; each is kept if its encoder still reads where "
+          "it was left)")
     if not args.no_scan:
         added = rig.discover(1, 16)
         names = [f"{rig.motors[k].joint_config.name} (id {rig.motors[k].can_id})" for k in rig.ordered()]

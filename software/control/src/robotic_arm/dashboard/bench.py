@@ -70,6 +70,11 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   powered may go quiet and answer late: the arm's shoulder board (V1.0.6) answered for 15 ms, sent no encoder
   reading for the next 2.5 s, and answered its 0x92 1.4-1.8 s late. So 0x92 is tried for up to ZERO_WINDOW_S, only
   while the encoder answers, a late status 1 counts, and if none comes, moves wait for Set zero or homing.
+  Except a board's first come-on this run whose homing the homing record holds (robotic_arm.homing: the user homed
+  the joint, and its encoder reads where the last program left it - the boards stayed powered and nothing zeroed
+  them): it keeps that homing instead (_keep_homing, the user's choice), as homed as when the user homed it. Back from
+  a silence a board is always zeroed. The record follows each joint's homing as it is made and lost (homing_entry,
+  Rig.sync_homing), so another program and the next dashboard can tell.
 - A board that comes on is not read for its settings (`board_now`) until BOARD_SETTLE_S later - not by the tick, nor
   by Save, nor into `board_now` by the Settings panel's read: just after power-on every board of the arm (V1.0.6 and
   V1.0.9) read back a working current of 160 mA (0x00 83: 00 A0), and base_yaw's its own 2000 mA 9.6 s later
@@ -91,11 +96,11 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
-from robotic_arm import config
+from robotic_arm import config, homing
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.config import ENCODER_COUNTS_PER_REV, JointConfig
 from robotic_arm.dashboard.bus import BusWorker
-from robotic_arm.dashboard.saved import ArmSettingsFile, SavedJoints
+from robotic_arm.dashboard.saved import ArmSettingsFile, HomingFile, SavedJoints
 from robotic_arm.dashboard.shaping import CURVES, Profile, Shaper
 from robotic_arm.joint import Joint
 from robotic_arm.motor_driver import (
@@ -190,6 +195,11 @@ READABLE = (0x82, 0x83, 0x84, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x9B, 0x9E)   # 0x00
 PID_CODES = {"vfoc": 0x96, "close": 0x97}
 PID_DEFAULTS = {"vfoc": {"kp": 220, "ki": 100, "kd": 270, "kv": 320}, "close": {"kp": 200, "ki": 80, "kd": 250, "kv": 300}}
 WORK_MODES = {0: "CR_OPEN", 1: "CR_CLOSE", 2: "CR_vFOC", 3: "SR_OPEN", 4: "SR_CLOSE", 5: "SR_vFOC"}
+
+
+def _now_iso() -> str:
+    """This machine's local time now, to the second: when a homing was done (the homing record)."""
+    return time.strftime("%Y-%m-%d %H:%M:%S")
 
 
 class Refused(Exception):
@@ -290,14 +300,16 @@ class Bench:
     Alone it runs its own bus thread on `can`; on a Rig it shares the rig's `worker` and `notices` with the others.
     `arm_settings`: the arm's saved settings (default: settings.defaults(), kept for this run only - a test's);
     `saved` keeps bench mode's speed limit and Speed for the next run on this machine; `joint_speed` (deg/s), when
-    given, is every joint's start speed limit instead of the saved one.
+    given, is every joint's start speed limit instead of the saved one. `homing_file`: the homing record (default:
+    an empty one kept for this run only - a test's): a board seen for the first time keeps the homing it holds
+    (_keep_homing), and `homing_entry` is what the record should hold for this joint now.
     """
 
     def __init__(self, can: CANInterface | None = None, *, joint: str = config.JOINTS[0].name,
                  can_id: int | None = None, joint_speed: float | None = None,
                  priority_estop: bool = False, checksum: Checksum = Checksum.SUM8, label: str = "",
                  worker: BusWorker | None = None, notices: Notices | None = None, saved: SavedJoints | None = None,
-                 arm_settings: ArmSettingsFile | None = None):
+                 arm_settings: ArmSettingsFile | None = None, homing_file: HomingFile | None = None):
         if joint_speed is not None and not joint_speed > 0:
             raise ValueError("joint_speed must be > 0")
         if (can is None) == (worker is None):
@@ -307,6 +319,7 @@ class Bench:
         self.start_joint_speed = None if joint_speed is None else float(joint_speed)
         self.saved = saved
         self.arm = arm_settings if arm_settings is not None else ArmSettingsFile()
+        self.homing_file = homing_file if homing_file is not None else HomingFile()
         self.priority_estop = priority_estop
         self._owns_worker = worker is None
         if worker is None:
@@ -361,6 +374,9 @@ class Bench:
         #                                         kept from before one is wrong after it (restore_reference)
         self._home_mark: tuple[int, int] | None = None   # the last homing's (switch's count, _zero_epoch then): the
         #                                         switch's place while the epoch holds (set_reference, set_home)
+        self._homed_how: str | None = None      # that homing's kind and time (an ISO time), for the homing record
+        self._homed_at: str | None = None
+        self._first_on = True                   # not seen this run yet: its first come-on may keep a recorded homing
         self._zeroing = False
         self._zero_failed = False               # every automatic try failed: moves wait for Set zero or homing
         self._zero_replied = 0.0                # time.monotonic() of the last 0x92 status 1
@@ -1179,6 +1195,7 @@ class Bench:
             self.zero_deg = deg - self.sign * counts / self.joint().counts_per_deg
             self.reference = why
             self._home_mark = (counts, self._zero_epoch)
+            self._homed_how, self._homed_at = "centre homed", _now_iso()
             self._referenced()
 
     def reference_snapshot(self) -> tuple[float | None, str, int]:
@@ -1222,6 +1239,7 @@ class Bench:
             self._zero_pending = self._zero_failed = False   # homing zeroes the coordinate and the encoder alike
             self._zero_epoch += 1
             self._home_mark = (0, self._zero_epoch)
+            self._homed_how, self._homed_at = "homed", _now_iso()
             self.switch.forget_counts()
             self._back_on_target()
             if self.mode == "joint":
@@ -1231,6 +1249,48 @@ class Bench:
             else:
                 self.zero_deg, self.reference = None, "not set"
                 self._clear_user_limits("homing moved the encoder's zero")
+
+    # --- the homing record (robotic_arm.homing, saved.HomingFile) -----------------------------------------------------
+
+    def homing_entry(self) -> tuple[bool, homing.Homed | None]:
+        """What the homing record should hold for this joint now (Rig.sync_homing): (decided, entry). Not decided
+        until the board has come on this run - the record keeps what it holds, and the first come-on keeps it or not
+        (_keep_homing). Then the joint's entry - homed by the user since the encoder's zero last moved, its zero
+        settled and its coordinate on its reading - or None."""
+        with self._lock:
+            if self._first_on:
+                return False, None
+            switch, counts = self._homed_count(), self.readout.counts
+            if (switch is None or counts is None or self._homed_at is None or self._zero_pending or self._zeroing
+                    or self._zero_failed or self.off_target is not None):
+                return True, None
+            return True, homing.Homed(self.can_id, self.sign, switch, counts, self._homed_how or "homed",
+                                      self._homed_at)
+
+    def _keep_homing(self) -> bool:
+        """The board's first come-on this run, under the lock: the user's homing the record holds for this joint
+        (homing.holds: the same board and sign, its encoder where the last program left it) is kept instead of the
+        board being zeroed (the user's choice). True when it was."""
+        self._first_on = False
+        name = self.joint_config.name
+        entry = self.homing_file.get(name)
+        if entry is None:
+            return False
+        why = homing.holds(entry, self.can_id, self.sign, self.readout.counts)
+        if why is not None:
+            self.notice(f"{name}: your homing from {entry.at} no longer holds ({why}) - home it again", "warn")
+            return False
+        self._zero_pending = self._zero_failed = False
+        self._zero_epoch += 1
+        self._home_mark = (entry.switch_counts, self._zero_epoch)
+        self._homed_how, self._homed_at = entry.how, entry.at
+        self._back_on_target()
+        if self.mode == "joint":
+            self.zero_deg = entry.zero_deg(self.home_angle(), self.joint().counts_per_deg)
+            self.reference = f"homed ({entry.how} at {entry.at}, kept: the encoder reads where it was left)"
+            self._referenced()
+        self.notice(f"{name}: your homing from {entry.at} is kept - its encoder reads where it was left")
+        return True
 
     # --- bus replies and the safety tick (bus thread) -----------------------------------------------------------------
 
@@ -1427,8 +1487,12 @@ class Bench:
             if (self._zero_pending and online and not self._zeroing and self.motion is None
                     and not (self.routine is not None and self.routine.active)
                     and self.readout.status == 1 and not self._stale("status", 0.5)):
-                self._zero_pending, self._zeroing = False, True
-                threading.Thread(target=self._auto_zero, name="dashboard-auto-zero", daemon=True).start()   # blocks
+                if self._first_on and (self.readout.counts is None or self._stale("counts", 0.5)):
+                    pass   # its first come-on waits for a reading: it may keep a recorded homing
+                elif not (self._first_on and self._keep_homing()):
+                    self._first_on = False
+                    self._zero_pending, self._zeroing = False, True
+                    threading.Thread(target=self._auto_zero, name="dashboard-auto-zero", daemon=True).start()   # blocks
 
     # --- stopping ---------------------------------------------------------------------------------------------------
 
