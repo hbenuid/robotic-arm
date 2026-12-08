@@ -31,7 +31,7 @@
       "min_deg": -68.4,
       "max_deg": 87.19,
       "preset_deg": 0.0,
-      "home_deg": -40.3,
+      "home_deg": 5.3,
       "urdf_offset_deg": 89.41,
       "urdf_direction": -1,
       "max_speed_dps": 50.0,
