@@ -144,7 +144,7 @@ Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" hol
   `reference/`, `vendor/`) loads when you work there.
 - What the software has to match — the joints and links, the reductions (and which way round `config.py`'s
   `gear_ratio` reads), the home angles, which motor sits on which joint — is `cad/robot/AGENTS.md`; the encoder
-  signs of shoulder_pitch, elbow_pitch and wrist_roll are unconfirmed and two boards run older firmware
+  signs of shoulder_pitch and elbow_pitch are unconfirmed and two boards run older firmware
   (`cad/docs/open_issues.md`).
 
 ## Docs

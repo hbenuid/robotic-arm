@@ -100,8 +100,9 @@ for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
   ratios, limits and home angles against `cad/lib/params.py` (`tests/test_config.py` checks the imports). What the
   table must match - the joints, the reductions and which way round `gear_ratio` reads (output turns per motor
-  turn), the home angles - is `cad/robot/AGENTS.md`. base_yaw's `sign` (-1) is measured, forearm_roll's and
-  wrist_pitch's (-1) are the user's call on the arm (+ turned them the wrong way); the other three are unconfirmed
+  turn), the home angles - is `cad/robot/AGENTS.md`. base_yaw's `sign` (-1) is measured, forearm_roll's,
+  wrist_pitch's and wrist_roll's (-1) are the user's call on the arm (+ turned them the wrong way); the other two are
+  unconfirmed
   (`cad/docs/open_issues.md`). A sign change renames every saved angle of that joint - home angle, limits, preset
   negated, the min and max swapped, and `urdf_direction` flipped (`urdf_offset_deg` stays) - so each keeps its place
   on the arm and the Twin draws it where it was.
