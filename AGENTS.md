@@ -76,11 +76,15 @@ folder is made for it outside the repo — and goes through Recipe E in `cad/ref
 ## Toolchain
 - One package manager per area, never `pip install` directly. **`cad/` is a uv project**: `uv add <pkg>` for new
   deps, commit `pyproject.toml` and `uv.lock`, run its commands in `cad/` (`./cadtool`). **`software/` is a pixi
-  workspace** (`software/pixi.toml`, one lock `software/pixi.lock`): `pixi add --pypi <pkg>` for a Python package,
-  commit both files, `pixi run …` anywhere under `software/`. ROS needs pixi: it is C++ and system libraries only
-  conda packages carry. Inside it, Python packages come from PyPI (`[pypi-dependencies]`, installed by pixi's built-in
-  uv - the user's rule), conda only for what PyPI does not carry (Python itself, ROS) and for the compiled libraries
-  ROS also uses (numpy, OpenCV: a PyPI copy breaks ROS's own packages). The repo root is neither.
+  workspace** (`software/pixi.toml`, one lock `software/pixi.lock`): `pixi add <pkg>` for a package, commit both
+  files, `pixi run …` anywhere under `software/`. ROS needs pixi: it is C++ and system libraries only conda packages
+  carry. Inside it, **conda first** (the user's rule): every package conda-forge carries comes from it, Python ones
+  too - pixi solves conda first and its built-in uv then fills in from PyPI around what conda installed, so a PyPI
+  package can only take conda's copy of anything conda has. PyPI (`pixi add --pypi <pkg>`, `[pypi-dependencies]`)
+  only for what conda-forge lacks: `robotic_arm` itself (editable, from its folder) and, by the user's pick, MuJoCo
+  (conda-forge's lags a major version, and its dependencies held ROS's own libraries back). Check a package on
+  conda-forge by its exact name for both platforms first (`pixi search <name> -p osx-arm64`, `-p linux-64`): the
+  search matches loosely. The repo root is neither.
 - Lint with ruff (a locked dev dependency in both projects, at the same version - `software/pixi.toml` pins
   `cad/uv.lock`'s, bumped together; the rules in `cad/pyproject.toml` `[tool.ruff]` and `software/ruff.toml`:
   ruff's default set + `E F I UP B SIM` in full, the ignores commented):
