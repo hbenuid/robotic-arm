@@ -4,8 +4,9 @@
 # The oldest Python the package supports (control/pyproject.toml's requires-python), which the pyupgrade rules (UP)
 # read: a ruff.toml does not read it from a pyproject.toml.
 target-version = "py313"
-# Where software/'s own packages live, so the import sorting (I) files `robotic_arm` as first-party, not third-party.
-src = ["control", "control/src"]
+# Where software/'s own packages live, so the import sorting (I) files `robotic_arm` and `arm_driver` as first-party,
+# not third-party.
+src = ["control", "control/src", "ros/src/arm_driver"]
 
 [lint]
 # ruff's default rule set (fixed by the locked ruff version; a ruff bump may add rules) plus the commonly used

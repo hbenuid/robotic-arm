@@ -28,9 +28,14 @@ if [ "$runner" = uv ]; then
   out="$(cd "$project" && uv run --frozen --quiet ty check --force-exclude --output-format concise "$file" 2>&1)"
   rc=$?
 else
+  # The ROS code type-checks only where ROS is: software/ros/ in the ros environment - skipped (tooling trouble) on a
+  # machine that has not installed it, never installed from here. The rest of software/ in the light default one.
+  env=default
+  case "$file" in "$repo"/software/ros/*) env=ros ;; esac
+  [ "$env" = default ] || [ -d "$project/.pixi/envs/ros" ] || exit 0
   # pixi's own errors exit 1 too, like a finding: an environment that will not install is tooling trouble
-  (cd "$project" && pixi install --frozen --quiet >/dev/null 2>&1) || exit 0
-  out="$(cd "$project" && pixi run --frozen --quiet ty check --force-exclude --output-format concise "$file" 2>&1)"
+  (cd "$project" && pixi install --frozen --quiet -e "$env" >/dev/null 2>&1) || exit 0
+  out="$(cd "$project" && pixi run --frozen --quiet -e "$env" ty check --force-exclude --output-format concise "$file" 2>&1)"
   rc=$?
 fi
 if [ $rc -eq 1 ]; then   # 1 = findings (a warning too: error-on-warning in the rules); 0 = clean; else ty failed

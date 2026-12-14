@@ -7,6 +7,14 @@
 # The oldest Python the package supports (control/pyproject.toml's requires-python): a ty.toml does not read it from
 # a pyproject.toml, and would otherwise check against the environment's newer Python.
 python-version = "3.13"
+# software/'s own packages, read from their source: robotic_arm, and ros/'s arm_driver (whose tests run from the source
+# too: ros/pytest.ini). robotic_arm's editable install points at control/src as well, but in the ros environment ROS's
+# activation sets PYTHONPATH, which ty reads as plain search paths and so never follows that install's .pth file.
+extra-paths = ["control/src", "ros/src/arm_driver"]
+
+[src]
+# colcon's output (ros/build, ros/install) holds copies and links of the same code
+exclude = ["ros/build", "ros/install", "ros/log"]
 
 [terminal]
 error-on-warning = true

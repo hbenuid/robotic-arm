@@ -58,8 +58,8 @@ at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both
 - Case matters: on Linux (and the CI runners) git and the `*.step` / `*.stl` rules are case-sensitive, so `.gitignore`
   also ignores `*.STEP` / `*.STP` / `*.STL`; on the Mac git runs with `core.ignorecase=true`: its ignore rules match
   any case (the lowercase `!` exceptions let an uppercase file in too) and a case-only rename needs `git mv -f`. Keep
-  every file in the tree lowercase (README / AGENTS.md excepted) — the tests and tools assume it, and
-  `cad/tests/test_tooling.py` checks.
+  every file in the tree lowercase (README / AGENTS.md excepted, and `CMakeLists.txt`, a name CMake requires exactly:
+  `software/ros`'s ament_cmake packages) — the tests and tools assume it, and `cad/tests/test_tooling.py` checks.
 
 ## Two development machines
 Worked on from a **Fedora Linux PC and an arm64 Mac**; git is the only sync channel, venvs / plugin / caches are
@@ -98,13 +98,15 @@ folder is made for it outside the repo — and goes through Recipe E in `cad/ref
   `F401` is never auto-fixed (`unfixable`): an import written before its first use must survive a save.
 - Type-check with ty (Astral's checker, a locked dev dependency in both projects beside ruff, pinned alike; the rules
   in `cad/pyproject.toml` `[tool.ty]` and `software/ty.toml`, a warning failing the check like an error):
-  `pixi run ty check` in `software/`, and `./cadtool lint` in `cad/` runs it after ruff. Both are clean; keep them
-  clean. Type hints stay optional - ty infers the rest. A finding is fixed in the code; a wrong one (a library typed
-  looser than it runs) gets `# ty: ignore[<rule>]` with its reason on the line - ty reports one that is no longer
-  needed. `software/` keeps every rule on; `cad/`'s `[tool.ty]` says what it turns off and why (the optional config
-  blocks, OCP, the cad library's `@step`). It runs at the same points as ruff: a second PostToolUse hook
-  (`.claude/hooks/ty-check.sh`, the edited file only - registered in both settings files), the pre-commit hook (the
-  whole project of every staged `.py` file: a change can break another file's types), CI, and VS Code - ty's
+  `pixi run ty check control` in `software/` (the ROS code type-checks only where ROS is: `pixi run check-all`), and
+  `./cadtool lint` in `cad/` runs it after ruff. Both are clean; keep them clean. Type hints stay optional - ty
+  infers the rest. A finding is fixed in the code; a wrong one (a library typed looser than it runs) gets
+  `# ty: ignore[<rule>]` with its reason on the line - ty reports one that is no longer needed. `software/` keeps
+  every rule on; `cad/`'s `[tool.ty]` says what it turns off and why (the optional config blocks, OCP, the cad
+  library's `@step`). It runs at the same points as ruff - a file under `software/ros/` in the ros environment (the
+  Claude Code hook skips one where that is not installed): a second PostToolUse hook (`.claude/hooks/ty-check.sh`,
+  the edited file only - registered in both settings files), the pre-commit hook (the whole project of every staged
+  `.py` file: a change can break another file's types), CI, and VS Code - ty's
   extension (`astral-sh.ty`, a workspace recommendation) is the editor's language server: completions, hover,
   go-to-definition and the errors, Pylance switched off (`python.languageServer` `None` in the workspace settings). A
   bump (`uv lock --upgrade` in `cad/` takes it with the rest; the pins in `software/pixi.toml` follow) can report new
@@ -113,8 +115,9 @@ folder is made for it outside the repo — and goes through Recipe E in `cad/ref
 ## CI (GitHub Actions)
 `.github/workflows/ci.yml` runs **only by hand** (Actions tab → CI → Run workflow, or
 `gh workflow run ci.yml --ref <branch>`; `gh run watch` follows it): fresh `ubuntu-24.04` runners clone the repo and,
-in parallel jobs, lint both projects, run the motor-control tests, run `cad/`'s fast lane, its slow tests in several parts and
-`./cadtool gen` the arm - the run takes as long as its slowest job (`gh run list --workflow ci.yml` shows recent runs;
+in parallel jobs, lint both projects, run the motor-control tests, run `cad/`'s fast lane, its slow tests in several
+parts and `./cadtool gen` the arm, and check and build the ROS side (`pixi run check-all`, `pixi run build`) - the
+run takes as long as its slowest job (`gh run list --workflow ci.yml` shows recent runs;
 the repo is public, so its standard runners cost no Actions minutes, and being manual-only it never runs for
 someone else's fork or pull request). It is the **clean-clone check** neither
 machine can give — no `~/.cache/cad`, no raw exports, no generated STEPs — so a test or model that quietly needs
@@ -136,10 +139,12 @@ third machine (x86_64 Linux): the "no exact float equality" rule of `cad/AGENTS.
   `software/control/src/robotic_arm/arm_settings.json`, the values every program that drives the arm uses. The
   dashboard writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
   a branch and a pull request.
-- `software/` is one pixi workspace (`software/pixi.toml`): `pixi install` there once per checkout and worktree
-  (each has its own `.pixi/`, linked from pixi's shared cache), then `pixi run dashboard`, `pixi run check` (ruff, ty
-  and the tests), or a tool by its own name (`pixi run pytest` in `software/control/`). `./cadtool setup` checks the
-  machine's pixi against `requires-pixi`.
+- `software/` is one pixi workspace (`software/pixi.toml`) with two environments solved together: the light default
+  one (the dashboard, no ROS) and `ros` (that and ROS 2). `pixi install` there once per checkout and worktree
+  (`pixi install -e ros` for ROS; each has its own `.pixi/`, linked from pixi's shared cache), then
+  `pixi run dashboard`, `pixi run check` (control/'s ruff, ty and tests, no ROS needed), `pixi run check-all` (ruff,
+  ty over all of `software/`, every test, in the ros environment), or a tool by its own name (`pixi run pytest` in
+  `software/control/`). `./cadtool setup` checks the machine's pixi against `requires-pixi`.
 - `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its dashboard, installed editable in that
   workspace; its `pyproject.toml` holds the package's own metadata only, which other projects install it by. Its tests
   run on python-can's virtual bus and simulated boards, never on the arm. Its rules — the
@@ -147,8 +152,9 @@ third machine (x86_64 Linux): the "no exact float equality" rule of `cad/AGENTS.
   `software/control/AGENTS.md`, which loads when you work there; setup and use are its `README.md`.
 - `software/firmware/` holds all firmware, one subfolder per board, no part of the Python projects
   (`software/firmware/README.md`).
-- The arm is being ported to ROS 2 (`software/ros/`): `software/ros/plan.md` holds the user's choices for it and
-  what is built so far. A branch that builds a step ticks its boxes there.
+- The arm is being ported to ROS 2 (`software/ros/`, a colcon workspace on `robotic_arm`): `software/ros/plan.md`
+  holds the user's choices for it and what is built so far - a branch that builds a step ticks its boxes there. Its
+  rules are `software/ros/AGENTS.md`, which loads when you work there; setup and use are its `README.md`.
 
 ## CAD (`cad/`)
 - `cad/` is a **separate uv project** (Python 3.14, build123d) — the software (`software/`) never depends on it, and

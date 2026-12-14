@@ -8,7 +8,8 @@ is done, what still matters moves into the docs it belongs to (`software/control
 the AGENTS.md files) and this file goes.
 
 The setup was first tried in a sandbox repo, robostack-test (pixi + RoboStack's ROS 2 Lyrical on the Mac and Linux),
-which stays a ROS sandbox; its activation script and its fixes come over in step 1.
+which stays a ROS sandbox; its activation script and its fixes came over in step 1. Running things: `README.md`; the
+rules: `AGENTS.md`.
 
 ## The choices
 
@@ -25,8 +26,14 @@ which stays a ROS sandbox; its activation script and its fixes come over in step
 - **pixi only**: `software/control/uv.lock` and pyproject's `[dependency-groups]` go; `[project]` stays, so other
   projects (EC518) still `uv add --editable` the package. `launch_dashboard.bat` goes (no Windows machine).
 - **Commands**: `pixi run dashboard`; the tools' own names behind `pixi run` (`pixi run pytest`, `pixi run ruff check`,
-  `pixi run ty check`) and `pixi run check` for all three. ROS: `pixi run mirror`, `pixi run moveit-fake`,
-  `pixi run sim`, `pixi run drive`.
+  `pixi run ty check control`) and `pixi run check` for all three. ROS: `pixi run mirror`, `pixi run sliders`,
+  `pixi run moveit-fake`, `pixi run sim`, `pixi run drive`.
+- **Two levels of checks**: `pixi run check` stays control/'s (no ROS needed); `pixi run check-all` checks everything,
+  the ROS code included, in the ros environment - its own name, as pixi refuses a `check` in both environments. The
+  hooks and pre-commit pick the ros environment by themselves for files in `software/ros/`; CI runs both.
+- **Two pins the ROS environment needs**, both on the conda side: `wrapt < 2` (python-can needs it; ROS pulls wrapt in,
+  and unconstrained takes 2.x) and `setuptools < 80` (colcon's symlinked install of a Python package uses an option
+  setuptools 80 removed).
 - **ruff and ty keep today's versions** (ruff 0.17.6, ty 0.0.111) through the move; ty 1.x is its own later branch,
   in both projects together.
 - **The rules** (`[tool.ruff]`, `[tool.ty]`) move up to `software/ruff.toml` and `software/ty.toml`, unchanged: one set
@@ -42,6 +49,10 @@ which stays a ROS sandbox; its activation script and its fixes come over in step
 - **The robot description stays `cad/robot`'s.** `arm_description` copies `arm.urdf`, `arm.srdf` and the meshes at
   build, rewriting the mesh paths to `package://`: nothing in `cad/` changes for ROS, and a CAD change reaches ROS at
   the next build.
+- **The mirror** (step 1) draws every joint at its URDF angle from the dashboard's stream. A joint not homed, with no
+  reading or offline is drawn anyway, named in a warning; with no angles arriving the last pose holds, with a
+  warning, and before any arrive the arm stands at its home pose. Beside it, **the sliders**: RViz with a slider per
+  joint (joint_state_publisher_gui, in the URDF's radians), bounded by the saved limits - the model on its own.
 - **The motors go through `robotic_arm`**, never a second driver: a Python (rclpy) node wraps `Arm`, publishes
   `/joint_states` in the URDF's angles (each joint's saved `urdf_offset_deg` / `urdf_direction`) and takes MoveIt's
   trajectories (`FollowJointTrajectory`). Every move still passes `Arm`'s checks: the user's homing, the saved limits.
@@ -78,12 +89,12 @@ which stays a ROS sandbox; its activation script and its fixes come over in step
 - [x] checked: `pixi run check` green, `pixi run dashboard --fake` drives the simulated boards
 
 ### 1. A live RViz mirror (nothing in ROS moves the arm)
-- [ ] the `ros` environment: RoboStack's Lyrical, robostack-test's activation script, post-link setting and RViz fix
-- [ ] `arm_description`: the URDF, SRDF and meshes from `cad/robot`, the mesh paths rewritten, the saved limits
-- [ ] `arm_driver`'s mirror node: the dashboard's angle stream (UDP 8766: ROS takes the port) to `/joint_states`; a
+- [x] the `ros` environment: RoboStack's Lyrical, robostack-test's activation script, post-link setting and RViz fix
+- [x] `arm_description`: the URDF, SRDF and meshes from `cad/robot`, the mesh paths rewritten, the saved limits
+- [x] `arm_driver`'s mirror node: the dashboard's angle stream (UDP 8766: ROS takes the port) to `/joint_states`; a
       joint not homed or offline drawn anyway, with a warning naming it; the jaws at 44 mm
-- [ ] `arm_bringup`: `pixi run mirror` (robot_state_publisher + RViz)
-- [ ] tests on a simulated stream; a CI job for the `ros` environment
+- [x] `arm_bringup`: `pixi run mirror` (robot_state_publisher + RViz) and `pixi run sliders`
+- [x] tests on a simulated stream; a CI job for the `ros` environment; `pixi run check-all`
 - [ ] done when, on the real arm, each joint jogged in the dashboard turns RViz and the Twin the same way to the same
       pose
 

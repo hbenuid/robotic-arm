@@ -1,17 +1,27 @@
-# software/ - one pixi workspace: the robotic_arm package and its dashboard (control/), and the ROS 2 side to come
-# (ros/plan.md). pixi installs conda packages (Python itself; ROS later) and, through its built-in uv, the Python
-# packages from PyPI. One lock, software/pixi.lock. The repo's cad/ is a uv project of its own.
-#   pixi run dashboard                  the dashboard (control/README.md)
-#   pixi run check                      ruff, ty and the tests - all three, as CI runs them
-#   pixi run pytest | ruff check | ty check    each on its own (pytest from control/)
+# software/ - one pixi workspace: the robotic_arm package and its dashboard (control/), and the ROS 2 side (ros/,
+# ros/plan.md). pixi installs conda packages (Python itself, ROS) and, through its built-in uv, the Python packages
+# from PyPI. One lock, software/pixi.lock. The repo's cad/ is a uv project of its own.
+# Two environments, solved together (one solve-group: every package they share is the same version in both):
+#   default   the dashboard and its tests - no ROS
+#     pixi run dashboard                  the dashboard (control/README.md)
+#     pixi run check                      ruff, ty and the tests of control/ - all three, as CI runs them
+#     pixi run pytest | ruff check | ty check control    each on its own (pytest from control/)
+#   ros       default + ROS 2 Lyrical (RoboStack) and the colcon workspace in ros/ (ros/README.md)
+#     pixi run check-all                  the full check: ruff, ty over all of software/, every test
+#     pixi run mirror | sliders           RViz on the dashboard's live angles | on a slider per joint (build first)
+#     pixi run build | clean              colcon build of ros/src | remove ros/build, install, log
 [workspace]
 name = "robotic-arm-software"
 channels = ["conda-forge"]
-platforms = ["osx-arm64", "linux-64"]   # the Mac and the Fedora PC
+# the Mac and the Fedora PC; RoboStack's Mac builds need macOS 14 or later
+platforms = ["linux-64", { name = "osx-arm64-latest", subdir = "osx-arm64", macos = "14" }]
 requires-pixi = ">=0.86.0"              # `./cadtool setup` checks the machine's pixi against it
 
 [dependencies]
 python = "3.14.*"
+# python-can needs wrapt < 2, and ROS pulls wrapt in too (a compiled library: the conda side, by the rule in the root
+# AGENTS.md). Unconstrained, the ROS solve takes wrapt 2.x, which python-can's PyPI install then cannot sit on.
+wrapt = ">=1.10,<2"
 
 [pypi-dependencies]
 # the package, editable: an edit under control/src/ is live at once; its own dependencies (python-can, pyserial) are
@@ -25,12 +35,78 @@ ty = "==0.0.111"
 cmd = "ruff check"
 
 [tasks._ty]
-cmd = "ty check"
+cmd = "ty check control"   # the ROS code needs ROS to be type-checked: `pixi run check-all`
 
 [tasks._pytest]
 cmd = "pytest"
 cwd = "control"
 
 [tasks.check]
-description = "ruff, ty and the tests: all three are clean, keep them clean"
+description = "control/'s ruff, ty and tests: all three are clean, keep them clean"
 depends-on = ["_ruff", "_ty", "_pytest"]
+
+# --- the ROS environment ---------------------------------------------------------------------------------------------
+[feature.ros]
+channels = ["https://prefix.dev/robostack-lyrical"]
+
+[feature.ros.dependencies]
+ros-lyrical-desktop = ">=0.13.0,<0.14"
+ros-lyrical-joint-state-publisher-gui = ">=2.4.3,<3"
+ros-dev-tools = ">=1.0.3,<2"
+compilers = ">=2.0.0,<3"
+cmake = ">=4.5.1,<5"
+pkg-config = ">=0.29.2,<0.30"
+make = ">=4.4.1,<5"
+ninja = ">=1.13.2,<2"
+# colcon's symlinked install of a Python package (arm_driver) runs `setup.py develop --editable`, an option
+# setuptools 80 removed: below 80 it builds
+setuptools = "<80"
+
+# On activation: ROS's own setup (RoboStack's), then the colcon overlay of ros/ once built, and ros2 / colcon tab
+# completion in `pixi shell` (bash or zsh).
+[feature.ros.activation]
+scripts = ["ros/scripts/activate.sh"]
+
+[feature.ros.target.linux.activation.env]
+# RViz's Ogre viewport flashes a black square under fractional display scaling (KDE at 145%): Qt and Ogre disagree on
+# the viewport's pixel size. Qt's high-DPI scaling off fixes it; fonts still follow the system DPI. macOS needs none.
+QT_ENABLE_HIGHDPI_SCALING = "0"
+
+[feature.ros.tasks.build]
+description = "colcon build of ros/src (symlinked: an edit to a launch file or the Python is live without a rebuild)"
+cmd = "colcon build --symlink-install"
+cwd = "ros"
+
+[feature.ros.tasks.clean]
+description = "remove colcon's build, install and log folders"
+cmd = "rm -rf build install log"
+cwd = "ros"
+
+# A launch runs in bash with the overlay sourced: the build before it may have just made the overlay, which this
+# run's activation did not see.
+[feature.ros.tasks.mirror]
+description = "RViz on the dashboard's live angles (start the dashboard too)"
+cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup mirror.launch.py'"
+cwd = "ros"
+depends-on = ["build"]
+
+[feature.ros.tasks.sliders]
+description = "RViz with a slider per joint, bounded by the saved limits - no dashboard, no arm"
+cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup sliders.launch.py'"
+cwd = "ros"
+depends-on = ["build"]
+
+[feature.ros.tasks._ty_all]
+cmd = "ty check"
+
+[feature.ros.tasks._pytest_ros]
+cmd = "pytest"
+cwd = "ros"
+
+[feature.ros.tasks.check-all]
+description = "the full check: ruff, ty over all of software/, control/'s and ros/'s tests"
+depends-on = ["_ruff", "_ty_all", "_pytest", "_pytest_ros"]
+
+[environments]
+default = { solve-group = "software" }
+ros = { features = ["ros"], solve-group = "software" }

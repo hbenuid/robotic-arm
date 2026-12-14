@@ -7,8 +7,9 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
 ## Running
 - This folder is part of `software/`'s pixi workspace (`../pixi.toml`; the package installed editable, the tools
   pinned there, their rules `../ruff.toml` and `../ty.toml`). `pixi run check` runs ruff, ty and the tests; each on
-  its own: `pixi run pytest` here, `pixi run ruff check` and `pixi run ty check` from `software/`. All three are
-  clean, keep them clean. CI runs all three.
+  its own: `pixi run pytest` here, `pixi run ruff check` and `pixi run ty check control` from `software/`. All three
+  are clean, keep them clean. CI runs all three. `pixi run check-all` adds the ROS side, whose nodes stand on this
+  package (`../ros/AGENTS.md`): a change here that they use is checked there too.
 - The one tool is the dashboard: `pixi run dashboard` (finds the CANable; `--fake` for simulated boards that move in
   time). There is no terminal tool, by the user's choice: the dashboard is what they drive the boards with, so new
   tools and fixes go there. After adding or renaming an entry point (`[project.scripts]`),
@@ -95,10 +96,10 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   UDP datagram to 127.0.0.1:`--angles-port` (default `DEFAULT_PORT` 8766, always on; 0 none) - each joint's
   `Bench.share_view`: its angle, its URDF angle by the saved mapping, the encoder reading's receive time
   (`Readout.counts_ns`, python-can's timestamp, `time.time_ns()`'s clock) and homed. It is how another program (the
-  EC518 viewer) watches the arm while the dashboard holds the bus. Keep it one way: the dashboard never reads that
-  socket, nothing it carries can move, home, zero or change a setting, and it never touches the rig (`Rig.touch`), so
-  the page-silence stop still fires (`tests/test_share.py` checks). A change to the datagram's fields bumps
-  `share.VERSION`.
+  EC518 viewer, or ROS's mirror: `software/ros/AGENTS.md`) watches the arm while the dashboard holds the bus. Keep
+  it one way: the dashboard never reads that socket, nothing it carries can move, home, zero or change a setting,
+  and it never touches the rig (`Rig.touch`), so the page-silence stop still fires (`tests/test_share.py` checks). A
+  change to the datagram's fields bumps `share.VERSION` (and `software/ros`'s mirror, which reads it).
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
   ratios, limits and home angles against `cad/lib/params.py` (`tests/test_config.py` checks the imports). What the
   table must match - the joints, the reductions and which way round `gear_ratio` reads (output turns per motor

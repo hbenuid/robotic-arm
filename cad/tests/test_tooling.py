@@ -270,8 +270,10 @@ def test_no_claude_md_hides_the_agents_md():
 def test_every_tracked_name_is_lowercase():
     """On Linux git and the *.step / *.stl rules are case-sensitive, the Mac's filesystem is not: git there runs with
     core.ignorecase=true, so a case-only rename goes unnoticed on the Mac and arrives on Linux as a second file.
-    Every tracked path is lowercase except the README / AGENTS.md docs (root AGENTS.md "Git workflow")."""
+    Every tracked path is lowercase except the README / AGENTS.md docs and CMake's CMakeLists.txt, a name CMake
+    requires exactly (software/ros's ament_cmake packages) (root AGENTS.md "Git workflow")."""
     names = tracked_names()
-    checked = [n.rpartition("/")[0] if n.rpartition("/")[2] in ("README", "README.md", "AGENTS.md") else n for n in names]
+    fixed = ("README", "README.md", "AGENTS.md", "CMakeLists.txt")
+    checked = [n.rpartition("/")[0] if n.rpartition("/")[2] in fixed else n for n in names]
     upper = [n for n, c in zip(names, checked, strict=True) if c != c.lower()]
     assert not upper, f"uppercase in tracked names (rename with git mv -f): {upper}"
