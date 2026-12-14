@@ -1167,8 +1167,11 @@ def test_a_drifted_board_that_never_says_it_came_to_rest_is_stopped_and_judged(b
     assert ramped_stops(sim) == 0 and bench.off_target is None
     board.encoder_offset, board.stuck_off_target = 2048, True   # 2 deg, and at rest it reads 3 with no 2 (wrist_pitch)
     move_with_the_page_on(bench, 8, 30)                  # ends: at rest though the board reads it slowing down
-    assert ramped_stops(sim) == 1                        # the stop that put its status back
+    # the stop that put its status back: the bench ends the move as it queues the stop (_settle_stuck), so the stop
+    # crosses the bus to the board a moment after the move is over
+    wait_until(lambda: ramped_stops(sim) >= 1)
     wait_until(lambda: bench.off_target is not None)
+    assert ramped_stops(sim) == 1                        # one stop, no more
     assert bench.off_target == pytest.approx(2.0)
     assert not board.stuck and board.status == 1
     with pytest.raises(Refused, match="press Set zero"):
