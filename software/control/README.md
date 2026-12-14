@@ -2,8 +2,9 @@
 
 `robotic_arm`, a Python package that drives the arm's MKS SERVO42D boards over CAN, plus its dashboard. It works through
 a CANable (slcan firmware: any OS; candleLight firmware: socketcan on Linux) or python-can's virtual bus for tests.
-It is its own uv project and never depends on the CAD ([`cad/`](../../cad/README.md)). Other projects install it as
-a package (`uv add --editable <path>/software/control`; [`docs/architecture.md`](docs/architecture.md)).
+It runs in `software/`'s pixi workspace (`../pixi.toml`) and never depends on the CAD
+([`cad/`](../../cad/README.md)). Other projects install it as a package (`uv add --editable <path>/software/control`;
+[`docs/architecture.md`](docs/architecture.md)).
 
 It grew out of the BU Robotics Club's Arctos control code. The layer design comes from there; the code is
 rewritten for this arm and checked against the MKS manual V1.0.9 ([`docs/mks_can_protocol.md`](docs/mks_can_protocol.md)).
@@ -21,26 +22,17 @@ which way each joint's encoder counts (`sign`), and which MKS firmware the board
 
 ## Setup
 
-### Windows
-
-1. Clone the repo.
-2. Double-click `software\control\launch_dashboard.bat`. That's it.
-
-The first run installs uv and the project's dependencies (~30 s); every run then opens the dashboard in your
-browser.
-
-### macOS / Linux
-
-Install `uv` (macOS: `brew install uv`; Linux / macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`), then:
+macOS or Linux. Install `pixi` (`curl -fsSL https://pixi.sh/install.sh | sh`, or `brew install pixi` on macOS), then:
 
 ```
 git clone <repo-url>
-cd robotic-arm/software/control
-uv sync
+cd robotic-arm/software
+pixi install
 ```
 
-`uv sync` creates `software/control/.venv/`, installs `python-can`, `pyserial` and the package, and registers the
-`dashboard` command.
+`pixi install` creates `software/.pixi/` with Python, `python-can`, `pyserial`, the package (editable: an edit is
+live at once) and the development tools, as `software/pixi.lock` pins them, and registers the `dashboard` command.
+`pixi run …` works from any folder under `software/`, and installs first if anything changed.
 
 ## Configure the boards and the joint table
 
@@ -77,15 +69,13 @@ may not report more than a few keys held at once). **Move together** gives each 
 arrive together, each with its own smoothing; if one move is refused, nothing moves. STOP stops them all.
 
 ```
-cd software/control
-uv run dashboard                                    # finds the CANable (slcan), opens http://127.0.0.1:8765/
-uv run dashboard --joint elbow_pitch                # the joint to start on (the page can change it)
-uv run dashboard --channel /dev/cu.usbmodem…        # a port of your choice (Linux /dev/ttyACM0, Windows COM3)
-uv run dashboard --interface socketcan --channel can0   # candleLight firmware (Linux; `ip link` sets the bitrate)
-uv run dashboard --fake                             # simulated boards that move in time, no hardware
+cd software
+pixi run dashboard                                    # finds the CANable (slcan), opens http://127.0.0.1:8765/
+pixi run dashboard --joint elbow_pitch                # the joint to start on (the page can change it)
+pixi run dashboard --channel /dev/cu.usbmodem…        # a port of your choice (Linux /dev/ttyACM0)
+pixi run dashboard --interface socketcan --channel can0   # candleLight firmware (Linux; `ip link` sets the bitrate)
+pixi run dashboard --fake                             # simulated boards that move in time, no hardware
 ```
-
-(On Windows, double-clicking `software\control\launch_dashboard.bat` runs `uv run dashboard`.)
 
 The page's middle is the arm in 3D (**the Twin**, below). The **Motor** tab, the first on the right and the one the
 page opens on, shows the active board's readouts live (position, speed, status, enable, stall, the home switch on
@@ -270,7 +260,6 @@ speed run goes on until you cut the motor power.
 ## Layout
 
 ```
-launch_dashboard.bat           Windows double-click: runs the dashboard
 src/robotic_arm/
   config.py                    the joint table, CAN bus defaults, motion defaults
   can_interface.py             layer 1: python-can frames with timestamps
@@ -293,12 +282,14 @@ src/robotic_arm/
 tests/                         pytest, on the virtual bus and the fake boards
 docs/architecture.md           the layers, using the package, the plan for the next layers
 docs/mks_can_protocol.md       the CAN commands, checked against the MKS manual V1.0.9
-pyproject.toml, uv.lock        uv-managed project metadata
+pyproject.toml                 the package's metadata (its tools: ../pixi.toml; their rules: ../ruff.toml, ../ty.toml)
 ```
 
 ## Development
 
-`uv run pytest` runs the tests (no hardware: python-can's virtual bus), `uv run ruff check` lints and
-`uv run ty check` checks the types. The working rules (branches, commit messages, uv only, the hooks, CI) are the
-root [`AGENTS.md`](../../AGENTS.md); this folder's rules are [`AGENTS.md`](AGENTS.md). The git pre-commit hook (ruff
-on the staged files, ty on their project, both projects) is installed per machine by `cad/cadtool setup`.
+`pixi run check` runs all three checks: ruff lints, ty checks the types, and pytest runs the tests (no hardware:
+python-can's virtual bus). Each on its own: `pixi run pytest` here, `pixi run ruff check` and `pixi run ty check`
+from `software/`. The working rules (branches, commit messages, pixi and uv, the hooks, CI) are the root
+[`AGENTS.md`](../../AGENTS.md); this folder's rules are [`AGENTS.md`](AGENTS.md). The git pre-commit hook (ruff on
+the staged files, ty on their project, both projects) is installed per machine by `cad/cadtool setup`, which also
+checks the machine's pixi.

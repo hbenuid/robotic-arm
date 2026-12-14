@@ -1,6 +1,7 @@
-# CI: a clean clone on fresh Linux runners - lint and type-check both uv projects, both test suites, and build the
-# arm from the committed inputs only (no ~/.cache/cad, no raw SolidWorks exports, no generated STEPs). It checks and
-# never writes: no hash gate (STEP bytes differ per machine), no snapshots, no commits. Manual only: Actions tab -> CI
+# CI: a clean clone on fresh Linux runners - lint and type-check both projects (cad/ on uv, software/ on pixi), both
+# test suites, and build the arm from the committed inputs only (no ~/.cache/cad, no raw SolidWorks exports, no
+# generated STEPs). It checks and never writes: no hash gate (STEP bytes differ per machine), no snapshots, no commits.
+# Manual only: Actions tab -> CI
 # -> Run workflow, or `gh workflow run ci.yml --ref <branch>` - when to run it: root AGENTS.md "CI".
 # The jobs run side by side, each on a runner of its own (a public repo's ubuntu-24.04: 4 vCPUs, 16 GB): the run takes
 # as long as its slowest job - one of the slow lane's parts or the arm build - not their sum. A CAD job starts a
@@ -31,14 +32,22 @@ jobs:
         with:
           cache-python: true
 
+      # software/'s pixi environment, cached between runs (the user's choice: cad/'s jobs stay cold). A branch's run
+      # restores what an earlier run of the same branch saved; CI never runs on main, so a branch's first run is cold.
+      - uses: prefix-dev/setup-pixi@v0.11.3  # exact tags, like setup-uv's
+        with:
+          pixi-version: v0.86.0  # software/pixi.toml's requires-pixi: the oldest pixi a machine may run
+          manifest-path: software/pixi.toml
+          locked: true           # a pixi.lock that no longer matches pixi.toml fails here
+          cache: true
+
       # the tests run on python-can's virtual bus and simulated boards: no CAN hardware on a runner
-      - name: Motor control - sync, lint, types, tests
-        working-directory: software/control
+      - name: Software - lint, types, tests
+        working-directory: software
         run: |
-          uv sync --frozen
-          uv run --frozen ruff check
-          uv run --frozen ty check
-          uv run --frozen pytest -p no:cacheprovider
+          pixi run --locked ruff check
+          pixi run --locked ty check
+          cd control && pixi run --locked pytest -p no:cacheprovider
 
       - name: CAD - sync + OCP kernel check
         working-directory: cad

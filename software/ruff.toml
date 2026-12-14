@@ -1,0 +1,20 @@
+# ruff for all of software/ (control/, and ros/ to come): `pixi run ruff check` from software/. Lint only;
+# `ruff format` is not adopted. The repo's cad/ has its own rules ([tool.ruff] in cad/pyproject.toml, `./cadtool lint`).
+
+# The oldest Python the package supports (control/pyproject.toml's requires-python), which the pyupgrade rules (UP)
+# read: a ruff.toml does not read it from a pyproject.toml.
+target-version = "py313"
+# Where software/'s own packages live, so the import sorting (I) files `robotic_arm` as first-party, not third-party.
+src = ["control", "control/src"]
+
+[lint]
+# ruff's default rule set (fixed by the locked ruff version; a ruff bump may add rules) plus the commonly used
+# families in full: pycodestyle errors, pyflakes, isort, pyupgrade, bugbear, simplify.
+extend-select = ["E", "F", "I", "UP", "B", "SIM"]
+# F401 is reported, never auto-removed: fix-on-save (VS Code) would delete an import typed before its first use.
+unfixable = ["F401"]
+ignore = [
+    "E501",    # line length: no formatter, long lines are house style
+    "E741",    # ambiguous names (l / I / O): allowed where they are the domain's own symbols
+    "SIM300",  # "yoda" flips `x <= LIMIT`: it takes any UPPER_CASE name for a constant; the asserts read value-first
+]

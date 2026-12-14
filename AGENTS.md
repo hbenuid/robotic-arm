@@ -3,10 +3,10 @@
 A six-joint desktop robot arm with a parallel gripper: its CAD, and the software that drives its MKS SERVO42D stepper
 motors over CAN (a CANable USB adapter: slcan on macOS, Linux and Windows, or socketcan on Linux).
 
-The repo splits CAD from everything else: `cad/` (the build123d CAD, its own uv project) and `software/` —
-`software/control/` (the `robotic_arm` motor-control package and its dashboard, its own uv project) and
-`software/firmware/` (microcontroller firmware). The root holds only repo-wide files (docs, `.github/`, `.githooks/`,
-`.claude/`, git config, the VS Code workspace).
+The repo splits CAD from everything else: `cad/` (the build123d CAD, its own uv project) and `software/` (one pixi
+workspace, `software/pixi.toml`) — `software/control/` (the `robotic_arm` motor-control package and its dashboard),
+`software/ros/` (the ROS 2 port, under way) and `software/firmware/` (microcontroller firmware). The root holds only
+repo-wide files (docs, `.github/`, `.githooks/`, `.claude/`, git config, the VS Code workspace).
 
 The CAD is the main work. `software/control/` is the one home of the arm's software: other projects install it as a
 package (`uv add --editable <path>/software/control`), and its layers past the arm's basic commands (inverse
@@ -23,7 +23,8 @@ at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both
   with the user and other sessions: it stays on `main`, clean). Before the first edit:
   `git worktree add .claude/worktrees/<topic> -b <branch> origin/main` (git-ignored), then Claude Code's EnterWorktree
   with that path. The new branch tracks `origin/main`: `git branch --unset-upstream`, and push it with
-  `git push -u origin <branch>`. A worktree gets its own `cad/.venv` (`./cadtool setup` in its `cad/`) and has no
+  `git push -u origin <branch>`. A worktree gets its own `software/.pixi/` (`pixi install` in its `software/`, or the
+  first `pixi run` there) and its own `cad/.venv` (`./cadtool setup` in its `cad/`), and has no
   generated STEPs (Recipe C's "before" hashes: `cad/AGENTS.md`); it builds on the machine's one cad server, in workers
   of its own venv (`./cadtool stop` in its `cad/` before the worktree goes - only `--device` stops the server, for
   every session); the git hooks and `~/.cache/cad` are shared. In a
@@ -73,35 +74,41 @@ the user hands over is read where the user put it — never moved, renamed or co
 folder is made for it outside the repo — and goes through Recipe E in `cad/reference/AGENTS.md`.
 
 ## Toolchain
-- Always use `uv` — never `pip install` directly. `uv add <pkg>` for new deps;
-  commit `pyproject.toml` and `uv.lock`. The motor-control project is `software/control/`: run its uv
-  commands there (the repo root is no uv project).
-- Lint with ruff (a locked dev dependency in both uv projects, config in each `pyproject.toml` `[tool.ruff]`:
+- One package manager per area, never `pip install` directly. **`cad/` is a uv project**: `uv add <pkg>` for new
+  deps, commit `pyproject.toml` and `uv.lock`, run its commands in `cad/` (`./cadtool`). **`software/` is a pixi
+  workspace** (`software/pixi.toml`, one lock `software/pixi.lock`): `pixi add --pypi <pkg>` for a Python package,
+  commit both files, `pixi run …` anywhere under `software/`. ROS needs pixi: it is C++ and system libraries only
+  conda packages carry. Inside it, Python packages come from PyPI (`[pypi-dependencies]`, installed by pixi's built-in
+  uv - the user's rule), conda only for what PyPI does not carry (Python itself, ROS) and for the compiled libraries
+  ROS also uses (numpy, OpenCV: a PyPI copy breaks ROS's own packages). The repo root is neither.
+- Lint with ruff (a locked dev dependency in both projects, at the same version - `software/pixi.toml` pins
+  `cad/uv.lock`'s, bumped together; the rules in `cad/pyproject.toml` `[tool.ruff]` and `software/ruff.toml`:
   ruff's default set + `E F I UP B SIM` in full, the ignores commented):
-  `uv run ruff check` in `software/control/`, `./cadtool lint` in `cad/`. Both are clean; keep them clean.
+  `pixi run ruff check` in `software/`, `./cadtool lint` in `cad/`. Both are clean; keep them clean.
   Every `zip()` takes `strict=` (`B905`): `True` where the inputs must pair up — a length mismatch raises instead of
   silently truncating —, `False` only where a mismatch is expected and handled.
   Lint only — `ruff format` is not adopted (it would re-flow `cad/`'s hand-aligned tables).
   It runs by itself at three points: a Claude Code PostToolUse hook (`.claude/hooks/ruff-check.sh`) reports
-  findings on every `.py` file Claude edits in either uv project — fix them in the same turn. It is registered
+  findings on every `.py` file Claude edits in either project — fix them in the same turn. It is registered
   twice, in `.claude/settings.json` AND `cad/.claude/settings.json`: a session reads the shared settings file of the
   directory it starts in only (not inherited like AGENTS.md), so the cad/ file is a copy of the root one (edit the
   root one, copy it; `cad/tests/test_tooling.py` checks);
   the git pre-commit hook (`.githooks/pre-commit`, installed per machine by `./cadtool setup`) blocks a commit
   with findings in the staged files; VS Code fixes / sorts imports on save (workspace settings, Ruff extension).
   `F401` is never auto-fixed (`unfixable`): an import written before its first use must survive a save.
-- Type-check with ty (Astral's checker, a locked dev dependency in both uv projects beside ruff; config in each
-  `pyproject.toml` `[tool.ty]`, a warning failing the check like an error): `uv run ty check` in `software/control/`,
-  and `./cadtool lint` in `cad/` runs it after ruff. Both are clean; keep them clean. Type hints stay optional - ty
-  infers the rest. A finding is fixed in the code; a wrong one (a library typed looser than it runs) gets
-  `# ty: ignore[<rule>]` with its reason on the line - ty reports one that is no longer needed. `software/control/`
-  keeps every rule on; `cad/`'s `[tool.ty]` says what it turns off and why (the optional config blocks, OCP, the cad
-  library's `@step`). It runs at the same points as ruff: a second PostToolUse hook (`.claude/hooks/ty-check.sh`, the
-  edited file only - registered in both settings files), the pre-commit hook (the whole project of every staged
-  `.py` file: a change can break another file's types), CI, and VS Code - ty's extension (`astral-sh.ty`, a workspace
-  recommendation) is the editor's language server: completions, hover, go-to-definition and the errors, Pylance
-  switched off (`python.languageServer` `None` in the workspace settings). ty is beta: a bump (`uv lock --upgrade`
-  takes it with the rest) can report new findings - fix them on the bump's branch.
+- Type-check with ty (Astral's checker, a locked dev dependency in both projects beside ruff, pinned alike; the rules
+  in `cad/pyproject.toml` `[tool.ty]` and `software/ty.toml`, a warning failing the check like an error):
+  `pixi run ty check` in `software/`, and `./cadtool lint` in `cad/` runs it after ruff. Both are clean; keep them
+  clean. Type hints stay optional - ty infers the rest. A finding is fixed in the code; a wrong one (a library typed
+  looser than it runs) gets `# ty: ignore[<rule>]` with its reason on the line - ty reports one that is no longer
+  needed. `software/` keeps every rule on; `cad/`'s `[tool.ty]` says what it turns off and why (the optional config
+  blocks, OCP, the cad library's `@step`). It runs at the same points as ruff: a second PostToolUse hook
+  (`.claude/hooks/ty-check.sh`, the edited file only - registered in both settings files), the pre-commit hook (the
+  whole project of every staged `.py` file: a change can break another file's types), CI, and VS Code - ty's
+  extension (`astral-sh.ty`, a workspace recommendation) is the editor's language server: completions, hover,
+  go-to-definition and the errors, Pylance switched off (`python.languageServer` `None` in the workspace settings). A
+  bump (`uv lock --upgrade` in `cad/` takes it with the rest; the pins in `software/pixi.toml` follow) can report new
+  findings - fix them on the bump's branch.
 
 ## CI (GitHub Actions)
 `.github/workflows/ci.yml` runs **only by hand** (Actions tab → CI → Run workflow, or
@@ -119,8 +126,9 @@ noted on the pull request (`gh pr comment <n>`). Suggest it then; never trigger 
 status (`gh run view <id> --json status,conclusion`): a running job's step list stays empty until it ends. A "Build the
 arm" failure `build of <part>.py finished without a source result` on a part the branch does not touch was a
 cold-build race, seen once: read the log, re-run the failed job once (`gh run rerun <id> --failed`) and say so on the
-PR. It checks and never writes (no hash gate, no snapshots, no commits). The runners are a third machine (x86_64
-Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
+PR. It checks and never writes (no hash gate, no snapshots, no commits). One thing is not cold: `software/`'s pixi
+environment is cached between runs of the same branch (the user's choice; `cad/`'s jobs stay cold). The runners are a
+third machine (x86_64 Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" holds for them too.
 
 ## Software (`software/`)
 - The arm's saved settings - each joint's limits and home angle (set on the real arm: the CAD's cap nothing),
@@ -128,20 +136,23 @@ Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" hol
   `software/control/src/robotic_arm/arm_settings.json`, the values every program that drives the arm uses. The
   dashboard writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
   a branch and a pull request.
-- `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its dashboard, its own uv project; its tests
-  run on python-can's virtual bus and simulated boards (`uv run pytest` there), never on the arm. Its rules — the
+- `software/` is one pixi workspace (`software/pixi.toml`): `pixi install` there once per checkout and worktree
+  (each has its own `.pixi/`, linked from pixi's shared cache), then `pixi run dashboard`, `pixi run check` (ruff, ty
+  and the tests), or a tool by its own name (`pixi run pytest` in `software/control/`). `./cadtool setup` checks the
+  machine's pixi against `requires-pixi`.
+- `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its dashboard, installed editable in that
+  workspace; its `pyproject.toml` holds the package's own metadata only, which other projects install it by. Its tests
+  run on python-can's virtual bus and simulated boards, never on the arm. Its rules — the
   layers, what other projects rely on, `config.py`'s link to the CAD, the MKS manual the bytes follow — are
   `software/control/AGENTS.md`, which loads when you work there; setup and use are its `README.md`.
-- `software/firmware/` holds all firmware, one subfolder per board, part of neither uv project
+- `software/firmware/` holds all firmware, one subfolder per board, no part of the Python projects
   (`software/firmware/README.md`).
-- The arm is being ported to ROS 2 (`software/` on pixi, then `software/ros/`): `software/ros/plan.md` holds the
-  user's choices for it and what is built so far. A branch that builds a step ticks its boxes there; until step 0 is
-  merged, `software/control/` is the uv project described above.
+- The arm is being ported to ROS 2 (`software/ros/`): `software/ros/plan.md` holds the user's choices for it and
+  what is built so far. A branch that builds a step ticks its boxes there.
 
 ## CAD (`cad/`)
-- `cad/` is a **separate uv project** (Python 3.14, build123d) — the motor-control
-  project (`software/control/`) never depends on it, and `software/control/launch_dashboard.bat` never installs it.
-  Never run CAD code with the motor-control venv.
+- `cad/` is a **separate uv project** (Python 3.14, build123d) — the software (`software/`) never depends on it, and
+  its pixi workspace never installs it. Never run CAD code with `software/`'s environment.
 - Work from `cad/` via `./cadtool …` (`./cadtool help` lists the commands). Start at `cad/AGENTS.md` — the map and the
   rules for every folder; each folder's own AGENTS.md (`parts/`, `assemblies/`, `robot/`, `lib/`, `tests/`, `tools/`,
   `reference/`, `vendor/`) loads when you work there.
