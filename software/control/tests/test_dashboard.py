@@ -1337,6 +1337,7 @@ def test_the_home_angle_saves_at_once_and_renames_every_angle(channel, sim, tmp_
         view = b.limit_view()
         assert (view["home"], view["home_set"]) == (9.0, True)
         assert (view["min"], view["max"], view["preset"]) == pytest.approx((-51.0, 109.0, -11.0), abs=0.01)
+        wait_until(lambda: not b._moving())              # the homing's end can come before the status poll reads stopped
         assert b.set_reference(25.0).startswith("elbow_pitch is at 25° now: home angle saved: ")   # Setup's Joint is at
         h, lo, hi, preset = saved()                      # the joint sits at the switch's middle: home ~25, +16 for all
         assert (h, lo, hi, preset) == pytest.approx((25.0, -35.0, 125.0, 5.0), abs=0.1)

@@ -152,7 +152,7 @@ jobs:
           cache: true
 
       # the colcon build of ros/src, then ruff and ty over all of software/ and control/'s and ros/'s tests - MoveIt
-      # on the fake arm among them, headless (no RViz: a runner has no screen)
+      # on the fake arm and on the MuJoCo sim among them, headless (no RViz, no MuJoCo viewer: a runner has no screen)
       - name: ROS - build and the full check
         working-directory: software
         run: pixi run --locked check-all

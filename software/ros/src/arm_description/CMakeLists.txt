@@ -34,5 +34,7 @@ add_custom_target(arm_description_files ALL DEPENDS "${URDF_OUT}" "${SRDF_OUT}")
 install(FILES "${URDF_OUT}" DESTINATION share/${PROJECT_NAME}/urdf)
 install(FILES "${SRDF_OUT}" DESTINATION share/${PROJECT_NAME}/srdf)
 install(DIRECTORY "${CAD_ROBOT}/meshes" "${CAD_ROBOT}/collision" DESTINATION share/${PROJECT_NAME})   # linked
+# MuJoCo's model as committed (its revolute joints unlimited: nothing to rewrite), beside the meshes it names
+install(FILES "${CAD_ROBOT}/arm.xml" DESTINATION share/${PROJECT_NAME})
 
 ament_package()

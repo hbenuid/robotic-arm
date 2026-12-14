@@ -1,4 +1,4 @@
-# robot/ — the robot description (URDF / SRDF / SDF)
+# robot/ — the robot description (URDF / SRDF / SDF / MJCF)
 
 Loads when you work in `robot/`. After any change here: Recipe C steps 7–9 (`cad/AGENTS.md`).
 
@@ -13,15 +13,25 @@ robot/
 ├── arm.urdf           # SOURCE OF TRUTH (hand-edited ledger + numbers from tools/robot/derive.py)
 ├── arm.srdf           # MoveIt2 semantics: chain base_link->tool0, gripper group, home/open/closed states
 ├── arm.sdf            # model-level SDF 1.12 derived from the URDF
+├── arm.xml            # MuJoCo's model (MJCF) of the same links, joints, inertials, meshes and pieces
 └── markers.json       # the motion-capture balls glued on the arm, each in its URDF link's frame (Tracker balls, below)
 ```
 
 ## Robot description
 - `robot/arm.urdf` is the **source of truth** (hand-authored XML, ledger comment on top);
-  `arm.srdf` pairs by colocation + robot name; `arm.sdf` is derived from the URDF. Never build a
-  Python generator for them - `tools/robot/derive.py --urdf-draft/--sdf-draft` only prints scaffolding
-  to copy numbers from, and `--check` (run by `tests/test_robot.py`) catches drift - of the joints in both files and
-  of the URDF's inertials, never of the SDF's (`cad/AGENTS.md` Recipe C step 7).
+  `arm.srdf` pairs by colocation + robot name; `arm.sdf` and `arm.xml` (MuJoCo's) are derived from the same frames and
+  CAD. Never build a Python generator for them - `tools/robot/derive.py --urdf-draft/--sdf-draft/--mjcf-draft` only
+  prints scaffolding to copy numbers from, and `--check` (run by `tests/test_robot.py`) catches drift - of the joints
+  in all three files, of the URDF's and `arm.xml`'s inertials (never the SDF's) and of `arm.xml`'s meshes and pieces
+  (`cad/AGENTS.md` Recipe C step 7).
+- `arm.xml` is the arm for MuJoCo (`software/ros`'s sim, the user's choice of simulator): `base_link` welded to the
+  world, each link a body at its joint's frame, its inertial, its visual mesh (drawn, never colliding) and its
+  collision pieces (MuJoCo collides convex shapes only), `tool0` a site; the jaws' slides keep their travel and
+  `jaw_b` follows `jaw_a` by an equality (the URDF's mimic); the joined neighbours never collide (a contact exclude
+  each, the SRDF's disabled pairs - MuJoCo skips a child and its parent by itself, but not under a body welded to
+  the world). The revolute joints have no range: the arm's limits are its saved ones, which the software keeps, and
+  the parts' own contacts are its hard stops. No actuators, options or table: the sim adds those
+  (`software/ros/AGENTS.md`).
 - `robot/frames.py` is the kinematic SSOT: `LINKS` (occurrence keys per rigid link; a designed-module
   key may carry a `:<body>` suffix — `cycloidal_drive#1:stator` / `:rotor` from
   `assemblies/cycloidal_drive.py BODIES`, expanded by `_occurrences.world_rows`) and `JOINTS` (axis
@@ -47,7 +57,8 @@ robot/
 - **Collision is each link's convex pieces**, `collision/<link>_<n>.stl` (the user's choice of CoACD's coarse pieces
   over one hull per link, finer pieces or decimated meshes): `tools/robot/export_collision_pieces.py` decomposes the
   link's committed mesh (`THRESHOLD`, a fixed `SEED`), and every link's `<collision>` elements in `arm.urdf` and
-  `arm.sdf` are exactly its pieces, in order - copied from the tool's `--urdf` / `--sdf`. MoveIt checks plans against
+  `arm.sdf` are exactly its pieces, in order - copied from the tool's `--urdf` / `--sdf` -, and so are its collision
+  meshes and geoms in `arm.xml` (copied from `derive.py --mjcf-draft`). MoveIt checks plans against
   them and MuJoCo collides them (it takes convex shapes only), so `tests/test_robot.py` holds every piece convex and
   every corner of the link's mesh inside its pieces: a link change that re-exports the mesh re-exports its pieces too
   (Recipe C step 8), never hand-edited.
@@ -62,8 +73,9 @@ robot/
   against `config.JOINTS` and that every mesh it names is there). A change here shows in the Twin at its next start.
   ROS reads them too, through copies written at build: `software/ros`'s `arm_description` turns `arm.urdf` into the
   ROS description (package:// mesh and piece paths, the saved limits) and `arm.srdf` into ROS's (its "home" out, the
-  arm's "homed" in), and installs both with the meshes and the collision pieces (`software/ros/AGENTS.md`) - a
-  change here reaches RViz and MoveIt at their next start; nothing there is edited. MoveIt checks every pair of links
+  arm's "homed" in), and installs both with the meshes, the collision pieces and `arm.xml` as committed
+  (`software/ros/AGENTS.md`) - a change here reaches RViz, MoveIt and the MuJoCo sim at their next start; nothing
+  there is edited. MoveIt checks every pair of links
   but the SRDF's disabled ones, so a pair added there is a pair MoveIt stops checking.
   The arm's angles are not the URDF's: each joint's `urdf_offset_deg` and `urdf_direction` in
   `software/control/src/robotic_arm/arm_settings.json` map them (measured on the arm), so a change to a joint's
@@ -159,7 +171,7 @@ joints' motors are mounted occurrences (`lib/mounts.py`, `assemblies/AGENTS.md`)
 ## Commands
 ```bash
 ./cadtool python tools/robot/derive.py                 # joint origins + link inertials (m, kg, rad)
-./cadtool python tools/robot/derive.py --check robot/arm.urdf robot/arm.sdf   # files vs CAD (tests run this)
+./cadtool python tools/robot/derive.py --check robot/arm.urdf robot/arm.sdf robot/arm.xml   # files vs CAD (tests run this)
 ./cadtool python tools/robot/export_link_meshes.py --links <link> ...   # the meshes of the links a change touched (Recipe C step 8)
 ./cadtool python tools/robot/export_collision_pieces.py --links <link> ...   # then their collision pieces (a minute or so a link)
 ./cadtool python tools/robot/export_collision_pieces.py --urdf --links <link> ...   # the <collision> elements to copy (--sdf alike)

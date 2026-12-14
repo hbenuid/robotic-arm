@@ -1,5 +1,5 @@
-"""The robot description (robot/frames.py, robot/links/*, robot/meshes/*, robot/arm.{urdf,srdf,sdf})
-stays consistent with the CAD and with itself."""
+"""The robot description (robot/frames.py, robot/links/*, robot/meshes/*, robot/collision/*,
+robot/arm.{urdf,srdf,sdf,xml}) stays consistent with the CAD and with itself."""
 import functools
 import importlib
 import importlib.util
@@ -27,6 +27,7 @@ from tools.robot import derive as RF
 CAD_DIR = pathlib.Path(__file__).resolve().parent.parent
 ROBOT_DIR = CAD_DIR / "robot"
 URDF, SRDF, SDF = ROBOT_DIR / "arm.urdf", ROBOT_DIR / "arm.srdf", ROBOT_DIR / "arm.sdf"
+MJCF = ROBOT_DIR / "arm.xml"
 PHYSICAL_LINKS = [l for l in F.LINK_ORDER if F.LINKS[l]]
 _link_inertial = functools.cache(RF.link_inertial)
 
@@ -205,6 +206,10 @@ def test_urdf_srdf_sdf_are_consistent():
     assert ulinks == set(F.LINK_ORDER) and ujoints == {j.name for j in F.JOINTS}
     assert {l.get("name") for l in sdf.findall("link")} == ulinks
     assert {j.get("name") for j in sdf.findall("joint")} == ujoints
+    mjcf = ET.parse(MJCF).getroot()   # MuJoCo's: a body per physical link, a site per frame-only one, the moving joints
+    assert mjcf.get("model") == F.ROBOT_NAME
+    assert {b.get("name") for b in mjcf.iter("body")} | {s.get("name") for s in mjcf.iter("site")} == ulinks
+    assert {j.get("name") for j in mjcf.find("worldbody").iter("joint")} == {j.name for j in F.JOINTS if j.type != "fixed"}
     for el in srdf.iter():
         if el.tag in ("joint", "passive_joint") and el.get("name"):
             assert el.get("name") in ujoints, el.get("name")
@@ -422,9 +427,10 @@ def test_link_masses_add_up(inertials_from_shared_parts):
 
 
 @pytest.mark.slow
-def test_urdf_and_sdf_match_the_frames_and_cad(inertials_from_shared_parts):
+def test_urdf_sdf_and_mjcf_match_the_frames_and_cad(inertials_from_shared_parts):
     assert RF.check_urdf(URDF) == []
     assert RF.check_sdf(SDF) == []
+    assert RF.check_mjcf(MJCF) == []
 
 
 @pytest.mark.slow

@@ -3,7 +3,8 @@
 <package format="3">
   <name>arm_driver</name>
   <version>0.1.0</version>
-  <description>The arm's ROS nodes on robotic_arm (software/control): the mirror of the dashboard's live angles</description>
+  <description>The arm's ROS nodes on robotic_arm (software/control): the mirror of the dashboard's live angles, the
+    planning scene, the MuJoCo sim</description>
   <maintainer email="202489025+hbenuid@users.noreply.github.com">hbenuid</maintainer>
   <!-- the repo has no license file -->
   <license>none</license>
@@ -16,6 +17,9 @@
   <exec_depend>moveit_msgs</exec_depend>
   <exec_depend>shape_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>builtin_interfaces</exec_depend>
+  <!-- MuJoCo and its Python bindings come from the pixi environment (conda-forge's mujoco, software/pixi.toml) -->
 
   <export>
     <build_type>ament_python</build_type>

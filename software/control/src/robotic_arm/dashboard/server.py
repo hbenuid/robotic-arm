@@ -418,8 +418,6 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Live joint angles: UDP 127.0.0.1:{args.angles_port}, {round(1 / share.SHARE_S)} a second (one way: "
               "for another program to read; nothing comes back through it)")
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Dashboard: {url}   (Ctrl+C stops every moving motor and quits)", flush=True)
-
     closing = False
 
     def on_terminate(_signum: int, _frame: object) -> None:
@@ -432,12 +430,15 @@ def main(argv: list[str] | None = None) -> None:
         closing = True
         raise KeyboardInterrupt
 
-    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), on_terminate)
-    if not args.no_browser:
-        webbrowser.open(url)
     try:
+        # the quit handling first, inside this block, then the ready line: a quit signal sent as soon as that line
+        # shows (a script's, a test's) must still stop the motors and close the bus below, not kill the process
+        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), on_terminate)
+        print(f"Dashboard: {url}   (Ctrl+C stops every moving motor and quits)", flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
         server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         print("\nStopping ...")

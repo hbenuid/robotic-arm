@@ -69,6 +69,12 @@ ninja = ">=1.13.2,<2"
 # setuptools 80 removed: below 80 it builds
 setuptools = "<80"
 
+# the MuJoCo sim (the user's choice of simulator): MuJoCo's Python package, its type stubs and macOS's `mjpython`,
+# from PyPI - ROS uses no MuJoCo of its own; arm_driver's sim node drives it (RoboStack's mujoco_ros2_control is built
+# for Linux only)
+[feature.ros.pypi-dependencies]
+mujoco = ">=4.1.0,<5"
+
 # On activation: ROS's own setup (RoboStack's), then the colcon overlay of ros/ once built, and ros2 / colcon tab
 # completion in `pixi shell` (bash or zsh).
 [feature.ros.activation]
@@ -106,6 +112,12 @@ depends-on = ["build"]
 [feature.ros.tasks.moveit-fake]
 description = "MoveIt on the fake arm (mock hardware, from the homed pose): drag the gripper in RViz, Plan, Execute"
 cmd = "bash -c '. install/setup.bash && ros2 launch arm_moveit_config moveit_fake.launch.py'"
+cwd = "ros"
+depends-on = ["build"]
+
+[feature.ros.tasks.sim]
+description = "MoveIt on the MuJoCo sim (from the homed pose): MuJoCo's viewer and RViz - drag the gripper, Plan, Execute"
+cmd = "bash -c '. install/setup.bash && ros2 launch arm_moveit_config moveit_sim.launch.py'"
 cwd = "ros"
 depends-on = ["build"]
 

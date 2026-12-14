@@ -12,6 +12,11 @@ python-version = "3.13"
 # activation sets PYTHONPATH, which ty reads as plain search paths and so never follows that install's .pth file.
 extra-paths = ["control/src", "ros/src/arm_driver"]
 
+[analysis]
+# MuJoCo's Python package is compiled bindings with no type stubs (PyPI's and conda-forge's alike): ty can see none of
+# their names, so every one reads as unknown (Any) rather than missing
+replace-imports-with-any = ["mujoco", "mujoco.*"]
+
 [src]
 # colcon's output (ros/build, ros/install) holds copies and links of the same code
 exclude = ["ros/build", "ros/install", "ros/log"]
