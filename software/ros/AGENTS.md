@@ -64,7 +64,10 @@ that builds it, and rewrite a choice there when the user changes it.
   `arm_controller/follow_joint_trajectory` (the trajectory cubic between MoveIt's points), MuJoCo's viewer; the arm
   from the "homed" pose, the jaws held open. Its servos are stiff (`SERVO_HZ` at each joint's inertia, the target's
   velocity fed forward) and have no torque limit - the URDF's efforts are estimates, at which the shoulder could not
-  hold even the homed pose (`cad/docs/open_issues.md`). `test_physics.py` holds it to what it bends under gravity.
+  hold even the homed pose (`cad/docs/open_issues.md`). `test_physics.py` holds it to what it bends under gravity;
+  `test_sim_node.py` runs the node in-process, its window a stand-in - a move to its end, a cancel, a refused joint,
+  and the sim closing mid-move, which must abort the move (a window closed mid-move once left the node waiting on a
+  move its stopped physics could never finish, and the launch with it).
 - **arm_moveit_config** (ament_cmake, written by hand - not the Setup Assistant's GUI): MoveIt for the arm group
   (`base_link` -> `tool0`). `config/kinematics.yaml` is pick_ik (the user's choice; TRAC-IK the fallback, one block),
   OMPL plans. `scripts/make_moveit_files.py` writes at build `joint_limits.yaml` - each joint's saved normal speed

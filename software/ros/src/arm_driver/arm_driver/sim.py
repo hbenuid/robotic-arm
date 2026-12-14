@@ -10,11 +10,12 @@ boards.
 The physics keeps to the clock beside ROS (it falls behind only past MAX_BEHIND_S - a slow machine, a held window -
 and then skips the backlog); viewer:=false runs it with no window. On macOS MuJoCo's viewer needs MuJoCo's own
 launcher, `mjpython`, which the launch file puts in front of this node. Closing the viewer ends the node, and the
-launch with it.
+launch with it; a move still running then is aborted (the physics that would finish it has stopped).
 """
 
 from __future__ import annotations
 
+import contextlib
 import signal
 import threading
 import time
@@ -39,6 +40,7 @@ FEEDBACK_S = 0.05           # a running goal's feedback, and how often it is che
 GOAL_TOLERANCE_RAD = 0.01   # a joint this near its last point is there, unless the goal names its own tolerance
 GOAL_TIME_S = 1.0           # how long past the trajectory's end it may take to get there, unless the goal says
 MAX_BEHIND_S = 0.1          # the physics further behind the clock than this skips the backlog
+SHUTDOWN_S = 5.0            # how long closing waits for the action's threads (a running move ends in FEEDBACK_S)
 
 
 def seconds(duration: Duration) -> float:
@@ -54,6 +56,7 @@ class SimNode(Node):
         self.sim = physics.Sim(share / "arm.xml", angles.named_pose(srdf, "homed") | angles.open_jaws(urdf, srdf))
         self.lock = threading.Lock()           # the physics, between the stepping loop and the action's threads
         self.running: ServerGoalHandle | None = None
+        self.closing = threading.Event()       # the physics has stopped: no move can finish any more
         self.publisher = self.create_publisher(JointState, "joint_states", 10)
         self.server = ActionServer(self, FollowJointTrajectory, ACTION, execute_callback=self.execute,
                                    goal_callback=self.check_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
@@ -63,7 +66,15 @@ class SimNode(Node):
     # --- the physics, in real time ------------------------------------------------------------------------------
     def run(self, viewer=None) -> None:
         """Step the physics with the clock and publish the joints, STATE_HZ a second, until ROS shuts down or the
-        viewer closes."""
+        viewer closes; then a running move is aborted."""
+        try:
+            self._run(viewer)
+        finally:
+            self.closing.set()
+        if viewer is not None and not viewer.is_running():
+            self.get_logger().info("MuJoCo's window closed: the sim ends")
+
+    def _run(self, viewer) -> None:
         period = 1.0 / STATE_HZ
         wall0, sim0 = time.monotonic(), self.sim.time
         tick = wall0
@@ -97,7 +108,8 @@ class SimNode(Node):
 
     def execute(self, handle: ServerGoalHandle) -> FollowJointTrajectory.Result:
         """Run the goal's trajectory from now (a newer goal takes over from it), then wait for every joint to reach its
-        last point: success there, failure when one is not within the goal's time past the end."""
+        last point: success there, failure when one is not within the goal's time past the end. A cancel stops the arm
+        where the trajectory stands; the sim closing aborts the goal."""
         request: FollowJointTrajectory.Goal = handle.request
         names = list(request.trajectory.joint_names)
         points = request.trajectory.points
@@ -130,10 +142,18 @@ class SimNode(Node):
                     result.error_string = "a newer trajectory took over"
                     handle.abort()
                     return result
-                if handle.is_cancel_requested or not rclpy.ok():
+                if handle.is_cancel_requested:
                     self.sim.hold({})      # stop where the trajectory stands now
                     self.running = None
                     handle.canceled()
+                    return result
+                if self.closing.is_set() or not rclpy.ok():
+                    self.running = None
+                    result.error_code = FollowJointTrajectory.Result.INVALID_GOAL   # no code fits: the string says
+                    result.error_string = "the sim closed before the move ended"
+                    # after Ctrl+C ROS's context is gone, and with it anyone to tell: the goal ends all the same
+                    with contextlib.suppress(Exception):
+                        handle.abort()
                     return result
                 elapsed, now = self.sim.elapsed(), self.sim.positions()
             desired, _ = trajectory.at(elapsed)
@@ -196,8 +216,8 @@ def main(args: list[str] | None = None) -> None:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         if viewer is not None:
             viewer.close()
-        if executor is not None:
-            executor.shutdown()
+        if executor is not None and not executor.shutdown(timeout_sec=SHUTDOWN_S) and node is not None:
+            node.get_logger().warning(f"the action's threads did not end in {SHUTDOWN_S:g} s")
         if node is not None:
             node.destroy_node()
         rclpy.try_shutdown()
