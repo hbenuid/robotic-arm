@@ -4,8 +4,14 @@ __pycache__/
 *.pyc
 
 # --- Python tooling ---
-# software/'s pixi environments (each checkout and worktree has its own; `pixi install` there)
+# software/'s pixi environments (each checkout and worktree has its own; `pixi install` there) - but its settings
+# file, which lets conda packages run their post-link scripts (graphviz's plugins, for rqt_graph)
 .pixi/*
+!/software/.pixi/config.toml
+# colcon's output in software/ros (`pixi run build` / `clean`)
+/software/ros/build/
+/software/ros/install/
+/software/ros/log/
 .pytest_cache/
 *.egg-info/
 # `./cadtool pytest`'s record of the test files that passed and what each depends on (cad/tests/run.py)

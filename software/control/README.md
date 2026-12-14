@@ -288,8 +288,9 @@ pyproject.toml                 the package's metadata (its tools: ../pixi.toml; 
 ## Development
 
 `pixi run check` runs all three checks: ruff lints, ty checks the types, and pytest runs the tests (no hardware:
-python-can's virtual bus). Each on its own: `pixi run pytest` here, `pixi run ruff check` and `pixi run ty check`
-from `software/`. The working rules (branches, commit messages, pixi and uv, the hooks, CI) are the root
-[`AGENTS.md`](../../AGENTS.md); this folder's rules are [`AGENTS.md`](AGENTS.md). The git pre-commit hook (ruff on
-the staged files, ty on their project, both projects) is installed per machine by `cad/cadtool setup`, which also
-checks the machine's pixi.
+python-can's virtual bus). Each on its own: `pixi run pytest` here, `pixi run ruff check` and
+`pixi run ty check control` from `software/`; `pixi run check-all` adds the ROS side
+([`../ros/README.md`](../ros/README.md)). The working rules (branches, commit messages, pixi and uv, the hooks, CI)
+are the root [`AGENTS.md`](../../AGENTS.md); this folder's rules are [`AGENTS.md`](AGENTS.md). The git pre-commit
+hook (ruff on the staged files, ty on their project, both projects) is installed per machine by `cad/cadtool setup`,
+which also checks the machine's pixi.

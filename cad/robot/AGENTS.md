@@ -52,6 +52,9 @@ robot/
 - The software reads `arm.urdf` and `meshes/*.stl` as committed, at run time: `software/control`'s `kinematics.py`
   and the dashboard's Twin, which draws the arm from them (its `tests/test_twin.py` checks the URDF's joints
   against `config.JOINTS` and that every mesh it names is there). A change here shows in the Twin at its next start.
+  ROS reads them too, through a copy written at build: `software/ros`'s `arm_description` turns `arm.urdf` into the
+  ROS description (package:// mesh paths, the saved limits) and installs it with `arm.srdf` and the meshes
+  (`software/ros/AGENTS.md`) - a change here reaches RViz at the next `pixi run mirror`; nothing there is edited.
   The arm's angles are not the URDF's: each joint's `urdf_offset_deg` and `urdf_direction` in
   `software/control/src/robotic_arm/arm_settings.json` map them (measured on the arm), so a change to a joint's
   frame or zero here moves the Twin's drawing until that joint's offset is measured again.

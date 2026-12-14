@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>arm_driver</name>
+  <version>0.1.0</version>
+  <description>The arm's ROS nodes on robotic_arm (software/control): the mirror of the dashboard's live angles</description>
+  <maintainer email="202489025+hbenuid@users.noreply.github.com">hbenuid</maintainer>
+  <!-- the repo has no license file -->
+  <license>none</license>
+
+  <!-- robotic_arm is no ROS package: it comes from the pixi environment (software/pixi.toml) -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>arm_description</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
