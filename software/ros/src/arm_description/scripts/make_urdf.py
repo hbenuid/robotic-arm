@@ -31,13 +31,16 @@ def saved_limits_rad(joint: JointSettings) -> tuple[float | None, float | None]:
     return lower, upper
 
 
+MESH_FOLDERS = ("meshes/", "collision/")   # cad/robot's visual meshes and collision pieces, installed alike
+
+
 def ros_urdf(urdf_text: str, saved: ArmSettings) -> str:
-    """`urdf_text` for ROS: every `meshes/...` path as package://arm_description/meshes/..., and every joint the
-    settings know limited by its saved limits where saved."""
+    """`urdf_text` for ROS: every `meshes/...` (visual) and `collision/...` (collision piece) path as
+    package://arm_description/..., and every joint the settings know limited by its saved limits where saved."""
     root = ET.fromstring(urdf_text)   # the URDF's comments (its ledger) are left out
     for mesh in root.iter("mesh"):
         filename = mesh.get("filename", "")
-        if filename.startswith("meshes/"):
+        if filename.startswith(MESH_FOLDERS):
             mesh.set("filename", f"package://{PACKAGE}/{filename}")
     for joint in root.iter("joint"):
         name = joint.get("name", "")

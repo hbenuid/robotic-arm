@@ -26,6 +26,7 @@ import `lib`, `parts`, `assemblies` and `robot`; only `tests` imports them.
 | `stop_workers.py` | `./cadtool stop`: this venv's idle workers on the machine's one server, from `cad server status --json` | — |
 | `robot/derive.py` | joint origins, link inertials, URDF / SDF drafts; `--check` compares the checked-in files | — (stdout) |
 | `robot/export_link_meshes.py` | `robot/meshes/<link>.stl` (`tests/test_robot.py` fails on a stale one) | *writes* |
+| `robot/export_collision_pieces.py` | `robot/collision/<link>_<n>.stl`, each link's convex pieces from its committed mesh (CoACD, coarse); `--urdf` / `--sdf` print the `<collision>` elements to copy (`tests/test_robot.py`: convex, holding the link, named exactly in both files) | *writes* |
 | `reference/import_solidworks.py` | the SolidWorks exports → `reference/solidworks/`, seeds `vendor/`, `manifest.json`; `--only <name>`: one part whose vendor file is its reference, mirrored, its entry alone (no export tree) | *writes* |
 | `reference/extract_placements.py` | the monolith → `placements.json` (+ `vendor/nema17_pancake.step` unless `--no-pancake`) | *writes* |
 | `reference/mount_placements.py` | the `lib/mounts.py` records merged into `placements.json` | *writes* |

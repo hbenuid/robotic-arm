@@ -22,6 +22,9 @@ dependencies = [
     # doctor` checks). Never add cad-server (an alias of cad since 0.11.12) here.
     "cad[build123d]==0.11.22",
     "numpy>=2.4.6",
+    # CoACD's convex decomposition: robot/collision/<link>_<n>.stl, each link's collision pieces, from its committed
+    # mesh (tools/robot/export_collision_pieces.py; the user's choice of coarse pieces). Only that tool imports it.
+    "coacd>=1.0.14",
 ]
 
 [dependency-groups]

@@ -8,7 +8,8 @@ robot/
 │                      # (axis point/direction, parent/child, limits from lib/params.py)
 ├── _links.py          # link_rows() / build_link(): one link's occurrences placed in the link frame (models, meshes, tests)
 ├── links/<link>.py    # a @step model per rigid link, in the link's own frame (./cadtool gen robot/links/shoulder_link.py)
-├── meshes/<link>.stl  # per-link meshes in mm (committed) - tools/robot/export_link_meshes.py
+├── meshes/<link>.stl  # per-link meshes in mm (committed) - tools/robot/export_link_meshes.py: the visuals
+├── collision/<link>_<n>.stl  # each link's convex collision pieces in mm (committed) - tools/robot/export_collision_pieces.py
 ├── arm.urdf           # SOURCE OF TRUTH (hand-edited ledger + numbers from tools/robot/derive.py)
 ├── arm.srdf           # MoveIt2 semantics: chain base_link->tool0, gripper group, home/open/closed states
 ├── arm.sdf            # model-level SDF 1.12 derived from the URDF
@@ -41,8 +42,15 @@ robot/
   drafts (the checked-in XML stays canonical), re-check.
 - `robot/links/<link>.py` are `@step` models of each rigid link (`robot/_links.build_link`, in the link
   frame; `robot/links/<link>.step` git-ignored). Meshes: `tools/robot/export_link_meshes.py` (mm STL per
-  link via build123d's `export_stl`, `scale 0.001` in the XML); never hand-edit.
+  link via build123d's `export_stl`, `scale 0.001` in the XML); never hand-edit. They are the visuals only.
   Inertials come from OCP `BRepGProp` (printed parts at `PETG_DENSITY`, COTS at `MASS_G`).
+- **Collision is each link's convex pieces**, `collision/<link>_<n>.stl` (the user's choice of CoACD's coarse pieces
+  over one hull per link, finer pieces or decimated meshes): `tools/robot/export_collision_pieces.py` decomposes the
+  link's committed mesh (`THRESHOLD`, a fixed `SEED`), and every link's `<collision>` elements in `arm.urdf` and
+  `arm.sdf` are exactly its pieces, in order - copied from the tool's `--urdf` / `--sdf`. MoveIt checks plans against
+  them and MuJoCo collides them (it takes convex shapes only), so `tests/test_robot.py` holds every piece convex and
+  every corner of the link's mesh inside its pieces: a link change that re-exports the mesh re-exports its pieces too
+  (Recipe C step 8), never hand-edited.
 - Validate (`--strict`) and snapshot after every edit; hand `.urdf` files to the viewer (`./cadtool viewer robot/arm.urdf`) —
   Commands below.
 - What is still an estimate or unconfirmed here - the `[ESTIMATE]` limits (`BASE_YAW_LIMIT_DEG`, the shoulder's lower
@@ -53,10 +61,10 @@ robot/
   and the dashboard's Twin, which draws the arm from them (its `tests/test_twin.py` checks the URDF's joints
   against `config.JOINTS` and that every mesh it names is there). A change here shows in the Twin at its next start.
   ROS reads them too, through copies written at build: `software/ros`'s `arm_description` turns `arm.urdf` into the
-  ROS description (package:// mesh paths, the saved limits) and `arm.srdf` into ROS's (its "home" out, the arm's
-  "homed" in), and installs both with the meshes (`software/ros/AGENTS.md`) - a change here reaches RViz and MoveIt at
-  their next start; nothing there is edited. MoveIt checks every pair of links but the SRDF's disabled ones, so a
-  pair added there is a pair MoveIt stops checking.
+  ROS description (package:// mesh and piece paths, the saved limits) and `arm.srdf` into ROS's (its "home" out, the
+  arm's "homed" in), and installs both with the meshes and the collision pieces (`software/ros/AGENTS.md`) - a
+  change here reaches RViz and MoveIt at their next start; nothing there is edited. MoveIt checks every pair of links
+  but the SRDF's disabled ones, so a pair added there is a pair MoveIt stops checking.
   The arm's angles are not the URDF's: each joint's `urdf_offset_deg` and `urdf_direction` in
   `software/control/src/robotic_arm/arm_settings.json` map them (measured on the arm), so a change to a joint's
   frame or zero here moves the Twin's drawing until that joint's offset is measured again.
@@ -153,6 +161,8 @@ joints' motors are mounted occurrences (`lib/mounts.py`, `assemblies/AGENTS.md`)
 ./cadtool python tools/robot/derive.py                 # joint origins + link inertials (m, kg, rad)
 ./cadtool python tools/robot/derive.py --check robot/arm.urdf robot/arm.sdf   # files vs CAD (tests run this)
 ./cadtool python tools/robot/export_link_meshes.py --links <link> ...   # the meshes of the links a change touched (Recipe C step 8)
+./cadtool python tools/robot/export_collision_pieces.py --links <link> ...   # then their collision pieces (a minute or so a link)
+./cadtool python tools/robot/export_collision_pieces.py --urdf --links <link> ...   # the <collision> elements to copy (--sdf alike)
 ./cadtool validate robot/arm.urdf --strict             # also .srdf (arm.sdf: cad has no SDF reader, --check above is its check)
 ./cadtool snapshot robot/arm.urdf snapshots/arm_urdf.png --pose '{"shoulder_pitch": 45}'   # posed stills
 ./cadtool viewer robot/arm.urdf                        # meshes + joint sliders (base_yaw, shoulder_pitch, elbow_pitch, forearm_roll, wrist_pitch, wrist_roll, jaw_a)

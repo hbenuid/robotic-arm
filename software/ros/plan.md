@@ -69,11 +69,12 @@ rules: `AGENTS.md`.
   plan and retargets each board (`F5`) 50 times a second, like the dashboard's S-curve; the dashboard's own S-curve
   (`dashboard/shaping.py`) stays as it is.
 - **IK: pick_ik** (maintained by MoveIt's own team); TRAC-IK is the fallback, one line in `kinematics.yaml`.
-- **Collisions**: a simplified collision mesh per link in `cad/robot` (the visuals stay full detail; it closes the
-  `cad/docs/open_issues.md` row); the SRDF skips only the pairs that cannot be checked - the neighbours, and any pair
-  MoveIt Setup Assistant's sampler finds always touching (none, step 2) - and never the "never touching" ones: every
-  other pair is checked on every plan, since samples cannot vouch for poses they missed; the scene is the table plane
-  at the base's bottom face.
+- **Collisions**: each link's coarse convex pieces in `cad/robot/collision/` (CoACD at 0.1 - picked by eye over one
+  hull per link, finer pieces and decimated meshes: within 8 mm of every link, holding all of it, the same shapes in
+  MoveIt and MuJoCo; the visuals stay full detail); the SRDF skips only the pairs that cannot be checked - the
+  neighbours, and any pair MoveIt Setup Assistant's sampler finds always touching (none, step 2) - and never the
+  "never touching" ones: every other pair is checked on every plan, since samples cannot vouch for poses they missed;
+  the scene is the table plane at the base's bottom face.
 - **A headless MoveIt test** in `pixi run check-all` and CI: the fake arm plans a move and runs it, pick_ik finds a
   pose, the table is in the scene.
 - **The gripper**: the MG996R has no firmware yet, so ROS shows the jaws fixed fully open (44 mm) - the widest shape
@@ -112,10 +113,10 @@ rules: `AGENTS.md`.
 - [x] `arm_moveit_config`: pick_ik, the saved limits, normal speeds and ramps, the table plane, the "homed" pose
 - [x] mock hardware (ros2_control's mock components, a joint trajectory controller)
 - [x] the headless MoveIt test in `pixi run check-all` and CI
-- [ ] `pixi run moveit-fake` by hand: drag the gripper in RViz, plan, execute; TRAC-IK tried if pick_ik struggles
+- [x] `pixi run moveit-fake` by hand: drag the gripper in RViz, plan, execute (pick_ik did not struggle)
 
 ### 3. The MuJoCo sim
-- [ ] the simplified collision meshes in `cad/robot` (a `cad/` branch)
+- [x] the collision pieces in `cad/robot/collision/` (a `cad/` branch): 222 coarse convex pieces, MoveIt plans on them
 - [ ] `cad/robot/arm.xml` and its test against the URDF
 - [ ] `pixi run sim`: MoveIt on MuJoCo through `mujoco_ros2_control`
 

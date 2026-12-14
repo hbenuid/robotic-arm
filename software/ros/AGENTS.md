@@ -32,15 +32,17 @@ that builds it, and rewrite a choice there when the user changes it.
 ## The packages (`src/`)
 - **arm_description** (ament_cmake): the robot description for ROS, written at build from `cad/robot` - the one
   source; nothing here is edited by hand and nothing writes back. `scripts/make_urdf.py` turns `cad/robot/arm.urdf`'s
-  mesh paths into `package://arm_description/meshes/...` and replaces each arm joint's limits by the arm's saved ones
+  mesh paths - the visuals' `meshes/...` and the collision pieces' `collision/...` - into
+  `package://arm_description/...` and replaces each arm joint's limits by the arm's saved ones
   (`arm_settings.json`, through the joint's `urdf_offset_deg` / `urdf_direction`; a side with none saved keeps the
   CAD's); `scripts/make_srdf.py` leaves `cad/robot/arm.srdf`'s "home" (the CAD's zero, which the saved limits
   exclude) out and adds "homed" - the arm homed, every joint's 0 through its mapping (the user's choice). The
   CMakeLists runs each again whenever its CAD file, the settings or the script changed, and installs both with the
-  meshes (linked). A change to what ROS needs from the CAD goes in `cad/robot` by its own rules
-  (`cad/robot/AGENTS.md`), never in a copy here - the SRDF's disabled collision pairs too: the neighbours only, every
-  other pair checked (the user's choice: the sampler, `collisions_updater --always`, found no pair always touching,
-  and "never touching" pairs are not skipped - samples cannot vouch for poses they missed).
+  meshes and the collision pieces (linked): MoveIt, and the MuJoCo sim to come, collide the pieces. A change to what
+  ROS needs from the CAD goes in `cad/robot` by its own rules (`cad/robot/AGENTS.md`), never in a copy here - the
+  SRDF's disabled collision pairs too: the neighbours only, every other pair checked (the user's choice: the
+  sampler, `collisions_updater --always`, found no pair always touching, and "never touching" pairs are not skipped -
+  samples cannot vouch for poses they missed).
 - **arm_driver** (ament_python): the nodes, on `robotic_arm` (from the pixi environment; no ROS package). Their logic
   sits in plain-Python modules the tests reach without ROS (`angles.py`); a node only receives and publishes. The
   mirror (`mirror.py`) only listens: the dashboard's angle stream is one way (`robotic_arm.dashboard.share`), nothing
