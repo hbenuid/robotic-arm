@@ -1,0 +1,36 @@
+# software/ - one pixi workspace: the robotic_arm package and its dashboard (control/), and the ROS 2 side to come
+# (ros/plan.md). pixi installs conda packages (Python itself; ROS later) and, through its built-in uv, the Python
+# packages from PyPI. One lock, software/pixi.lock. The repo's cad/ is a uv project of its own.
+#   pixi run dashboard                  the dashboard (control/README.md)
+#   pixi run check                      ruff, ty and the tests - all three, as CI runs them
+#   pixi run pytest | ruff check | ty check    each on its own (pytest from control/)
+[workspace]
+name = "robotic-arm-software"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]   # the Mac and the Fedora PC
+requires-pixi = ">=0.86.0"              # `./cadtool setup` checks the machine's pixi against it
+
+[dependencies]
+python = "3.14.*"
+
+[pypi-dependencies]
+# the package, editable: an edit under control/src/ is live at once; its own dependencies (python-can, pyserial) are
+# control/pyproject.toml's [project], which other projects (EC518) install it by with `uv add --editable`
+robotic-arm = { path = "control", editable = true }
+pytest = ">=9.0.2"
+ruff = "==0.17.6"     # pinned to cad/'s locked version: the two projects bump ruff and ty together
+ty = "==0.0.111"
+
+[tasks._ruff]
+cmd = "ruff check"
+
+[tasks._ty]
+cmd = "ty check"
+
+[tasks._pytest]
+cmd = "pytest"
+cwd = "control"
+
+[tasks.check]
+description = "ruff, ty and the tests: all three are clean, keep them clean"
+depends-on = ["_ruff", "_ty", "_pytest"]

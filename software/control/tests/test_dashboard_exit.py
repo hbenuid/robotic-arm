@@ -13,7 +13,7 @@ import pytest
 
 @pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM ends a Windows process at once: no handler runs")
 def test_a_second_quit_signal_does_not_cut_the_closing_short(tmp_path):
-    # `uv run` passes a SIGTERM on to the dashboard, which can get the same signal straight too: two at once
+    # `pixi run` passes a SIGTERM on to the dashboard, which can get the same signal straight too: two at once
     env = os.environ | {"XDG_CONFIG_HOME": str(tmp_path)}   # its settings folder: not this machine's
     proc = subprocess.Popen(
         [sys.executable, "-m", "robotic_arm.dashboard.server", "--fake", "--no-browser", "--no-scan", "--port", "0",

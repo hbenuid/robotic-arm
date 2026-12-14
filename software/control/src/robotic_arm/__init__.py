@@ -3,7 +3,7 @@
 can_interface (CAN frames) -> motor_driver (the MKS protocol, one board) -> joint (degrees <-> counts, limits) ->
 arm (every board on the bus); config holds the arm's constants, settings the arm's saved settings every program uses
 (arm_settings.json: limits, speeds, ramps), fake simulates boards for tests. On top: dashboard
-(`uv run dashboard`: every board on the bus in the browser - drive it, test it, bring it up).
+(`pixi run dashboard`: every board on the bus in the browser - drive it, test it, bring it up).
 """
 
 from robotic_arm.arm import Arm

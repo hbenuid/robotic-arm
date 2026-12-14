@@ -68,14 +68,14 @@ which stays a ROS sandbox; its activation script and its fixes come over in step
 ## Progress
 
 ### 0. `software/` on pixi (no ROS yet; the dashboard behaves as before)
-- [ ] `software/pixi.toml` + `pixi.lock`: the default environment, the PyPI packages, `requires-pixi`, `check`
-- [ ] `software/ruff.toml`, `software/ty.toml`: `control/pyproject.toml`'s rules, moved
-- [ ] `control/uv.lock`, the dev group and `launch_dashboard.bat` removed
-- [ ] the hooks (`.claude/hooks/ruff-check.sh`, `ty-check.sh`, `.githooks/pre-commit`) run `software/` through pixi
-- [ ] CI's motor-control job on pixi, cached
-- [ ] `./cadtool setup` checks pixi
-- [ ] docs and docstrings: `uv run …` becomes `pixi run …` (the AGENTS.md files, the READMEs)
-- [ ] checked: `pixi run check` green, `pixi run dashboard --fake` drives the simulated boards
+- [x] `software/pixi.toml` + `pixi.lock`: the default environment, the PyPI packages, `requires-pixi`, `check`
+- [x] `software/ruff.toml`, `software/ty.toml`: `control/pyproject.toml`'s rules, moved
+- [x] `control/uv.lock`, the dev group and `launch_dashboard.bat` removed
+- [x] the hooks (`.claude/hooks/ruff-check.sh`, `ty-check.sh`, `.githooks/pre-commit`) run `software/` through pixi
+- [x] CI's motor-control job on pixi, cached
+- [x] `./cadtool setup` checks pixi
+- [x] docs and docstrings: `uv run …` becomes `pixi run …` (the AGENTS.md files, the READMEs)
+- [x] checked: `pixi run check` green, `pixi run dashboard --fake` drives the simulated boards
 
 ### 1. A live RViz mirror (nothing in ROS moves the arm)
 - [ ] the `ros` environment: RoboStack's Lyrical, robostack-test's activation script, post-link setting and RViz fix

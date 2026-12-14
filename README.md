@@ -6,8 +6,9 @@ stepper motors over CAN.
 ```
 cad/                 the mechanical design: parametric build123d code, its own uv project; also the robot
                      description (URDF / SRDF / SDF)
-software/
-  control/           robotic_arm, the motor-control package and its dashboard (CAN via a CANable), its own uv project
+software/            one pixi workspace (software/pixi.toml): pixi run dashboard, pixi run check
+  control/           robotic_arm, the motor-control package and its dashboard (CAN via a CANable)
+  ros/               the ROS 2 port, under way (ros/plan.md: its choices and progress)
   firmware/          microcontroller firmware (none yet: the gripper's goes here)
 ```
 
@@ -19,13 +20,14 @@ test checks it), and one repo keeps both sides in one commit.
 ## Getting started
 
 - **CAD** — [`cad/README.md`](cad/README.md): setup, `./cadtool`, the layout.
-- **Motor control** — [`software/control/README.md`](software/control/README.md): hardware, setup (Windows /
-  macOS / Linux), configuring the boards, running the dashboard, using the package.
+- **Motor control** — [`software/control/README.md`](software/control/README.md): hardware, setup (macOS /
+  Linux), configuring the boards, running the dashboard, using the package.
 - **Firmware** — [`software/firmware/README.md`](software/firmware/README.md).
 
 ## Development
 
-The working rules — branches (never `main`), commit messages, uv only (never `pip install`), lint, the git and Claude
-Code hooks, when to run CI — are in [`AGENTS.md`](AGENTS.md). Claude Code reads that file; the rules hold for people too.
+The working rules — branches (never `main`), commit messages, uv for `cad/` and pixi for `software/` (never
+`pip install`), lint, the git and Claude Code hooks, when to run CI — are in [`AGENTS.md`](AGENTS.md). Claude Code
+reads that file; the rules hold for people too.
 Each part of the repo has its own guide next to its code (`cad/AGENTS.md` and its folders, `software/control/AGENTS.md`).
 What is not settled yet — fits, estimates, unmodelled hardware, unconfirmed mappings: [`cad/docs/open_issues.md`](cad/docs/open_issues.md).

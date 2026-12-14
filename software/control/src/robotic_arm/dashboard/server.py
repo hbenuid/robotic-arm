@@ -1,10 +1,9 @@
-"""`uv run dashboard`: a page in the browser for driving and testing the MKS boards on the bus, served from this machine.
-On Windows, double-clicking `launch_dashboard.bat` runs it.
+"""`pixi run dashboard`: a page in the browser for driving and testing the MKS boards on the bus, served from this machine.
 
-    uv run dashboard                          # finds the CANable (slcan), finds the boards, opens the page
-    uv run dashboard --channel /dev/cu.usbmodem206E38534D4D1
-    uv run dashboard --interface socketcan --channel can0
-    uv run dashboard --fake                   # simulated boards that move in time - no hardware
+    pixi run dashboard                        # finds the CANable (slcan), finds the boards, opens the page
+    pixi run dashboard --channel /dev/cu.usbmodem206E38534D4D1
+    pixi run dashboard --interface socketcan --channel can0
+    pixi run dashboard --fake                 # simulated boards that move in time - no hardware
 
 It starts with --joint's board (at --can-id, or the joint's id in config.JOINTS), then scans ids 1-16 and adds every
 board whose id is a joint's (--no-scan skips that); the page adds and removes motors too.
@@ -425,7 +424,7 @@ def main(argv: list[str] | None = None) -> None:
 
     def on_terminate(_signum: int, _frame: object) -> None:
         """Ctrl+C, SIGTERM (a killed background run), SIGHUP (a closed terminal): stop the motors and quit. Only the
-        first one: `uv run` passes a SIGTERM on while the dashboard may get it straight too, and a second
+        first one: `pixi run` passes a SIGTERM on while the dashboard may get it straight too, and a second
         KeyboardInterrupt in the closing below cut it short (the bus thread not joined, the CAN bus not closed)."""
         nonlocal closing
         if closing:

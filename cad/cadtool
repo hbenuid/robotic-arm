@@ -12,8 +12,8 @@ usage() {
   cat <<'USAGE'
 cadtool - cad + this uv project (paths relative to cad/)
   ./cadtool setup                                   per machine: uv sync, bytecode compiled (+ the OCP kernel check) + the git pre-commit hook (ruff + ty)
-                                                    + git notes fetching + ./cadtool server
-  ./cadtool server                                  the machine's cad (a uv tool: the command and its server) at this project's pin,
+                                                    + git notes fetching + ./cadtool server + a check of pixi (software/'s tool)
+  ./cadtool server                                 the machine's cad (a uv tool: the command and its server) at this project's pin,
                                                     telemetry, cad's own updates and its plugin updates stored off first, then
                                                     `cad server start` (a linked worktree only checks it: a branch never moves the machine)
   ./cadtool doctor                                  the venv's, the machine's and the plugin's release vs the pin, the stored telemetry,
@@ -253,6 +253,37 @@ fetch_git_notes() {  # the retired CHANGELOG.md lives on as git notes (refs/note
   echo "cadtool: git notes now come with every fetch / pull (remote.origin.fetch += $spec)"
 }
 
+version_at_least() {  # $1 >= $2, dotted release numbers (bash 3.2 and BSD sort: no `sort -V`)
+  local IFS=. i
+  local -a a b
+  read -r -a a <<< "$1"
+  read -r -a b <<< "$2"
+  for i in 0 1 2; do
+    (( ${a[i]:-0} > ${b[i]:-0} )) && return 0
+    (( ${a[i]:-0} < ${b[i]:-0} )) && return 1
+  done
+  return 0
+}
+
+check_pixi() {  # software/ (the dashboard, the ROS side) is a pixi workspace: the machine needs pixi at
+  # software/pixi.toml's requires-pixi. Checked and said only, never installed or updated here, and never a failure of
+  # cad's own setup.
+  local want have
+  want="$(sed -n 's/^requires-pixi *= *">=\([0-9.]*\)".*/\1/p' "$CAD_DIR/../software/pixi.toml" 2>/dev/null)"
+  if ! command -v pixi >/dev/null 2>&1; then
+    echo "cadtool: pixi not found - software/ needs pixi >= ${want:-?}: curl -fsSL https://pixi.sh/install.sh | sh" \
+      "(or brew install pixi), then pixi install in software/" >&2
+    return 0
+  fi
+  have="$(pixi --version 2>/dev/null | sed -n 's/^pixi \([0-9.]*\).*/\1/p')"
+  if [[ -n "$want" && -n "$have" ]] && ! version_at_least "$have" "$want"; then
+    echo "cadtool: pixi $have is older than software/'s minimum $want -" \
+      "update it (pixi self-update, or brew upgrade pixi)" >&2
+    return 0
+  fi
+  echo "cadtool: pixi ${have:-?} (software/ needs >= ${want:-?})"
+}
+
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
@@ -381,7 +412,8 @@ case "$cmd" in
     fi
     install_git_hook
     fetch_git_notes
-    install_server ;;
+    install_server
+    check_pixi ;;
   python)
     exec uv run --frozen python "$@" ;;
   pytest)

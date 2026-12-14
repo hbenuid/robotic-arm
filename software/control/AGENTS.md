@@ -1,20 +1,22 @@
 # software/control/ — the arm's motor control
 
-Loads when you work in `software/control/`. The repo-wide rules (git, uv, ruff, ty and the hooks, CI, docs) are the
-root `AGENTS.md`; setup, configuring the boards and running the dashboard are `README.md`; the layers and the plan
-for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_can_protocol.md`.
+Loads when you work in `software/control/`. The repo-wide rules (git, pixi and uv, ruff, ty and the hooks, CI, docs)
+are the root `AGENTS.md`; setup, configuring the boards and running the dashboard are `README.md`; the layers and
+the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_can_protocol.md`.
 
 ## Running
-- `uv run pytest`, `uv run ruff check` and `uv run ty check` from `software/control/`; all three are clean, keep them
-  clean. CI runs all three.
-- The one tool is the dashboard: `uv run dashboard` (finds the CANable; `--fake` for simulated boards that move in
-  time); `launch_dashboard.bat` runs it on Windows. There is no terminal tool, by the user's choice: the
-  dashboard is what they drive the boards with, so new tools and fixes go there. After adding or renaming an entry
-  point (`[project.scripts]`), `uv sync`.
+- This folder is part of `software/`'s pixi workspace (`../pixi.toml`; the package installed editable, the tools
+  pinned there, their rules `../ruff.toml` and `../ty.toml`). `pixi run check` runs ruff, ty and the tests; each on
+  its own: `pixi run pytest` here, `pixi run ruff check` and `pixi run ty check` from `software/`. All three are
+  clean, keep them clean. CI runs all three.
+- The one tool is the dashboard: `pixi run dashboard` (finds the CANable; `--fake` for simulated boards that move in
+  time). There is no terminal tool, by the user's choice: the dashboard is what they drive the boards with, so new
+  tools and fixes go there. After adding or renaming an entry point (`[project.scripts]`),
+  `pixi reinstall robotic-arm` in `software/`.
 - The tests never reach hardware: they use python-can's virtual bus and `robotic_arm.fake` only.
   `dashboard --fake --no-browser --port <n>` serves the page on simulated boards (to drive it with a headless
   browser, say).
-- Never run CAD code with this venv: `cad/` is its own uv project.
+- Never run CAD code with `software/`'s environment: `cad/` is its own uv project.
 
 ## Code layout
 - `src/robotic_arm/` is the package (hatchling, `packages = ["src/robotic_arm"]`). It imports nothing outside

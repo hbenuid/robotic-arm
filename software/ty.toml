@@ -1,0 +1,12 @@
+# ty for all of software/ (control/, and ros/ to come): `pixi run ty check` from software/. ty's own rules, every one
+# at its default level - none switched off here. A warning fails the check too, as a ruff finding does: the project
+# stays at zero (`# ty: ignore[<rule>]` with its reason where a finding is wrong). The repo's cad/ has its own
+# [tool.ty] (`./cadtool lint` there).
+
+[environment]
+# The oldest Python the package supports (control/pyproject.toml's requires-python): a ty.toml does not read it from
+# a pyproject.toml, and would otherwise check against the environment's newer Python.
+python-version = "3.13"
+
+[terminal]
+error-on-warning = true
