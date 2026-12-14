@@ -134,6 +134,9 @@ Linux): the "no exact float equality" rule of `cad/AGENTS.md` "Two machines" hol
   `software/control/AGENTS.md`, which loads when you work there; setup and use are its `README.md`.
 - `software/firmware/` holds all firmware, one subfolder per board, part of neither uv project
   (`software/firmware/README.md`).
+- The arm is being ported to ROS 2 (`software/` on pixi, then `software/ros/`): `software/ros/plan.md` holds the
+  user's choices for it and what is built so far. A branch that builds a step ticks its boxes there; until step 0 is
+  merged, `software/control/` is the uv project described above.
 
 ## CAD (`cad/`)
 - `cad/` is a **separate uv project** (Python 3.14, build123d) — the motor-control
