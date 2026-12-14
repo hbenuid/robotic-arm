@@ -125,7 +125,7 @@ rules: `AGENTS.md`.
 - [x] `cad/robot/arm.xml` and its check against the frames and the CAD (`derive.py --check`, `test_robot.py`)
 - [x] arm_driver's sim node (physics in real time, `/joint_states`, the trajectory action, MuJoCo's viewer) and its
       physics tests; the headless MoveIt test on the sim
-- [ ] `pixi run sim` by hand: drag the gripper in RViz, plan, execute, and watch MuJoCo's arm follow
+- [x] `pixi run sim` by hand: drag the gripper in RViz, plan, execute, and watch MuJoCo's arm follow
 
 ### 4. The real arm
 - [ ] the adapter-free check in `robotic_arm`
