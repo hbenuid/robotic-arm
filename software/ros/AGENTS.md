@@ -12,7 +12,8 @@ that builds it, and rewrite a choice there when the user changes it.
   control/'s alone, in the light environment: the ROS code type-checks only where ROS is. CI's ROS job runs
   `check-all`.
 - The tests run from the source (`pytest.ini`: `pixi run -e ros pytest` here), never through `colcon test`; only the
-  MoveIt test (`arm_moveit_config/test/test_moveit_fake.py`) launches the build, and skips without one. A test that
+  MoveIt test (`arm_moveit_config/test/test_moveit.py`: the fake arm, then the sim) launches the build, and skips
+  without one. A test that
   starts ROS takes a domain of its own (60-99: not 0, which every other ROS program on the machine uses, and at most
   101 - higher domains' ports can fall in Linux's ephemeral range), discovery on this machine only
   (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`) and ports of its own, never 8766; it reads the repo's URDF / SRDF and
@@ -20,14 +21,18 @@ that builds it, and rewrite a choice there when the user changes it.
   checks only what holds for any). A launch it starts runs in a process group of its own (`start_new_session`: a
   job started with `&` in a script ignores SIGINT, and its nodes outlive it), writes to a file (a full pipe stalls
   it), and is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends.
-- `pixi run build` (colcon, `--symlink-install`); `pixi run mirror` / `sliders` / `moveit-fake` build first and
-  source the overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the mirror's
-  or the fake arm's launch; a ros2 CLI call from a script takes `--no-daemon` (or `ros2 daemon stop` after: the
-  daemon outlives the call). Stop only what you started.
+- `pixi run build` (colcon, `--symlink-install`); `pixi run mirror` / `sliders` / `moveit-fake` / `sim` build first
+  and source the overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the
+  mirror's or the fake arm's launch, `rviz:=false viewer:=false` on the sim's; a ros2 CLI call from a script takes
+  `--no-daemon` (or `ros2 daemon stop` after: the daemon outlives the call). Stop only what you started.
 - Never install anything with pip or into the environment by hand: a package goes in `software/pixi.toml`, Python
   ones from PyPI, conda only for ROS and the compiled libraries ROS shares (the root `AGENTS.md` Toolchain). Two
   pins there are this workspace's: `wrapt < 2` (python-can needs it; ROS pulls wrapt in) and `setuptools < 80`
   (colcon's symlinked install of a Python package runs `setup.py develop --editable`, which setuptools 80 removed).
+  MuJoCo is PyPI's `mujoco` (ROS uses none of its own; RoboStack's `mujoco_ros2_control` is built for Linux only,
+  so the sim is arm_driver's own node): compiled bindings with no type stubs, which `software/ty.toml` reads as
+  `Any` (`replace-imports-with-any`). On macOS its viewer runs only under its launcher, `mjpython`, which
+  `moveit_sim.launch.py` puts in front of the sim node there.
 
 ## The packages (`src/`)
 - **arm_description** (ament_cmake): the robot description for ROS, written at build from `cad/robot` - the one
@@ -38,7 +43,8 @@ that builds it, and rewrite a choice there when the user changes it.
   CAD's); `scripts/make_srdf.py` leaves `cad/robot/arm.srdf`'s "home" (the CAD's zero, which the saved limits
   exclude) out and adds "homed" - the arm homed, every joint's 0 through its mapping (the user's choice). The
   CMakeLists runs each again whenever its CAD file, the settings or the script changed, and installs both with the
-  meshes and the collision pieces (linked): MoveIt, and the MuJoCo sim to come, collide the pieces. A change to what
+  meshes and the collision pieces (linked) - MoveIt and the MuJoCo sim collide the pieces - and `cad/robot/arm.xml`
+  as committed, MuJoCo's model, beside them (the meshes it names are relative to it). A change to what
   ROS needs from the CAD goes in `cad/robot` by its own rules (`cad/robot/AGENTS.md`), never in a copy here - the
   SRDF's disabled collision pairs too: the neighbours only, every other pair checked (the user's choice: the
   sampler, `collisions_updater --always`, found no pair always touching, and "never touching" pairs are not skipped -
@@ -52,14 +58,21 @@ that builds it, and rewrite a choice there when the user changes it.
   pose before anything has, the jaws fully open (the SRDF's "open"). `angles.STREAM_VERSION` / `STREAM_PORT` follow
   `share.VERSION` / `DEFAULT_PORT` (a test checks). `scene.py` is MoveIt's planning scene - the table, a slab whose
   top is `TABLE_GAP_M` under base_link's bottom face (the user's choice: the table plane at the base) - applied once
-  through move_group's /apply_planning_scene; other objects join it there.
+  through move_group's /apply_planning_scene; other objects join it there. `physics.py` is the arm in MuJoCo
+  (`arm.xml`, the table's plane at that slab's top, a position servo on every joint but an equality's follower) and
+  `sim.py` its node, the user's choices: the physics in real time beside ROS, `/joint_states`, the arm group's
+  `arm_controller/follow_joint_trajectory` (the trajectory cubic between MoveIt's points), MuJoCo's viewer; the arm
+  from the "homed" pose, the jaws held open. Its servos are stiff (`SERVO_HZ` at each joint's inertia, the target's
+  velocity fed forward) and have no torque limit - the URDF's efforts are estimates, at which the shoulder could not
+  hold even the homed pose (`cad/docs/open_issues.md`). `test_physics.py` holds it to what it bends under gravity.
 - **arm_moveit_config** (ament_cmake, written by hand - not the Setup Assistant's GUI): MoveIt for the arm group
   (`base_link` -> `tool0`). `config/kinematics.yaml` is pick_ik (the user's choice; TRAC-IK the fallback, one block),
   OMPL plans. `scripts/make_moveit_files.py` writes at build `joint_limits.yaml` - each joint's saved normal speed
   and the acceleration of its saved board ramp (`robotic_arm.settings.ramp_dps2`; acc 0 has none), the user's
   choices - and `arm_fake.urdf`, arm_description's URDF with ros2_control's mock hardware from the "homed" pose, the
   jaws read-only at "open". MoveIt sends a plan to `arm_controller/follow_joint_trajectory`: the joint trajectory
-  controller on the fake arm, step 4's driver node on the real one - keep that name. The spawner takes the
+  controller on the fake arm, arm_driver's sim node on the sim (`moveit_sim.launch.py`: arm_description's URDF, no
+  mock hardware), step 4's driver node on the real one - keep that name. The spawner takes the
   controllers' file as `--param-file` (this ros2_control reads a controller's own parameters only from there).
 - **arm_bringup** (ament_cmake): the launches (`mirror`, `sliders`) and the RViz view (`rviz/arm.rviz`: the robot
   model on the topic, a grid, base_link fixed).

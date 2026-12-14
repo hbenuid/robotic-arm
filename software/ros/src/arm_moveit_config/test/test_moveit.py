@@ -1,6 +1,7 @@
-"""MoveIt on the fake arm, headless (the user's choice, software/ros/plan.md step 2): moveit_fake.launch.py with
-rviz:=false on a ROS domain of its own, discovery on this machine only, then from here - the arm starts homed, the
-table is in the scene, pick_ik finds joints for a pose, and a planned move runs on the mock hardware to its goal.
+"""MoveIt headless on each arm it drives (the user's choices, software/ros/plan.md steps 2 and 3): the fake arm
+(moveit_fake.launch.py, ros2_control's mock hardware) and the MuJoCo sim (moveit_sim.launch.py, arm_driver's sim
+node), each launched with no window on a ROS domain of its own, discovery on this machine only; then from here - the
+arm starts homed, the table is in the scene, pick_ik finds joints for a pose, and a planned move runs to its goal.
 Needs the colcon build: `pixi run check-all` builds first."""
 
 from __future__ import annotations
@@ -36,6 +37,12 @@ ARM = ["base_yaw", "shoulder_pitch", "elbow_pitch", "forearm_roll", "wrist_pitch
 # the move: from the homed pose, a turn of the base, the elbow and the wrist - inside every saved limit
 STEP = {"base_yaw": 0.3, "elbow_pitch": 0.2, "wrist_pitch": -0.2}
 UP_S = 120.0
+# each arm: its launch, with no window; how near the homed pose it starts (the sim's under gravity: its servos are stiff,
+# not rigid - arm_driver/test/test_physics.py)
+ARMS = {
+    "fake": ("moveit_fake.launch.py rviz:=false", 1e-3),
+    "sim": ("moveit_sim.launch.py rviz:=false viewer:=false", 3e-3),
+}
 
 pytestmark = pytest.mark.skipif(not (INSTALL / "arm_moveit_config").is_dir(),
                                 reason="ros/ is not built: `pixi run build` (`pixi run check-all` builds first)")
@@ -53,7 +60,7 @@ class Ros:
 
     def __init__(self, domain: int) -> None:
         rclpy.init(domain_id=domain)
-        self.node = rclpy.create_node("moveit_fake_test")
+        self.node = rclpy.create_node("moveit_test")
         self.executor = SingleThreadedExecutor()
         self.executor.add_node(self.node)
         self.joints: dict[str, float] = {}
@@ -86,16 +93,17 @@ class Ros:
         rclpy.try_shutdown()
 
 
-@pytest.fixture(scope="module")
-def moveit(tmp_path_factory):
-    """The launch, headless, in a process group of its own (Ctrl+C reaches it), its output in a file (a full pipe would
-    stall it); stopped however the tests end."""
+@pytest.fixture(scope="module", params=list(ARMS))
+def moveit(request, tmp_path_factory):
+    """The arm's launch, headless, in a process group of its own (Ctrl+C reaches it), its output in a file (a full pipe
+    would stall it); stopped however the tests end."""
+    launch_args, near = ARMS[request.param]
     domain = random.randint(60, 99)   # not 0, at most 101 (software/ros/AGENTS.md)
-    log = tmp_path_factory.mktemp("moveit") / "launch.log"
+    log = tmp_path_factory.mktemp(request.param) / "launch.log"
     env = os.environ | {"ROS_DOMAIN_ID": str(domain), "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"}
     discovery = os.environ.get("ROS_AUTOMATIC_DISCOVERY_RANGE")
     os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"   # this process's rclpy too
-    command = f". '{INSTALL}/setup.bash' && exec ros2 launch arm_moveit_config moveit_fake.launch.py rviz:=false"
+    command = f". '{INSTALL}/setup.bash' && exec ros2 launch arm_moveit_config {launch_args}"
     with log.open("w") as out:
         launch = subprocess.Popen(["bash", "-c", command], env=env, stdout=out, stderr=subprocess.STDOUT,
                                   start_new_session=True)
@@ -105,7 +113,7 @@ def moveit(tmp_path_factory):
         if not client.wait_for_server(timeout_sec=UP_S):
             pytest.fail(f"move_group did not come up in {UP_S:g} s:\n{log.read_text()[-4000:]}")
         ros.until(lambda: all(n in ros.joints for n in ARM), 30.0, "joint states")
-        yield ros, client, log
+        yield ros, client, log, near
     finally:
         ros.close()
         if discovery is None:
@@ -123,14 +131,14 @@ def moveit(tmp_path_factory):
                 continue
 
 
-def test_the_fake_arm_starts_homed(moveit):
-    ros, _, _ = moveit
+def test_the_arm_starts_homed(moveit):
+    ros, _, _, near = moveit
     for name, value in homed().items():
-        assert ros.joints[name] == pytest.approx(value, abs=1e-3), name
+        assert ros.joints[name] == pytest.approx(value, abs=near), name
 
 
 def test_the_table_is_in_the_planning_scene(moveit):
-    ros, _, _ = moveit
+    ros, _, _, _ = moveit
     request = GetPlanningScene.Request()
     request.components.components = PlanningSceneComponents.WORLD_OBJECT_NAMES
 
@@ -147,7 +155,7 @@ def target() -> dict[str, float]:
 
 
 def test_pick_ik_finds_joints_for_a_reachable_pose(moveit):
-    ros, _, _ = moveit
+    ros, _, _, _ = moveit
     goal = target()
     fk = GetPositionFK.Request()
     fk.header.frame_id = "world"
@@ -171,7 +179,7 @@ def test_pick_ik_finds_joints_for_a_reachable_pose(moveit):
 
 
 def test_a_planned_move_runs_to_its_goal(moveit):
-    ros, client, log = moveit
+    ros, client, log, _ = moveit
     goal = target()
     request = MoveGroup.Goal()
     request.request.group_name = "arm"

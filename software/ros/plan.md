@@ -79,8 +79,13 @@ rules: `AGENTS.md`.
   pose, the table is in the scene.
 - **The gripper**: the MG996R has no firmware yet, so ROS shows the jaws fixed fully open (44 mm) - the widest shape
   for MoveIt to plan around - until it does.
-- **The sim: MuJoCo** (`mujoco_ros2_control`), from a committed `cad/robot/arm.xml` beside `arm.sdf`, checked against
-  the URDF by a test.
+- **The sim: MuJoCo**, from a committed `cad/robot/arm.xml` beside `arm.sdf`, checked against the frames and the CAD
+  like the URDF and SDF (`derive.py --check`, `cad/tests/test_robot.py`). RoboStack builds `mujoco_ros2_control` for
+  Linux only, so the sim is arm_driver's own node, on PyPI's `mujoco`: the physics in real time, `/joint_states`, and
+  the arm group's trajectory action under the controller's name, the same on the Mac, the Fedora PC and CI. MuJoCo's
+  viewer beside RViz; stiff position servos with no torque limit (the URDF's efforts are estimates, at which the
+  shoulder could not hold even the homed pose); a headless test in `pixi run check-all` - the MoveIt test's, run
+  on the sim as on the fake arm.
 - **Stopping while ROS drives** (the dashboard is closed then): an always-on-top STOP window (a button, and Esc /
   Space while it is in front, as on the dashboard); `F7` to every board on Ctrl+C, an exception or exit; and the
   boards' heartbeat, so a frozen computer or a pulled cable stops the arm.
@@ -117,8 +122,10 @@ rules: `AGENTS.md`.
 
 ### 3. The MuJoCo sim
 - [x] the collision pieces in `cad/robot/collision/` (a `cad/` branch): 222 coarse convex pieces, MoveIt plans on them
-- [ ] `cad/robot/arm.xml` and its test against the URDF
-- [ ] `pixi run sim`: MoveIt on MuJoCo through `mujoco_ros2_control`
+- [x] `cad/robot/arm.xml` and its check against the frames and the CAD (`derive.py --check`, `test_robot.py`)
+- [x] arm_driver's sim node (physics in real time, `/joint_states`, the trajectory action, MuJoCo's viewer) and its
+      physics tests; the headless MoveIt test on the sim
+- [ ] `pixi run sim` by hand: drag the gripper in RViz, plan, execute, and watch MuJoCo's arm follow
 
 ### 4. The real arm
 - [ ] the adapter-free check in `robotic_arm`

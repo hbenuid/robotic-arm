@@ -46,16 +46,18 @@ def home_urdf_deg(saved: ArmSettings) -> dict[str, float]:
     return {name: saved.joint(name).to_urdf(0.0) for name in ARM_JOINTS}
 
 
+def named_pose(srdf_text: str, name: str) -> dict[str, float]:
+    """The joint values of the SRDF's group state `name` ("homed": the arm joints, radians; "open": the jaws)."""
+    for state in ET.fromstring(srdf_text).iter("group_state"):
+        if state.get("name") == name:
+            return {joint.get("name", ""): float(joint.get("value", "nan")) for joint in state.iter("joint")}
+    raise ValueError(f'the SRDF has no "{name}" group state')
+
+
 def open_jaws(urdf_text: str, srdf_text: str) -> dict[str, float]:
     """The jaws' joint values, metres, at the SRDF's "open" state: the joints it names, and each joint that mimics one
     of them (multiplier x value + offset, from the URDF)."""
-    values: dict[str, float] = {}
-    for state in ET.fromstring(srdf_text).iter("group_state"):
-        if state.get("name") == "open":
-            for joint in state.iter("joint"):
-                values[joint.get("name", "")] = float(joint.get("value", "nan"))
-    if not values:
-        raise ValueError('the SRDF has no "open" group state')
+    values = named_pose(srdf_text, "open")
     for joint in ET.fromstring(urdf_text).iter("joint"):
         mimic = joint.find("mimic")
         if mimic is not None and mimic.get("joint") in values:
