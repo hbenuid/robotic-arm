@@ -135,6 +135,18 @@ def speed_ceiling_dps(config: JointConfig) -> float:
     return SPEED_CEILING_RPM * 6.0 * config.gear_ratio
 
 
+RAMP_TICK_S = 50e-6     # the MKS board ramp's tick (manual V1.0.9 9.1): the motor gains 1 RPM every (256 - acc) ticks
+
+
+def ramp_dps2(config: JointConfig, acc: int) -> float:
+    """The joint's acceleration, deg/s^2, under the board ramp `acc` (the MKS acc: the motor's speed rises 1 RPM every
+    (256 - acc) x RAMP_TICK_S), through the joint's gearing; inf for acc 0, which is no ramp. What a plan for the arm
+    (MoveIt's limits, a path follower) takes as the joint's acceleration when it moves with the saved ramp."""
+    if acc == 0:
+        return math.inf
+    return 6.0 * config.gear_ratio / ((256 - acc) * RAMP_TICK_S)
+
+
 def defaults() -> ArmSettings:
     """Every joint with nothing saved: no position limits, no home angle (the switch is 0), DEFAULT_MAX_SPEED_DPS,
     DEFAULT_SPEED_DPS, DEFAULT_ACC."""

@@ -10,10 +10,14 @@
   wrist_pitch, wrist_roll - six revolute joints; an elbow and a wrist offset: the last three are not concurrent); group
   "gripper" = the jaw joint(s) and links; end effector "gripper" hangs off wrist_roll_link (the jaws' parent).
   Group states: radians / metres. "home" = the capture pose (all joints 0, see the URDF ledger: the
-  SolidWorks capture with the forearm turned half a turn about its roll axis, the gripper rolled with it);
-  "open"/"closed" = the jaws' travel, +/- cad/lib/params.py JAW_TRAVEL_MM from zero (the racks centred, the jaws 23 mm
-  apart): 44 and 2 mm apart.
-  Disabled collisions: adjacent pairs only; add Never/Default pairs after a viewer sweep.
+  SolidWorks capture with the forearm turned half a turn about its roll axis, the gripper rolled with it) - the CAD's
+  zero, outside the arm's saved limits: ROS's copy (software/ros arm_description) leaves it out for "homed", the arm
+  where it stands homed; "open"/"closed" = the jaws' travel, +/- cad/lib/params.py JAW_TRAVEL_MM from zero (the racks
+  centred, the jaws 23 mm apart): 44 and 2 mm apart.
+  Disabled collisions: adjacent pairs only, so MoveIt checks every other pair on every plan (the user's choice). MoveIt
+  Setup Assistant's sampler (collisions_updater, its always-in-collision search) finds no pair always in collision;
+  pairs that never touched in its samples are not skipped: samples cannot vouch for the poses they missed
+  (software/ros/plan.md).
 -->
 <robot name="arm">
   <virtual_joint name="world_joint" type="fixed" parent_frame="world" child_link="base_link" />

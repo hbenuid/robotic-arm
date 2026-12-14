@@ -1,0 +1,20 @@
+# Where MoveIt sends a plan to run: the arm group's FollowJointTrajectory action, arm_controller/follow_joint_trajectory
+# - ros2_control's joint trajectory controller on the fake arm (ros2_controllers.yaml), step 4's driver node on the
+# real one. The jaws have no controller: they are fixed until the gripper has firmware.
+moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+
+moveit_simple_controller_manager:
+  controller_names:
+    - arm_controller
+
+  arm_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: true
+    joints:
+      - base_yaw
+      - shoulder_pitch
+      - elbow_pitch
+      - forearm_roll
+      - wrist_pitch
+      - wrist_roll

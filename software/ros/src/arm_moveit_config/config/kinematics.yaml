@@ -1,0 +1,13 @@
+# The arm group's inverse kinematics: pick_ik (the user's choice; TRAC-IK is the fallback, this one block to swap).
+# Exact poses only: a goal pick_ik cannot meet within the thresholds fails (MoveIt's "approximate" requests aside).
+arm:
+  kinematics_solver: pick_ik/PickIkPlugin
+  kinematics_solver_timeout: 0.05
+  mode: global                 # its evolutionary search first: whole-workspace goals, not only small drags
+  position_threshold: 0.001    # m
+  orientation_threshold: 0.01  # rad
+  cost_threshold: 0.001
+  position_scale: 1.0
+  rotation_scale: 0.5
+  minimal_displacement_weight: 0.0
+  gd_step_size: 0.0001

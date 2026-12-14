@@ -9,6 +9,7 @@
 #   ros       default + ROS 2 Lyrical (RoboStack) and the colcon workspace in ros/ (ros/README.md)
 #     pixi run check-all                  the full check: ruff, ty over all of software/, every test
 #     pixi run mirror | sliders           RViz on the dashboard's live angles | on a slider per joint (build first)
+#     pixi run moveit-fake                MoveIt on the fake arm, in RViz (builds first)
 #     pixi run build | clean              colcon build of ros/src | remove ros/build, install, log
 [workspace]
 name = "robotic-arm-software"
@@ -52,6 +53,12 @@ channels = ["https://prefix.dev/robostack-lyrical"]
 [feature.ros.dependencies]
 ros-lyrical-desktop = ">=0.13.0,<0.14"
 ros-lyrical-joint-state-publisher-gui = ">=2.4.3,<3"
+# MoveIt (planning, its RViz panel, the Setup Assistant's headless collision sampler), pick_ik, and ros2_control with
+# its controllers (the fake arm's mock hardware, the joint trajectory controller)
+ros-lyrical-moveit = ">=2.15.2,<3"
+ros-lyrical-pick-ik = ">=1.1.3,<2"
+ros-lyrical-ros2-control = ">=6.10.1,<7"
+ros-lyrical-ros2-controllers = ">=6.9.0,<7"
 ros-dev-tools = ">=1.0.3,<2"
 compilers = ">=2.0.0,<3"
 cmake = ">=4.5.1,<5"
@@ -96,6 +103,12 @@ cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup sliders.launch.p
 cwd = "ros"
 depends-on = ["build"]
 
+[feature.ros.tasks.moveit-fake]
+description = "MoveIt on the fake arm (mock hardware, from the homed pose): drag the gripper in RViz, Plan, Execute"
+cmd = "bash -c '. install/setup.bash && ros2 launch arm_moveit_config moveit_fake.launch.py'"
+cwd = "ros"
+depends-on = ["build"]
+
 [feature.ros.tasks._ty_all]
 cmd = "ty check"
 
@@ -103,9 +116,10 @@ cmd = "ty check"
 cmd = "pytest"
 cwd = "ros"
 
+# builds first: the headless MoveIt test (arm_moveit_config/test) launches the built packages
 [feature.ros.tasks.check-all]
-description = "the full check: ruff, ty over all of software/, control/'s and ros/'s tests"
-depends-on = ["_ruff", "_ty_all", "_pytest", "_pytest_ros"]
+description = "the full check: ruff, ty over all of software/, control/'s and ros/'s tests (builds first)"
+depends-on = ["build", "_ruff", "_ty_all", "_pytest", "_pytest_ros"]
 
 [environments]
 default = { solve-group = "software" }

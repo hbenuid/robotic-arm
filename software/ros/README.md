@@ -2,7 +2,8 @@
 
 The arm's ROS 2 side (Lyrical, from RoboStack), a colcon workspace in `software/`'s pixi workspace, on the
 `robotic_arm` package ([`../control`](../control/README.md)). The port's choices and progress:
-[`plan.md`](plan.md). Today: step 1, a live mirror of the arm in RViz - nothing here moves the arm.
+[`plan.md`](plan.md). Today: a live mirror of the arm in RViz (step 1) and MoveIt on a simulated arm (step 2) -
+nothing here moves the real arm.
 
 ## Setup
 
@@ -10,7 +11,7 @@ Once per checkout (pixi itself: [`../control/README.md`](../control/README.md) "
 
 ```
 cd software
-pixi install -e ros        # ROS 2 Lyrical, RViz, colcon ... - a few GB, shared through pixi's cache
+pixi install -e ros        # ROS 2 Lyrical, RViz, MoveIt, colcon ... - a few GB, shared through pixi's cache
 ```
 
 ## Run
@@ -19,13 +20,14 @@ pixi install -e ros        # ROS 2 Lyrical, RViz, colcon ... - a few GB, shared 
 cd software
 pixi run mirror            # RViz on the dashboard's live angles - run `pixi run dashboard` beside it
 pixi run sliders           # RViz with a slider per joint: the model on its own, no dashboard, no arm
-pixi run check-all         # ruff, ty over all of software/, every test (control/'s and these)
+pixi run moveit-fake       # MoveIt on a simulated arm: drag the gripper, Plan, Execute
+pixi run check-all         # build, then ruff, ty over all of software/, every test (control/'s and these)
 pixi run build | clean     # colcon build of src/ | remove build/, install/, log/
 pixi shell -e ros          # a shell with ROS and the built packages: ros2 topic echo /joint_states, rqt ...
 ```
 
-`mirror` and `sliders` build first, so a change to the CAD's URDF or to the arm's saved settings shows at the next
-start.
+`mirror`, `sliders` and `moveit-fake` build first, so a change to the CAD's URDF or SRDF or to the arm's saved
+settings shows at the next start.
 
 **The mirror** listens to the dashboard's angle stream (UDP 127.0.0.1:8766, one way: nothing goes back) and
 publishes `/joint_states`; robot_state_publisher turns it into the arm's TF and RViz draws it. Each joint is drawn at
@@ -39,18 +41,30 @@ program can listen on the port: not beside EC518's viewer. A dashboard started w
 **The sliders** are ROS's joint_state_publisher_gui: one per joint, in the URDF's angles (radians; metres for the
 jaws), bounded by the arm's saved limits where saved.
 
+**MoveIt on the fake arm** runs ros2_control's mock hardware, so a plan "executes" in software only. The arm starts
+where the real one stands after homing (the "homed" pose), plans within the saved limits at each joint's saved normal
+speed and its saved ramp's acceleration, finds joints for a gripper pose with pick_ik, and keeps off the table it
+stands on (a slab just under the base). In RViz's MotionPlanning panel: drag the gripper's marker (or pick "homed"
+as the goal state), **Plan**, then **Execute**. Every pair of links is checked for collisions but the neighbours.
+
 ## Layout
 
 ```
 src/
   arm_description/     the robot description for ROS, from cad/robot (the one source) at build
     scripts/make_urdf.py   arm.urdf with package:// mesh paths and the saved limits (in the URDF's angles)
-    CMakeLists.txt         runs it; installs the URDF, cad/robot's SRDF and meshes (linked)
+    scripts/make_srdf.py   arm.srdf with the "homed" pose in place of the CAD's "home"
+    CMakeLists.txt         runs them; installs both and cad/robot's meshes (linked)
   arm_driver/          the ROS nodes on robotic_arm
     arm_driver/angles.py   the angle stream as joint positions (plain Python)
     arm_driver/mirror.py   the mirror node
+    arm_driver/scene.py    MoveIt's planning scene: the table (a one-shot node)
+  arm_moveit_config/   MoveIt for the arm
+    config/                pick_ik, the controllers, MoveIt's RViz view
+    scripts/make_moveit_files.py   the joint limits (saved speeds, ramps) and the fake arm's URDF, at build
+    launch/moveit_fake.launch.py   the fake arm: mock hardware, move_group, the table, RViz
   arm_bringup/         the launches (mirror, sliders) and the RViz view
 scripts/activate.sh    sourced on activation: the built overlay, tab completion
-pytest.ini             the tests, from the source: no build needed
+pytest.ini             the tests, from the source (the MoveIt one launches the build)
 plan.md                the port's choices and progress
 ```

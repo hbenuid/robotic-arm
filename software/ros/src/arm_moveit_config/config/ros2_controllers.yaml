@@ -1,0 +1,27 @@
+# ros2_control on the fake arm's mock hardware (arm_fake.urdf's ros2_control block): the joint states, and a joint
+# trajectory controller for the six arm joints that takes MoveIt's plans (moveit_controllers.yaml). Step 4's driver
+# node serves the same action, arm_controller/follow_joint_trajectory, on the real arm.
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+arm_controller:
+  ros__parameters:
+    joints:
+      - base_yaw
+      - shoulder_pitch
+      - elbow_pitch
+      - forearm_roll
+      - wrist_pitch
+      - wrist_roll
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity

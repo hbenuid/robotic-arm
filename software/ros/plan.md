@@ -61,13 +61,21 @@ rules: `AGENTS.md`.
 - **Limits**: MoveIt plans within the saved limits (`arm_settings.json`, in URDF radians), not the URDF's CAD ones
   (base_yaw's saved range is wider than the URDF's, and wrist_roll's 0 maps past it).
 - **Speed**: no ROS move is faster than each joint's saved normal speed (`speed_dps`); every move has the saved ramp.
+  MoveIt plans with those: each joint's normal speed, and as its acceleration the saved board ramp's
+  (`robotic_arm.settings.ramp_dps2`), so a plan ramps as the boards will.
+- **Named poses**: the CAD's "home" (its zero) lies outside the saved limits, so the ROS SRDF leaves it out and adds
+  "homed" - the arm where it stands homed, every joint's 0 through its saved mapping; the fake arm starts there.
 - **Following a path**: a new follower in `robotic_arm` (architecture.md's planned trajectories layer) samples the
   plan and retargets each board (`F5`) 50 times a second, like the dashboard's S-curve; the dashboard's own S-curve
   (`dashboard/shaping.py`) stays as it is.
 - **IK: pick_ik** (maintained by MoveIt's own team); TRAC-IK is the fallback, one line in `kinematics.yaml`.
 - **Collisions**: a simplified collision mesh per link in `cad/robot` (the visuals stay full detail; it closes the
-  `cad/docs/open_issues.md` row); the SRDF's disabled pairs from MoveIt Setup Assistant's sampler, written into
-  `cad/robot/arm.srdf`; the scene is the table plane at the base's bottom face.
+  `cad/docs/open_issues.md` row); the SRDF skips only the pairs that cannot be checked - the neighbours, and any pair
+  MoveIt Setup Assistant's sampler finds always touching (none, step 2) - and never the "never touching" ones: every
+  other pair is checked on every plan, since samples cannot vouch for poses they missed; the scene is the table plane
+  at the base's bottom face.
+- **A headless MoveIt test** in `pixi run check-all` and CI: the fake arm plans a move and runs it, pick_ik finds a
+  pose, the table is in the scene.
 - **The gripper**: the MG996R has no firmware yet, so ROS shows the jaws fixed fully open (44 mm) - the widest shape
   for MoveIt to plan around - until it does.
 - **The sim: MuJoCo** (`mujoco_ros2_control`), from a committed `cad/robot/arm.xml` beside `arm.sdf`, checked against
@@ -99,10 +107,12 @@ rules: `AGENTS.md`.
       pose
 
 ### 2. MoveIt on the fake arm
-- [ ] the SRDF's disabled pairs from Setup Assistant's sampler, into `cad/robot/arm.srdf` (a `cad/` branch)
-- [ ] `arm_moveit_config`: pick_ik, the saved limits and normal speeds, the table plane
-- [ ] mock hardware (ros2_control's mock components, a joint trajectory controller)
-- [ ] `pixi run moveit-fake`: drag the gripper in RViz, plan, execute; TRAC-IK tried if pick_ik struggles
+- [x] the SRDF's disabled pairs: Setup Assistant's sampler (`collisions_updater --always`) found no pair always
+      touching, so `cad/robot/arm.srdf` keeps its neighbour pairs only (no `cad/` branch needed)
+- [x] `arm_moveit_config`: pick_ik, the saved limits, normal speeds and ramps, the table plane, the "homed" pose
+- [x] mock hardware (ros2_control's mock components, a joint trajectory controller)
+- [x] the headless MoveIt test in `pixi run check-all` and CI
+- [ ] `pixi run moveit-fake` by hand: drag the gripper in RViz, plan, execute; TRAC-IK tried if pick_ik struggles
 
 ### 3. The MuJoCo sim
 - [ ] the simplified collision meshes in `cad/robot` (a `cad/` branch)
