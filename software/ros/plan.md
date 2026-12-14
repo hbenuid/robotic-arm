@@ -1,0 +1,111 @@
+# The ROS 2 port: plan and progress
+
+The arm on ROS 2 (Lyrical, from RoboStack, through pixi): MoveIt plans its moves, RViz shows it live, MuJoCo
+simulates it, and the rest of ROS (cameras, teleop, rosbag) can plug in. This file holds the choices the port is built
+on - the user's, asked before any of it was built - and what is built so far. A branch that builds a step ticks its
+boxes in its own pull request; a choice that changes is rewritten here in the branch that changes it. When the port
+is done, what still matters moves into the docs it belongs to (`software/control/docs/architecture.md`, the READMEs,
+the AGENTS.md files) and this file goes.
+
+The setup was first tried in a sandbox repo, robostack-test (pixi + RoboStack's ROS 2 Lyrical on the Mac and Linux),
+which stays a ROS sandbox; its activation script and its fixes come over in step 1.
+
+## The choices
+
+### Tooling: `software/` on pixi
+- **pixi for `software/`, uv for `cad/`.** ROS is C++ programs and libraries (MoveIt, RViz on Qt), which only conda
+  packages carry: pixi installs those, and the Python packages from PyPI through its built-in uv. `cad/` stays on uv:
+  the text-to-cad plugin pins its cad server as a uv tool.
+- **One workspace, one lock**: `software/pixi.toml` and `software/pixi.lock`, over `control/` and `ros/`. A light
+  default environment (the dashboard, the tests) and a `ros` environment, solved together (one solve-group): the
+  dashboard and the ROS driver run the same Python and the same python-can.
+- **Python packages from PyPI** (`[pypi-dependencies]`, installed by pixi's uv): python-can, pyserial, pytest, ruff,
+  ty, and `robotic_arm` itself (editable, from `control/`). Conda only for ROS and the compiled libraries ROS also uses
+  (numpy, OpenCV): a PyPI copy of one of those breaks ROS's own packages.
+- **pixi only**: `software/control/uv.lock` and pyproject's `[dependency-groups]` go; `[project]` stays, so other
+  projects (EC518) still `uv add --editable` the package. `launch_dashboard.bat` goes (no Windows machine).
+- **Commands**: `pixi run dashboard`; the tools' own names behind `pixi run` (`pixi run pytest`, `pixi run ruff check`,
+  `pixi run ty check`) and `pixi run check` for all three. ROS: `pixi run mirror`, `pixi run moveit-fake`,
+  `pixi run sim`, `pixi run drive`.
+- **ruff and ty keep today's versions** (ruff 0.17.6, ty 0.0.111) through the move; ty 1.x is its own later branch,
+  in both projects together.
+- **The rules** (`[tool.ruff]`, `[tool.ty]`) move up to `software/ruff.toml` and `software/ty.toml`, unchanged: one set
+  for the dashboard and the ROS code, run where they run today (the Claude Code hooks, pre-commit, CI, VS Code).
+- **A pixi environment per worktree**, like `cad/.venv` (pixi links its files from a shared cache: little disk, no
+  download).
+- **pixi's own version**: a minimum in `pixi.toml` (`requires-pixi`); `./cadtool setup` checks pixi is installed.
+- **CI** installs pixi with its environments cached between runs (the user's choice; `cad/`'s jobs stay cold).
+- **Machines**: the Mac and the Fedora PC (`osx-arm64`, `linux-64`).
+
+### The ROS side: `software/ros/`
+- A colcon workspace in `software/ros/src/`: `arm_description`, `arm_moveit_config`, `arm_driver`, `arm_bringup`.
+- **The robot description stays `cad/robot`'s.** `arm_description` copies `arm.urdf`, `arm.srdf` and the meshes at
+  build, rewriting the mesh paths to `package://`: nothing in `cad/` changes for ROS, and a CAD change reaches ROS at
+  the next build.
+- **The motors go through `robotic_arm`**, never a second driver: a Python (rclpy) node wraps `Arm`, publishes
+  `/joint_states` in the URDF's angles (each joint's saved `urdf_offset_deg` / `urdf_direction`) and takes MoveIt's
+  trajectories (`FollowJointTrajectory`). Every move still passes `Arm`'s checks: the user's homing, the saved limits.
+- **Homing stays the user's**, in the dashboard: home there, close it, then start ROS (one program on the CANable).
+  The check that the adapter is free moves into `robotic_arm` (EC518 has its own today), so every program gets it.
+- **Limits**: MoveIt plans within the saved limits (`arm_settings.json`, in URDF radians), not the URDF's CAD ones
+  (base_yaw's saved range is wider than the URDF's, and wrist_roll's 0 maps past it).
+- **Speed**: no ROS move is faster than each joint's saved normal speed (`speed_dps`); every move has the saved ramp.
+- **Following a path**: a new follower in `robotic_arm` (architecture.md's planned trajectories layer) samples the
+  plan and retargets each board (`F5`) 50 times a second, like the dashboard's S-curve; the dashboard's own S-curve
+  (`dashboard/shaping.py`) stays as it is.
+- **IK: pick_ik** (maintained by MoveIt's own team); TRAC-IK is the fallback, one line in `kinematics.yaml`.
+- **Collisions**: a simplified collision mesh per link in `cad/robot` (the visuals stay full detail; it closes the
+  `cad/docs/open_issues.md` row); the SRDF's disabled pairs from MoveIt Setup Assistant's sampler, written into
+  `cad/robot/arm.srdf`; the scene is the table plane at the base's bottom face.
+- **The gripper**: the MG996R has no firmware yet, so ROS shows the jaws fixed fully open (44 mm) - the widest shape
+  for MoveIt to plan around - until it does.
+- **The sim: MuJoCo** (`mujoco_ros2_control`), from a committed `cad/robot/arm.xml` beside `arm.sdf`, checked against
+  the URDF by a test.
+- **Stopping while ROS drives** (the dashboard is closed then): an always-on-top STOP window (a button, and Esc /
+  Space while it is in front, as on the dashboard); `F7` to every board on Ctrl+C, an exception or exit; and the
+  boards' heartbeat, so a frozen computer or a pulled cable stops the arm.
+
+## Progress
+
+### 0. `software/` on pixi (no ROS yet; the dashboard behaves as before)
+- [ ] `software/pixi.toml` + `pixi.lock`: the default environment, the PyPI packages, `requires-pixi`, `check`
+- [ ] `software/ruff.toml`, `software/ty.toml`: `control/pyproject.toml`'s rules, moved
+- [ ] `control/uv.lock`, the dev group and `launch_dashboard.bat` removed
+- [ ] the hooks (`.claude/hooks/ruff-check.sh`, `ty-check.sh`, `.githooks/pre-commit`) run `software/` through pixi
+- [ ] CI's motor-control job on pixi, cached
+- [ ] `./cadtool setup` checks pixi
+- [ ] docs and docstrings: `uv run …` becomes `pixi run …` (the AGENTS.md files, the READMEs)
+- [ ] checked: `pixi run check` green, `pixi run dashboard --fake` drives the simulated boards
+
+### 1. A live RViz mirror (nothing in ROS moves the arm)
+- [ ] the `ros` environment: RoboStack's Lyrical, robostack-test's activation script, post-link setting and RViz fix
+- [ ] `arm_description`: the URDF, SRDF and meshes from `cad/robot`, the mesh paths rewritten, the saved limits
+- [ ] `arm_driver`'s mirror node: the dashboard's angle stream (UDP 8766: ROS takes the port) to `/joint_states`; a
+      joint not homed or offline drawn anyway, with a warning naming it; the jaws at 44 mm
+- [ ] `arm_bringup`: `pixi run mirror` (robot_state_publisher + RViz)
+- [ ] tests on a simulated stream; a CI job for the `ros` environment
+- [ ] done when, on the real arm, each joint jogged in the dashboard turns RViz and the Twin the same way to the same
+      pose
+
+### 2. MoveIt on the fake arm
+- [ ] the SRDF's disabled pairs from Setup Assistant's sampler, into `cad/robot/arm.srdf` (a `cad/` branch)
+- [ ] `arm_moveit_config`: pick_ik, the saved limits and normal speeds, the table plane
+- [ ] mock hardware (ros2_control's mock components, a joint trajectory controller)
+- [ ] `pixi run moveit-fake`: drag the gripper in RViz, plan, execute; TRAC-IK tried if pick_ik struggles
+
+### 3. The MuJoCo sim
+- [ ] the simplified collision meshes in `cad/robot` (a `cad/` branch)
+- [ ] `cad/robot/arm.xml` and its test against the URDF
+- [ ] `pixi run sim`: MoveIt on MuJoCo through `mujoco_ros2_control`
+
+### 4. The real arm
+- [ ] the adapter-free check in `robotic_arm`
+- [ ] the path follower in `robotic_arm`: `F5` retargets at 50 Hz, the saved speed and ramp, tests on the fake boards
+- [ ] `arm_driver`'s driver node: joint states, `FollowJointTrajectory`; it refuses to move without the user's homing
+- [ ] the STOP window; `F7` on Ctrl+C, an exception or exit; the boards' heartbeat
+- [ ] `pixi run drive`; the first move a small guarded one, explained before it runs
+
+### After the port
+- [ ] the gripper's firmware and a ROS gripper action (the jaws' joint then moves)
+- [ ] sensors: a camera, teleop, rosbag
+- [ ] ty 1.x in both projects (its own branch)
