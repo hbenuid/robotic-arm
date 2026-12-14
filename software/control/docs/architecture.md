@@ -51,7 +51,9 @@ speed (`max_speed_dps`) and normal speed
 (`speed_dps`), its board ramp (`acc`), the dashboard's S-curve (`smoothing`), and the settings its MKS board should
 have (`board`). The dashboard writes the file - its Min / Max, preset and home angle at once, the rest with Save - and the change is
 committed through a pull request like any other. `load()` checks every value against `config.JOINTS` and raises
-`SettingsError` for a missing or broken file: nothing guesses a limit. Standard library only, like `config.py`.
+`SettingsError` for a missing or broken file: nothing guesses a limit. `ramp_dps2` turns a joint's board ramp into
+its acceleration (the MKS ramp through the gearing) for whatever plans a move ahead of the boards - MoveIt's limits
+(`software/ros`), the planned path follower. Standard library only, like `config.py`.
 
 **4. Arm** (`Arm`). The `config.JOINTS` joints on one bus, each checked against the arm's saved settings (`settings`:
 by default `settings.load()`, the repo's file). A joint with `can_id=None` has no board and is skipped.

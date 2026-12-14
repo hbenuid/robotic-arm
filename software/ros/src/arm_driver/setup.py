@@ -16,5 +16,5 @@ setup(
     maintainer_email="202489025+hbenuid@users.noreply.github.com",
     description="The arm's ROS nodes on robotic_arm: the mirror of the dashboard's live angles",
     license="none",
-    entry_points={"console_scripts": [f"mirror = {PACKAGE}.mirror:main"]},
+    entry_points={"console_scripts": [f"mirror = {PACKAGE}.mirror:main", f"scene = {PACKAGE}.scene:main"]},
 )

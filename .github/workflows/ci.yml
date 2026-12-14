@@ -151,11 +151,8 @@ jobs:
           locked: true
           cache: true
 
-      # ruff and ty over all of software/, control/'s and ros/'s tests; then the colcon build of ros/src (no RViz: a
-      # runner has no screen)
-      - name: ROS - the full check
+      # the colcon build of ros/src, then ruff and ty over all of software/ and control/'s and ros/'s tests - MoveIt
+      # on the fake arm among them, headless (no RViz: a runner has no screen)
+      - name: ROS - build and the full check
         working-directory: software
         run: pixi run --locked check-all
-      - name: ROS - colcon build
-        working-directory: software
-        run: pixi run --locked build

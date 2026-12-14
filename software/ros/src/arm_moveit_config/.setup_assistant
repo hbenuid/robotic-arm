@@ -1,0 +1,7 @@
+# Read by moveit_configs_utils' MoveItConfigsBuilder for the robot description it loads: the fake arm's URDF, written
+# at build (scripts/make_moveit_files.py). The SRDF is arm_description's (launch/moveit_fake.launch.py). The Setup
+# Assistant's GUI is not used here: this package is written by hand.
+moveit_setup_assistant_config:
+  urdf:
+    package: arm_moveit_config
+    relative_path: urdf/arm_fake.urdf

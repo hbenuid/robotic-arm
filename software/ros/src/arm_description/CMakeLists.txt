@@ -10,20 +10,29 @@ get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
 set(CAD_ROBOT "${REPO}/cad/robot")
 set(ARM_SETTINGS "${REPO}/software/control/src/robotic_arm/arm_settings.json")
 set(MAKE_URDF "${CMAKE_CURRENT_SOURCE_DIR}/scripts/make_urdf.py")
+set(MAKE_SRDF "${CMAKE_CURRENT_SOURCE_DIR}/scripts/make_srdf.py")
 set(URDF_OUT "${CMAKE_CURRENT_BINARY_DIR}/urdf/arm.urdf")
+set(SRDF_OUT "${CMAKE_CURRENT_BINARY_DIR}/srdf/arm.srdf")
 
-# arm.urdf for ROS (scripts/make_urdf.py): package:// mesh paths, the saved limits. Written again whenever the CAD's
-# URDF, the saved settings or the script changed: `pixi run mirror` / `sliders` build first.
+# arm.urdf for ROS (scripts/make_urdf.py): package:// mesh paths, the saved limits; arm.srdf for ROS
+# (scripts/make_srdf.py): the CAD's "home" out, a "homed" pose in. Each written again whenever its CAD file, the saved
+# settings or its script changed: `pixi run mirror` / `sliders` / `moveit-fake` build first.
 add_custom_command(
   OUTPUT "${URDF_OUT}"
   COMMAND "${Python3_EXECUTABLE}" "${MAKE_URDF}" "${CAD_ROBOT}/arm.urdf" "${ARM_SETTINGS}" "${URDF_OUT}"
   DEPENDS "${CAD_ROBOT}/arm.urdf" "${ARM_SETTINGS}" "${MAKE_URDF}"
   COMMENT "arm.urdf for ROS: package:// mesh paths, the saved limits"
   VERBATIM)
-add_custom_target(arm_urdf ALL DEPENDS "${URDF_OUT}")
+add_custom_command(
+  OUTPUT "${SRDF_OUT}"
+  COMMAND "${Python3_EXECUTABLE}" "${MAKE_SRDF}" "${CAD_ROBOT}/arm.srdf" "${ARM_SETTINGS}" "${SRDF_OUT}"
+  DEPENDS "${CAD_ROBOT}/arm.srdf" "${ARM_SETTINGS}" "${MAKE_SRDF}"
+  COMMENT "arm.srdf for ROS: the homed pose"
+  VERBATIM)
+add_custom_target(arm_description_files ALL DEPENDS "${URDF_OUT}" "${SRDF_OUT}")
 
 install(FILES "${URDF_OUT}" DESTINATION share/${PROJECT_NAME}/urdf)
-install(FILES "${CAD_ROBOT}/arm.srdf" DESTINATION share/${PROJECT_NAME}/srdf)
+install(FILES "${SRDF_OUT}" DESTINATION share/${PROJECT_NAME}/srdf)
 install(DIRECTORY "${CAD_ROBOT}/meshes" DESTINATION share/${PROJECT_NAME})   # symlinked under --symlink-install
 
 ament_package()

@@ -168,3 +168,15 @@ def test_the_board_ranges_are_the_dashboards_setting_ranges():
 
     for name, code in BOARD_CODES.items():
         assert settings.BOARD_RANGES[name] == SETTINGS[code][2:4]
+
+
+def test_ramp_dps2_is_the_board_ramp_the_fake_boards_run_through_the_joints_gearing():
+    from robotic_arm import fake
+
+    for joint in config.JOINTS:
+        assert settings.ramp_dps2(joint, 0) == math.inf                           # acc 0: no ramp
+        for acc in (1, 100, 255):
+            motor_dps2 = fake._accel(acc) * 360.0 / config.ENCODER_COUNTS_PER_REV   # the fake's counts/s^2, in degrees
+            assert settings.ramp_dps2(joint, acc) == pytest.approx(motor_dps2 * joint.gear_ratio)
+    # the slowest ramp on the elbow (22.5:1): 1 RPM every 255 x 50 us at the motor, about 21 deg/s^2 at the joint
+    assert settings.ramp_dps2(ELBOW, 1) == pytest.approx(6.0 / 22.5 / (255 * 50e-6))

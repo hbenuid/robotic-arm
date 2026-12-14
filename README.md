@@ -8,7 +8,7 @@ cad/                 the mechanical design: parametric build123d code, its own u
                      description (URDF / SRDF / SDF)
 software/            one pixi workspace (software/pixi.toml): pixi run dashboard, pixi run check
   control/           robotic_arm, the motor-control package and its dashboard (CAN via a CANable)
-  ros/               the arm on ROS 2: today a live RViz mirror (ros/plan.md: the port's choices and progress)
+  ros/               the arm on ROS 2: a live RViz mirror, MoveIt on a fake arm (ros/plan.md: choices, progress)
   firmware/          microcontroller firmware (none yet: the gripper's goes here)
 ```
 
@@ -22,7 +22,8 @@ test checks it), and one repo keeps both sides in one commit.
 - **CAD** — [`cad/README.md`](cad/README.md): setup, `./cadtool`, the layout.
 - **Motor control** — [`software/control/README.md`](software/control/README.md): hardware, setup (macOS /
   Linux), configuring the boards, running the dashboard, using the package.
-- **ROS 2** — [`software/ros/README.md`](software/ros/README.md): the live RViz mirror, the sliders, the plan.
+- **ROS 2** — [`software/ros/README.md`](software/ros/README.md): the live RViz mirror, the sliders, MoveIt on the
+  fake arm, the plan.
 - **Firmware** — [`software/firmware/README.md`](software/firmware/README.md).
 
 ## Development
