@@ -25,14 +25,14 @@ that builds it, and rewrite a choice there when the user changes it.
   and source the overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the
   mirror's or the fake arm's launch, `rviz:=false viewer:=false` on the sim's; a ros2 CLI call from a script takes
   `--no-daemon` (or `ros2 daemon stop` after: the daemon outlives the call). Stop only what you started.
-- Never install anything with pip or into the environment by hand: a package goes in `software/pixi.toml`, Python
-  ones from PyPI, conda only for ROS and the compiled libraries ROS shares (the root `AGENTS.md` Toolchain). Two
-  pins there are this workspace's: `wrapt < 2` (python-can needs it; ROS pulls wrapt in) and `setuptools < 80`
-  (colcon's symlinked install of a Python package runs `setup.py develop --editable`, which setuptools 80 removed).
-  MuJoCo is PyPI's `mujoco` (ROS uses none of its own; RoboStack's `mujoco_ros2_control` is built for Linux only,
-  so the sim is arm_driver's own node): compiled bindings with no type stubs, which `software/ty.toml` reads as
-  `Any` (`replace-imports-with-any`). On macOS its viewer runs only under its launcher, `mjpython`, which
-  `moveit_sim.launch.py` puts in front of the sim node there.
+- Never install anything with pip or into the environment by hand: a package goes in `software/pixi.toml`, from
+  conda-forge whenever it carries it (the root `AGENTS.md` Toolchain: conda first). Two pins there are this
+  workspace's: `wrapt < 2` (python-can needs it; ROS pulls wrapt in) and `setuptools < 80` (colcon's symlinked install
+  of a Python package runs `setup.py develop --editable`, which setuptools 80 removed). MuJoCo is PyPI's `mujoco`,
+  the user's one exception (RoboStack's `mujoco_ros2_control` is built for Linux only, so the sim is arm_driver's own
+  node); its dependencies conda-forge carries (GLFW's and OpenGL's bindings, websockets) are conda's. Its compiled
+  bindings have no type stubs, which `software/ty.toml` reads as `Any` (`replace-imports-with-any`). On macOS its
+  viewer runs only under its launcher, `mjpython`, which `moveit_sim.launch.py` puts in front of the sim node there.
 
 ## The packages (`src/`)
 - **arm_description** (ament_cmake): the robot description for ROS, written at build from `cad/robot` - the one

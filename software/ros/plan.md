@@ -15,14 +15,15 @@ rules: `AGENTS.md`.
 
 ### Tooling: `software/` on pixi
 - **pixi for `software/`, uv for `cad/`.** ROS is C++ programs and libraries (MoveIt, RViz on Qt), which only conda
-  packages carry: pixi installs those, and the Python packages from PyPI through its built-in uv. `cad/` stays on uv:
+  packages carry: pixi installs those, and what conda-forge lacks from PyPI through its built-in uv. `cad/` stays on uv:
   the text-to-cad plugin pins its cad server as a uv tool.
 - **One workspace, one lock**: `software/pixi.toml` and `software/pixi.lock`, over `control/` and `ros/`. A light
   default environment (the dashboard, the tests) and a `ros` environment, solved together (one solve-group): the
   dashboard and the ROS driver run the same Python and the same python-can.
-- **Python packages from PyPI** (`[pypi-dependencies]`, installed by pixi's uv): python-can, pyserial, pytest, ruff,
-  ty, and `robotic_arm` itself (editable, from `control/`). Conda only for ROS and the compiled libraries ROS also uses
-  (numpy, OpenCV): a PyPI copy of one of those breaks ROS's own packages.
+- **Conda first**: every package conda-forge carries comes from it - python-can, pyserial, pytest, ruff and ty
+  among them, at the same pins (the user's rule, once it was clear pixi takes conda's copy of anything conda has
+  anyway: it replaced an earlier "Python packages from PyPI"). PyPI (`[pypi-dependencies]`, installed by pixi's uv)
+  only for what it lacks: `robotic_arm` itself (editable, from `control/`) and MuJoCo (below).
 - **pixi only**: `software/control/uv.lock` and pyproject's `[dependency-groups]` go; `[project]` stays, so other
   projects (EC518) still `uv add --editable` the package. `launch_dashboard.bat` goes (no Windows machine).
 - **Commands**: `pixi run dashboard`; the tools' own names behind `pixi run` (`pixi run pytest`, `pixi run ruff check`,
@@ -81,8 +82,10 @@ rules: `AGENTS.md`.
   for MoveIt to plan around - until it does.
 - **The sim: MuJoCo**, from a committed `cad/robot/arm.xml` beside `arm.sdf`, checked against the frames and the CAD
   like the URDF and SDF (`derive.py --check`, `cad/tests/test_robot.py`). RoboStack builds `mujoco_ros2_control` for
-  Linux only, so the sim is arm_driver's own node, on PyPI's `mujoco`: the physics in real time, `/joint_states`, and
-  the arm group's trajectory action under the controller's name, the same on the Mac, the Fedora PC and CI. MuJoCo's
+  Linux only, so the sim is arm_driver's own node, on PyPI's `mujoco` (the one exception to conda first: conda-forge's
+  lags a major version, and its dependencies held ROS's own libraries back): the physics in real time,
+  `/joint_states`, and the arm group's trajectory action under the controller's name, the same on the Mac, the Fedora
+  PC and CI. MuJoCo's
   viewer beside RViz; stiff position servos with no torque limit (the URDF's efforts are estimates, at which the
   shoulder could not hold even the homed pose); a headless test in `pixi run check-all` - the MoveIt test's, run
   on the sim as on the fake arm.

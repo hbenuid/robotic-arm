@@ -18,19 +18,27 @@ channels = ["conda-forge"]
 platforms = ["linux-64", { name = "osx-arm64-latest", subdir = "osx-arm64", macos = "14" }]
 requires-pixi = ">=0.86.0"              # `./cadtool setup` checks the machine's pixi against it
 
+# Conda first (the user's rule): every package conda-forge carries comes from it; PyPI only for what it does not -
+# robotic_arm itself (below) and, by the user's pick, MuJoCo (the ros feature). Pixi installs the conda side first and
+# its uv then takes PyPI's for the rest, around what conda installed.
 [dependencies]
 python = "3.14.*"
-# python-can needs wrapt < 2, and ROS pulls wrapt in too (a compiled library: the conda side, by the rule in the root
-# AGENTS.md). Unconstrained, the ROS solve takes wrapt 2.x, which python-can's PyPI install then cannot sit on.
+# robotic_arm's own dependencies, control/pyproject.toml's [project] (which other projects, EC518, install it by with
+# `uv add --editable`): from conda here, so the editable install below finds them already there
+python-can = ">=4.6.1"
+pyserial = ">=3.5"
+# python-can needs wrapt < 2, and ROS pulls wrapt in too: unconstrained, the ROS solve takes wrapt 2.x, which
+# python-can cannot sit on
 wrapt = ">=1.10,<2"
+pytest = ">=9.0.2"
+# pinned to cad/'s locked version: the two projects bump ruff and ty together (a bump waits for conda-forge to carry
+# the version)
+ruff = "==0.17.6"
+ty = "==0.0.111"
 
 [pypi-dependencies]
-# the package, editable: an edit under control/src/ is live at once; its own dependencies (python-can, pyserial) are
-# control/pyproject.toml's [project], which other projects (EC518) install it by with `uv add --editable`
+# the package, editable from its folder (no conda package of it): an edit under control/src/ is live at once
 robotic-arm = { path = "control", editable = true }
-pytest = ">=9.0.2"
-ruff = "==0.17.6"     # pinned to cad/'s locked version: the two projects bump ruff and ty together
-ty = "==0.0.111"
 
 [tasks._ruff]
 cmd = "ruff check"
@@ -65,13 +73,19 @@ cmake = ">=4.5.1,<5"
 pkg-config = ">=0.29.2,<0.30"
 make = ">=4.4.1,<5"
 ninja = ">=1.13.2,<2"
+# MuJoCo's dependencies that conda-forge carries (conda first): its viewer's GLFW and OpenGL bindings, and websockets;
+# its own mujoco-core / mujoco-studio packages are PyPI's alone
+pyglfw = ">=2.11.1"
+pyopengl = ">=3.1.10"
+websockets = ">=17.4"
 # colcon's symlinked install of a Python package (arm_driver) runs `setup.py develop --editable`, an option
 # setuptools 80 removed: below 80 it builds
 setuptools = "<80"
 
-# the MuJoCo sim (the user's choice of simulator): MuJoCo's Python package, its type stubs and macOS's `mjpython`,
-# from PyPI - ROS uses no MuJoCo of its own; arm_driver's sim node drives it (RoboStack's mujoco_ros2_control is built
-# for Linux only)
+# the MuJoCo sim (the user's choice of simulator): MuJoCo's Python package and macOS's `mjpython`, from PyPI - the
+# one exception to conda first, the user's pick: conda-forge's lags a major version (3.17 against 4.1) and its
+# dependencies held ROS's own libraries (OpenCV, ffmpeg, abseil, protobuf) a version back; PyPI's wheels bundle
+# theirs. arm_driver's sim node drives it (RoboStack's mujoco_ros2_control is built for Linux only).
 [feature.ros.pypi-dependencies]
 mujoco = ">=4.1.0,<5"
 
