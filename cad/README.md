@@ -57,7 +57,7 @@ the CAD kernel), updating the plugin and what a pull that changes `pyproject.tom
 | `./cadtool viewer [file…]` | the CAD Viewer: opens each file's page on the machine's server (default `assemblies/arm.step`; the link is good for a day) |
 | `./cadtool status` / `./cadtool stop` | the machine's cad server: what it runs and holds, for every session / end this venv's idle workers (after a `pyproject.toml` change, when leaving a worktree); `stop --device` stops the server for every session |
 | `./cadtool server` | the machine's `cad` (a uv tool) at this project's pin, telemetry, cad's own updates and its plugin updates stored off first, then its server started (`setup` runs it; a linked worktree only checks) |
-| `./cadtool validate robot/arm.urdf --strict` (`.srdf`) | robot-description validators (`arm.sdf` has none in cad: `tools/robot/derive.py --check` compares it with the CAD) |
+| `./cadtool validate robot/arm.urdf --strict` (`.srdf`) | robot-description validators (`arm.sdf` and MuJoCo's `arm.xml` have none in cad: `tools/robot/derive.py --check` compares them with the CAD) |
 | `./cadtool cad step dfm print/<name>.step --process printing` | printability of a printed part: walls, overhangs, support ([`parts/AGENTS.md`](parts/AGENTS.md) Printed vs. bought) |
 | `./cadtool cad …` | any `cad` subcommand but `setup`, `update`, `plugin`, `run` ([`docs/toolchain.md`](docs/toolchain.md) Gotchas) |
 | `./cadtool doctor` | the venv's, the server's and the plugin's release against the pin, the stored telemetry and automatic-update choices, the OCP kernel, the machine's installation and the server running (a `cad update` moves both), no other text-to-cad plugin; changes nothing |
@@ -83,7 +83,7 @@ cad/
 ├── lib/          # shared dimensions (params.py, the single source of truth) + geometry code, a package per converted subsystem
 ├── parts/        # one part model per file, grouped by the stage along the arm (+ _templates/)
 ├── assemblies/   # the arm, the gripper and the drive modules (arm.py MODULES)
-├── robot/        # URDF (source of truth) / SRDF / SDF, per-link models, per-link meshes (committed)
+├── robot/        # URDF (source of truth) / SRDF / SDF / MJCF, per-link models, per-link meshes (committed)
 ├── reference/    # immutable reference STEPs (solidworks/, cycloidal/, native/), manifest.json, placements.json
 ├── vendor/       # purchased-part STEPs, replaceable by better catalog models
 ├── tools/        # import / extract / BOM / print export / inspect scripts (./cadtool python tools/…)

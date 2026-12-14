@@ -52,17 +52,19 @@ here. The toolchain, its pins and upgrades: `docs/toolchain.md`.
    mounted parts from `placements.json`, so a new key fails the arm build with a `KeyError` and a moved mount stays at
    its old place until the records are rewritten. A SolidWorks-derived change →
    `./cadtool python tools/reference/extract_placements.py --monolith <full assembly> --no-pancake`.
-7. `./cadtool python tools/robot/derive.py --check robot/arm.urdf robot/arm.sdf`; for every link it names, copy that
-   link's `<inertial>` block from `--urdf-draft` / `--sdf-draft` into `robot/arm.urdf` / `arm.sdf` (never a generator).
-   `--check` reads the SDF's joints only, and the URDF's inertials within `check_urdf`'s `rel_inertia`: a link whose
-   parts changed gets its block copied into BOTH files even when `--check` does not name it.
+7. `./cadtool python tools/robot/derive.py --check robot/arm.urdf robot/arm.sdf robot/arm.xml`; for every link it
+   names, copy that link's `<inertial>` block from `--urdf-draft` / `--sdf-draft` / `--mjcf-draft` into
+   `robot/arm.urdf` / `arm.sdf` / `arm.xml` (never a generator). `--check` reads the SDF's joints only, and the URDF's
+   and `arm.xml`'s inertials within their `rel_inertia`: a link whose parts changed gets its block copied into ALL
+   THREE files even when `--check` does not name it.
 8. `./cadtool python tools/robot/export_link_meshes.py --links <those links>` and `./cadtool gen robot/links/<link>.py`
    (a mesh left stale fails `tests/test_robot.py`'s slow lane); then their collision pieces,
    `./cadtool python tools/robot/export_collision_pieces.py --links <those links>`, and copy what its `--urdf` /
-   `--sdf` print for them into `robot/arm.urdf` / `arm.sdf` (a mesh that pokes out of its old pieces fails
-   `tests/test_robot.py`, and so do elements that no longer name the files).
-9. `./cadtool validate robot/arm.urdf --strict` (and `arm.srdf --strict`; `arm.sdf` has no cad validator, step 7's
-   `--check` is its check); `--check` again.
+   `--sdf` print for them into `robot/arm.urdf` / `arm.sdf`, and their `<mesh>` assets and collision geoms from
+   `derive.py --mjcf-draft` into `arm.xml` (a mesh that pokes out of its old pieces fails `tests/test_robot.py`, and
+   so do elements that no longer name the files).
+9. `./cadtool validate robot/arm.urdf --strict` (and `arm.srdf --strict`; `arm.sdf` and `arm.xml` have no cad
+   validator, step 7's `--check` is theirs); `--check` again.
 10. `./cadtool snapshot assemblies/arm.step snapshots/arm.png --size-profile assembly` (+ each changed
     module's `assemblies/<module>.step`, `robot/arm.urdf`) and LOOK at them.
 11. Docs: the doc that owns the changed rule (Docs, below), `docs/open_issues.md`
