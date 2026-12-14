@@ -33,6 +33,6 @@ add_custom_target(arm_description_files ALL DEPENDS "${URDF_OUT}" "${SRDF_OUT}")
 
 install(FILES "${URDF_OUT}" DESTINATION share/${PROJECT_NAME}/urdf)
 install(FILES "${SRDF_OUT}" DESTINATION share/${PROJECT_NAME}/srdf)
-install(DIRECTORY "${CAD_ROBOT}/meshes" DESTINATION share/${PROJECT_NAME})   # symlinked under --symlink-install
+install(DIRECTORY "${CAD_ROBOT}/meshes" "${CAD_ROBOT}/collision" DESTINATION share/${PROJECT_NAME})   # linked
 
 ament_package()

@@ -39,6 +39,8 @@ __pycache__/
 # per-link meshes of the robot description (URDF/SDF reference them; regenerable with
 # cad/tools/robot/export_link_meshes.py but committed so the URDF is usable on its own)
 !/cad/robot/meshes/*.stl
+# ... and each link's convex collision pieces (cad/tools/robot/export_collision_pieces.py), committed likewise
+!/cad/robot/collision/*.stl
 # Snapshot PNGs / packets - regenerable.
 /cad/snapshots/
 # The files to print (cad/tools/export_printables.py, the fit gauges) - regenerable.

@@ -32,6 +32,7 @@ from assemblies._occurrences import place_world_at, split_key, world_rows
 from lib import params as PARAMS
 from lib import placements as P
 from robot import frames as F
+from tools.robot.export_collision_pieces import piece_files, sdf_collisions, urdf_collisions
 
 MM = 1e-3
 ROBOT_DIR = pathlib.Path(__file__).resolve().parents[2] / "robot"
@@ -168,10 +169,9 @@ def urdf_draft() -> str:
                 (f'      <inertia ixx="{fmt_i(I[0][0])}" ixy="{fmt_i(I[0][1])}" ixz="{fmt_i(I[0][2])}" '
                  f'iyy="{fmt_i(I[1][1])}" iyz="{fmt_i(I[1][2])}" izz="{fmt_i(I[2][2])}" />'),
                 '    </inertial>']
-        for tag in ("visual", "collision"):
-            out += [f'    <{tag}>', '      <origin xyz="0 0 0" rpy="0 0 0" />', '      <geometry>',
-                    f'        <mesh filename="meshes/{link}.stl" scale="0.001 0.001 0.001" />',
-                    '      </geometry>', f'    </{tag}>']
+        out += ['    <visual>', '      <origin xyz="0 0 0" rpy="0 0 0" />', '      <geometry>',
+                f'        <mesh filename="meshes/{link}.stl" scale="0.001 0.001 0.001" />',
+                '      </geometry>', '    </visual>', urdf_collisions(link)]
         out.append('  </link>')
     for j in F.JOINTS:
         xyz, rpy = joint_origin(j)
@@ -207,10 +207,9 @@ def sdf_draft() -> str:
                     f'          <ixx>{fmt_i(I[0][0])}</ixx><ixy>{fmt_i(I[0][1])}</ixy><ixz>{fmt_i(I[0][2])}</ixz>',
                     f'          <iyy>{fmt_i(I[1][1])}</iyy><iyz>{fmt_i(I[1][2])}</iyz><izz>{fmt_i(I[2][2])}</izz>',
                     '        </inertia>', '      </inertial>']
-            for tag in ("visual", "collision"):
-                out += [f'      <{tag} name="{link}_{tag}">', '        <geometry>', '          <mesh>',
-                        f'            <uri>meshes/{link}.stl</uri>', '            <scale>0.001 0.001 0.001</scale>',
-                        '          </mesh>', '        </geometry>', f'      </{tag}>']
+            out += [f'      <visual name="{link}_visual">', '        <geometry>', '          <mesh>',
+                    f'            <uri>meshes/{link}.stl</uri>', '            <scale>0.001 0.001 0.001</scale>',
+                    '          </mesh>', '        </geometry>', '      </visual>', sdf_collisions(link)]
         out.append('    </link>')
     for j in F.JOINTS:
         xyz, rpy = joint_origin(j)
@@ -295,12 +294,19 @@ def check_urdf(path: pathlib.Path, tol_m=1e-6, tol_rad=1e-6, rel_inertia=1e-3) -
             got = float(ie.attrib[attr])
             if abs(got - want) > rel_inertia * max(abs(want), 1e-9):
                 problems.append(f"{link}: {attr} {got:.6e} != {want:.6e}")
-        for tag in ("visual", "collision"):
-            mesh = el.find(f"{tag}/geometry/mesh")
-            if mesh is None or mesh.get("filename") != f"meshes/{link}.stl":
-                problems.append(f"{link}: {tag} mesh should be meshes/{link}.stl")
-            elif not (path.parent / f"meshes/{link}.stl").exists():
-                problems.append(f"{link}: mesh file missing: {mesh.get('filename')}")
+        mesh = el.find("visual/geometry/mesh")
+        if mesh is None or mesh.get("filename") != f"meshes/{link}.stl":
+            problems.append(f"{link}: visual mesh should be meshes/{link}.stl")
+        elif not (path.parent / f"meshes/{link}.stl").exists():
+            problems.append(f"{link}: mesh file missing: {mesh.get('filename')}")
+        pieces = [f"collision/{p.name}" for p in piece_files(link)]
+        got = [m.get("filename") for m in el.findall("collision/geometry/mesh")]
+        if not pieces or got != pieces:
+            problems.append(f"{link}: collision meshes should be its pieces, {pieces[:1]}... "
+                            "(tools/robot/export_collision_pieces.py --urdf)")
+        missing = [g for g in got if g and not (path.parent / g).exists()]
+        if missing:
+            problems.append(f"{link}: collision file missing: {missing[:3]}")
     return problems
 
 

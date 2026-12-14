@@ -132,19 +132,67 @@ def test_joint_origins_sit_on_their_shifted_records():
 
 
 def test_meshes_exist_and_are_referenced_by_the_urdf():
+    """Each physical link's visual is its mesh, its collision exactly its convex pieces (robot/collision/<link>_<n>.stl,
+    tools/robot/export_collision_pieces.py), in the URDF and in the SDF alike; a frame-only link has neither."""
+    from tools.robot.export_collision_pieces import piece_files
+
     root = ET.parse(URDF).getroot()
+    sdf_links = {l.get("name"): l for l in ET.parse(ROBOT_DIR / "arm.sdf").getroot().iter("link")}
     for link in F.LINK_ORDER:
         el = root.find(f"link[@name='{link}']")
         assert el is not None, link
         if F.LINKS[link]:
             mesh = ROBOT_DIR / "meshes" / f"{link}.stl"
             assert mesh.exists() and mesh.stat().st_size > 84 * 2, mesh
-            for tag in ("visual", "collision"):
-                m = el.find(f"{tag}/geometry/mesh")
-                assert m is not None and m.get("filename") == f"meshes/{link}.stl"
-                assert m.get("scale") == "0.001 0.001 0.001"
+            m = el.find("visual/geometry/mesh")
+            assert m is not None and m.get("filename") == f"meshes/{link}.stl"
+            assert m.get("scale") == "0.001 0.001 0.001"
+            pieces = [f"collision/{p.name}" for p in piece_files(link)]
+            assert pieces, f"{link} has no collision pieces: tools/robot/export_collision_pieces.py --links {link}"
+            urdf = [(c.get("filename"), c.get("scale")) for c in el.findall("collision/geometry/mesh")]
+            assert urdf == [(p, "0.001 0.001 0.001") for p in pieces], f"{link}'s <collision> elements: --urdf"
+            assert all(o.get("xyz") == "0 0 0" and o.get("rpy") == "0 0 0" for o in el.findall("collision/origin"))
+            sdf = [c.findtext("geometry/mesh/uri") for c in sdf_links[link].findall("collision")]
+            assert sdf == pieces, f"{link}'s SDF <collision> elements: --sdf"
         else:
             assert el.find("visual") is None and el.find("inertial") is None, f"{link} is frame-only"
+            assert el.find("collision") is None, f"{link} is frame-only"
+
+
+def _piece_planes(vertices: np.ndarray, triangles: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """A convex piece's face planes (unit normals turned outward, offsets): inside is normals @ x <= offsets."""
+    corners = vertices[triangles]
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    lengths = np.linalg.norm(normals, axis=1)
+    keep = lengths > 1e-9
+    normals, corners = normals[keep] / lengths[keep, None], corners[keep]
+    offsets = np.einsum("ij,ij->i", normals, corners[:, 0])
+    inward = normals @ vertices.mean(axis=0) > offsets   # the centre on a face's outer side: that face points in
+    normals[inward], offsets[inward] = -normals[inward], -offsets[inward]
+    return normals, offsets
+
+
+@pytest.mark.parametrize("link", PHYSICAL_LINKS)
+def test_collision_pieces_are_convex_and_hold_the_whole_link(link):
+    """MoveIt and MuJoCo see the link only through its pieces (MuJoCo collides convex shapes alone): each piece is
+    convex - every corner within PIECE_TOL_MM of every face's inner side - and every corner of the link's mesh lies
+    inside one of them, within INSIDE_TOL_MM, so no part of the arm can pass through anything unseen. A mesh
+    re-exported without its pieces can poke out of them and fail here (Recipe C step 8)."""
+    from tools.robot.export_collision_pieces import piece_files, read_stl
+
+    PIECE_TOL_MM = 0.01   # float noise of the STL's single precision
+    # CoACD caps a piece's hull at 256 corners, shaving a sharp edge by a hair: a handful of the meshes' corners lie up
+    # to about a tenth of a millimetre outside, under what the printer reproduces
+    INSIDE_TOL_MM = 0.2
+    corners, _ = read_stl(ROBOT_DIR / "meshes" / f"{link}.stl")
+    outside = np.full(len(corners), np.inf)
+    for path in piece_files(link):
+        vertices, triangles = read_stl(path)
+        normals, offsets = _piece_planes(vertices, triangles)
+        assert (vertices @ normals.T - offsets).max() <= PIECE_TOL_MM, f"{path.name} is not convex"
+        outside = np.minimum(outside, np.maximum((corners @ normals.T - offsets).max(axis=1), 0.0))
+    worst = float(outside.max())
+    assert worst <= INSIDE_TOL_MM, f"{link}: a corner of its mesh lies {worst:.2f} mm outside every piece"
 
 
 def test_urdf_srdf_sdf_are_consistent():

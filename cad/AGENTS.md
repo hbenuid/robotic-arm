@@ -57,7 +57,10 @@ here. The toolchain, its pins and upgrades: `docs/toolchain.md`.
    `--check` reads the SDF's joints only, and the URDF's inertials within `check_urdf`'s `rel_inertia`: a link whose
    parts changed gets its block copied into BOTH files even when `--check` does not name it.
 8. `./cadtool python tools/robot/export_link_meshes.py --links <those links>` and `./cadtool gen robot/links/<link>.py`
-   (a mesh left stale fails `tests/test_robot.py`'s slow lane).
+   (a mesh left stale fails `tests/test_robot.py`'s slow lane); then their collision pieces,
+   `./cadtool python tools/robot/export_collision_pieces.py --links <those links>`, and copy what its `--urdf` /
+   `--sdf` print for them into `robot/arm.urdf` / `arm.sdf` (a mesh that pokes out of its old pieces fails
+   `tests/test_robot.py`, and so do elements that no longer name the files).
 9. `./cadtool validate robot/arm.urdf --strict` (and `arm.srdf --strict`; `arm.sdf` has no cad validator, step 7's
    `--check` is its check); `--check` again.
 10. `./cadtool snapshot assemblies/arm.step snapshots/arm.png --size-profile assembly` (+ each changed
@@ -208,16 +211,18 @@ Push before leaving a machine, pull on arrival — git is the only sync channel 
 machines"; CI is the third machine: root `AGENTS.md` "CI").
 - **Per-machine state git does not carry** — after a pull that changes `pyproject.toml` / `uv.lock`, follow
   `docs/toolchain.md`.
-- **What is committed:** only the inputs — `reference/**/*.step`, `vendor/*.step` — and `robot/meshes/*.stl`, plain git
-  files (older commits hold them as Git LFS pointers - `git log -S filter=lfs -- :/.gitattributes` finds where that
-  ends - so checking one of those out to build it needs `git-lfs`). **No generated STEP is committed**, part
+- **What is committed:** only the inputs — `reference/**/*.step`, `vendor/*.step` — and `robot/meshes/*.stl` with
+  `robot/collision/*.stl`, plain git files (older commits hold them as Git LFS pointers - `git log -S filter=lfs --
+  :/.gitattributes` finds where that ends - so checking one of those out to build it needs `git-lfs`). **No generated
+  STEP is committed**, part
   STEPs included (the root `.gitignore`'s `*.step`: `git check-ignore -v cad/parts/<group>/<name>.step` from the repo
   root must print that rule - on the Mac, with `core.ignorecase=true`, its `*.STEP` twin): cad writes deterministic
   bytes per kernel AND per machine — the other machine writes the same geometry with other float noise (≤ 2e-10 mm),
   and the STEP header names the OCCT version — so each machine builds its own; a fresh clone has none until
   `./cadtool gen assemblies/arm.py`. Nothing else lands in the tree: no `__cadgen__/`, no sidecar.
-- **Written once, on one machine:** the committed files a tool generates — `robot/meshes/*.stl` (re-exported per
-  change, never as a side effect), `vendor/*.step` (`vendor/AGENTS.md`), `reference/native/` (`reference/AGENTS.md`).
+- **Written once, on one machine:** the committed files a tool generates — `robot/meshes/*.stl` and
+  `robot/collision/*.stl` (re-exported per change, never as a side effect), `vendor/*.step` (`vendor/AGENTS.md`),
+  `reference/native/` (`reference/AGENTS.md`).
 - `cadtool` runs on bash 3.2 (root `AGENTS.md`): under `set -u` an empty array is unset — expand optional arrays as
   `${arr[@]+"${arr[@]}"}`. No exact-equality asserts on floating-point results (tessellations of spline geometry
   differ per architecture). Changes must work on both machines by construction; there is no per-machine sign-off to

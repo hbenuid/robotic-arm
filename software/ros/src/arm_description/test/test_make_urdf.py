@@ -30,13 +30,15 @@ def limits(urdf_text: str) -> dict[str, tuple[float, float]]:
     return out
 
 
-def test_every_mesh_is_a_package_uri_to_a_mesh_cad_robot_has():
-    text = make_urdf.ros_urdf(CAD_URDF.read_text(), settings.defaults())
-    meshes = [m.get("filename", "") for m in ET.fromstring(text).iter("mesh")]
-    assert meshes
-    prefix = "package://arm_description/meshes/"
-    assert all(m.startswith(prefix) for m in meshes), meshes
-    assert all((CAD_URDF.parent / "meshes" / m.removeprefix(prefix)).is_file() for m in meshes)
+def test_every_mesh_is_a_package_uri_to_a_file_cad_robot_has():
+    """The visuals (meshes/) and the collision pieces (collision/) alike, each a file the package installs."""
+    root = ET.fromstring(make_urdf.ros_urdf(CAD_URDF.read_text(), settings.defaults()))
+    prefix = "package://arm_description/"
+    for tag, folder in (("visual", "meshes/"), ("collision", "collision/")):
+        meshes = [m.get("filename", "") for element in root.iter(tag) for m in element.iter("mesh")]
+        assert meshes, tag
+        assert all(m.startswith(prefix + folder) for m in meshes), (tag, meshes[:3])
+        assert all((CAD_URDF.parent / m.removeprefix(prefix)).is_file() for m in meshes), tag
 
 
 def test_nothing_saved_keeps_the_cads_limits():
