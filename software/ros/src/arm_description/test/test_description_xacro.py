@@ -1,7 +1,7 @@
 """arm.urdf.xacro: the built arm.urdf with a ros2_control block that follows the launch's hardware switch -
-hardware:=mock (ros2_control's mock hardware) and hardware:=echo (the arm's own EchoSystem) driving the arm joints from
-the SRDF's "homed" pose, the jaws read only at "open"; hardware:=sim, no block yet (the sim's node serves MoveIt itself
-until its plugin, step 4.3). Runs xacro on the colcon build, as the launch does: `pixi run check-all` builds first."""
+hardware:=mock (ros2_control's mock hardware), hardware:=echo (the arm's own EchoSystem) and hardware:=sim (arm_mujoco's
+MuJoCoSystem, given arm.xml and the table) driving the arm joints from the SRDF's "homed" pose, the jaws read only at
+"open". Runs xacro on the colcon build, as the launch does: `pixi run check-all` builds first."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+from arm_driver.scene import TABLE_GAP_M
 
 ROS = Path(__file__).resolve().parents[3]          # software/ros
 INSTALL = ROS / "install"
@@ -42,7 +44,8 @@ def start(joint: ET.Element) -> float:
 
 
 @pytest.mark.parametrize(("hardware", "plugin"), [("mock", "mock_components/GenericSystem"),
-                                                  ("echo", "arm_hardware/EchoSystem")])
+                                                  ("echo", "arm_hardware/EchoSystem"),
+                                                  ("sim", "arm_mujoco/MuJoCoSystem")])
 def test_the_hardware_drives_the_arm_joints_from_the_homed_pose(hardware: str, plugin: str):
     block = xacro(f"hardware:={hardware}").findall("ros2_control")
     assert len(block) == 1
@@ -60,8 +63,11 @@ def test_the_hardware_drives_the_arm_joints_from_the_homed_pose(hardware: str, p
         assert math.isclose(start(joints[name]), starts[name], abs_tol=1e-9), name
 
 
-def test_the_sim_has_no_ros2_control_block_yet():
-    assert xacro("hardware:=sim").findall("ros2_control") == []
+def test_the_sim_is_given_arm_xml_and_the_table_where_moveit_has_it():
+    params = {p.get("name"): p.text or "" for p in xacro("hardware:=sim").findall("ros2_control/hardware/param")}
+    assert params["mjcf"] == str(SHARE / "arm.xml")
+    assert float(params["table_gap_m"]) == pytest.approx(TABLE_GAP_M)      # arm_driver/scene.py: MoveIt's table
+    assert not xacro("hardware:=mock").findall("ros2_control/hardware/param")
 
 
 def test_the_xacro_is_the_built_urdf_plus_the_block():

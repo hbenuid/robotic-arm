@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 ROS = Path(__file__).resolve().parents[1]
-CPP_PACKAGES = ("arm_hardware",)   # the packages with C++ and tests of their own: a new one joins here
+CPP_PACKAGES = ("arm_hardware", "arm_mujoco")   # the packages with C++ and tests of their own: a new one joins here
 SOURCES = (".cpp", ".cc")
 HEADERS = (".hpp", ".h")
 DATABASE = ROS / "build" / "compile_commands.json"

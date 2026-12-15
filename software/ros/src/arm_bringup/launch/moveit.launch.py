@@ -2,11 +2,13 @@
 
     hardware:=mock   ros2_control's mock hardware, from the homed pose: a plan "runs" in software only (the fake arm)
     hardware:=echo   the same, on the arm's own first C++ plugin, arm_hardware's EchoSystem (step 4.2)
-    hardware:=sim    arm_driver's sim node: the arm's physics in MuJoCo, in real time, in MuJoCo's viewer
+    hardware:=sim    the arm in MuJoCo, arm_mujoco's MuJoCoSystem (step 4.3): physics in real time, and
+                     MuJoCo's window (arm_driver's viewer) drawing it
 
 Either way: robot_state_publisher, move_group with pick_ik and the saved limits, speeds and ramps, the table in the
 planning scene, and RViz's MotionPlanning panel - drag the gripper, Plan, Execute. The robot description is
-arm_description's arm.urdf.xacro with the switch passed on: its ros2_control block names the hardware's plugin. No
+arm_description's arm.urdf.xacro with the switch passed on: its ros2_control block names the hardware's plugin, which
+ros2_control's controller manager runs behind the stock joint trajectory controller - every hardware the same way. No
 real arm, no dashboard: nothing here reaches the boards. Closing RViz - or, on the sim, MuJoCo's window - ends it all.
 
     pixi run moveit-fake  |  pixi run moveit-echo  |  pixi run sim                           (build first)
@@ -24,11 +26,9 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction, Shutdown
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch_ros.parameter_descriptions import ParameterValue
 from moveit_configs_utils import MoveItConfigsBuilder
 
 HARDWARE = ("mock", "echo", "sim")   # the real arm's plugin joins in step 4.5
-CONTROLLED = ("mock", "echo")         # a ros2_control block in the description: the controller manager runs it
 
 
 def share(package: str) -> Path:
@@ -51,23 +51,24 @@ def moveit_config(hardware: str):
 
 
 def the_arm(hardware: str) -> list[Node]:
-    """What answers MoveIt's arm_controller/follow_joint_trajectory and publishes /joint_states."""
-    if hardware in CONTROLLED:
-        controllers = str(share("arm_moveit_config") / "config" / "ros2_controllers.yaml")
-        return [
-            # the hardware the description's ros2_control block names, from /robot_description
-            Node(package="controller_manager", executable="ros2_control_node", parameters=[controllers],
-                 remappings=[("~/robot_description", "/robot_description")]),
-            # each controller's own parameters (arm_controller's joints) reach it through the spawner's --param-file
-            Node(package="controller_manager", executable="spawner",
-                 arguments=["joint_state_broadcaster", "arm_controller", "--controller-manager", "/controller_manager",
-                            "--param-file", controllers]),
-        ]
-    # macOS draws MuJoCo's viewer only under MuJoCo's own launcher; the node runs there with no window too
-    return [Node(package="arm_driver", executable="sim", output="screen",
-                 prefix="mjpython" if sys.platform == "darwin" else None,
-                 parameters=[{"viewer": ParameterValue(LaunchConfiguration("viewer"), value_type=bool)}],
-                 on_exit=Shutdown(reason="the sim ended"))]
+    """What answers MoveIt's arm_controller/follow_joint_trajectory and publishes /joint_states: ros2_control, running
+    the hardware the description's block names - and on the sim, MuJoCo's window."""
+    controllers = str(share("arm_moveit_config") / "config" / "ros2_controllers.yaml")
+    arm = [
+        Node(package="controller_manager", executable="ros2_control_node", parameters=[controllers],
+             remappings=[("~/robot_description", "/robot_description")]),
+        # each controller's own parameters (arm_controller's joints) reach it through the spawner's --param-file
+        Node(package="controller_manager", executable="spawner",
+             arguments=["joint_state_broadcaster", "arm_controller", "--controller-manager", "/controller_manager",
+                        "--param-file", controllers]),
+    ]
+    if hardware == "sim":
+        # macOS draws MuJoCo's viewer only under MuJoCo's own launcher
+        arm.append(Node(package="arm_driver", executable="viewer", output="screen",
+                        prefix="mjpython" if sys.platform == "darwin" else None,
+                        condition=IfCondition(LaunchConfiguration("viewer")),
+                        on_exit=Shutdown(reason="MuJoCo's window closed")))
+    return arm
 
 
 def nodes(context: LaunchContext) -> list[Node]:

@@ -3,7 +3,7 @@
 The arm's ROS 2 side (Lyrical, from RoboStack), a colcon workspace in `software/`'s pixi workspace, on the
 `robotic_arm` package ([`../control`](../control/README.md)). The port's choices and progress:
 [`plan.md`](plan.md). Today: a live mirror of the arm in RViz (step 1), MoveIt on a fake arm (step 2) and MoveIt on
-the arm simulated in MuJoCo (step 3) - nothing here moves the real arm.
+the arm simulated in MuJoCo (step 3; a C++ ros2_control plugin since step 4.3) - nothing here moves the real arm.
 
 ## Setup
 
@@ -69,12 +69,13 @@ completions, errors and clang-tidy's findings as you type, ROS 2's format on sav
 which `pixi run build` writes.
 
 **MoveIt on the MuJoCo sim** is the same MoveIt, RViz and table, with the arm simulated: MuJoCo runs the CAD's arm
-(`cad/robot/arm.xml`: its links' masses, inertias and collision pieces) under gravity on a table, in real time, and its
-window shows it. Each joint is a stiff position servo, as the boards hold their steps: gravity bends a held joint by
-under a tenth of a degree. A plan from RViz runs on the simulated arm, which reports where it really is; drag a link in
-MuJoCo's window (double-click it, then Ctrl + right-drag) and the servos push back. The servos have no torque limit, so
-an arm driven into the table or itself pushes on regardless - MoveIt never plans that. Closing MuJoCo's window, or RViz,
-ends everything. On macOS the sim runs under MuJoCo's own launcher, `mjpython` (its window needs it).
+(`cad/robot/arm.xml`: its links' masses, inertias and collision pieces) under gravity on a table, in real time, inside
+a C++ ros2_control plugin (`arm_mujoco`) behind the same trajectory controller as the fake arm, and MuJoCo's window
+draws where it reports the arm. Each joint is a stiff position servo, as the boards hold their steps: gravity bends a
+held joint by under a tenth of a degree. A plan from RViz runs on the simulated arm, which reports where it really is.
+The servos have no torque limit, so an arm driven into the table or itself pushes on regardless - MoveIt never plans
+that. The window only draws: the physics is the plugin's. Closing it, or RViz, ends everything. On macOS the window
+runs under MuJoCo's own launcher, `mjpython`.
 
 ## Layout
 
@@ -90,11 +91,13 @@ src/
     arm_driver/angles.py   the angle stream as joint positions (plain Python)
     arm_driver/mirror.py   the mirror node
     arm_driver/scene.py    MoveIt's planning scene: the table (a one-shot node)
-    arm_driver/physics.py  the arm in MuJoCo: the scene, the servos, a trajectory between its points (no ROS)
-    arm_driver/sim.py      the sim node: the physics in real time, /joint_states, the trajectory action, the viewer
+    arm_driver/viewer.py   the sim's window: MuJoCo's viewer posed from /joint_states
   arm_hardware/        the arm's own ros2_control plugins, in C++ (one library; arm_hardware.xml lists them)
     src/echo_system.cpp    the echo hardware: each command handed back as its joint's state
     test/                  its gtest tests, run by colcon test
+  arm_mujoco/          the arm in MuJoCo as a C++ ros2_control plugin: hardware:=sim's physics
+    src/mujoco_system.cpp  arm.xml on the table, a stiff servo per joint, stepped in real time each tick
+    test/                  its gtest tests (the arm holds, follows, stops, meets the table), run by colcon test
   arm_moveit_config/   MoveIt's settings for the arm
     config/                pick_ik, the controllers, MoveIt's RViz view
     scripts/make_moveit_files.py   the joint limits (saved speeds, ramps), at build

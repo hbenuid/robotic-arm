@@ -1,0 +1,9 @@
+<!-- The arm's simulated hardware, as pluginlib finds it: arm_description's arm.urdf.xacro names it for
+     hardware:=sim, <plugin>arm_mujoco/MuJoCoSystem</plugin>, and the controller manager loads it. -->
+<library path="arm_mujoco">
+  <class name="arm_mujoco/MuJoCoSystem" type="arm_mujoco::MuJoCoSystem"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>The arm in MuJoCo: cad/robot/arm.xml on the table under gravity, a stiff position servo on each
+      joint, the physics stepped in real time with the controller's ticks. Step 4.3.</description>
+  </class>
+</library>

@@ -5,7 +5,8 @@
   joint trajectory controller's interfaces, arm_moveit_config's ros2_controllers.yaml); the jaws are read only, held
   where they start until the gripper has firmware. Each starts at `initial_positions` (config/initial_positions.yaml,
   written at build: the SRDF's "homed" pose, the jaws "open"); jaw_b, a mimic joint, follows jaw_a by itself.
-  The joints are the SRDF's arm group and its "open" pose's: test/test_description_xacro.py checks.
+  The joints are the SRDF's arm group and its "open" pose's: test/test_description_xacro.py checks. The caller's
+  <hardware_params> element holds the plugin's own parameters (the sim's: its model and the table), or nothing.
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="arm_ros2_control_joint" params="name start">
@@ -18,10 +19,11 @@
     </joint>
   </xacro:macro>
 
-  <xacro:macro name="arm_ros2_control" params="plugin initial_positions">
+  <xacro:macro name="arm_ros2_control" params="plugin initial_positions **hardware_params">
     <ros2_control name="arm" type="system">
       <hardware>
         <plugin>${plugin}</plugin>
+        <xacro:insert_block name="hardware_params"/>
       </hardware>
       <xacro:arm_ros2_control_joint name="base_yaw" start="${initial_positions['base_yaw']}"/>
       <xacro:arm_ros2_control_joint name="shoulder_pitch" start="${initial_positions['shoulder_pitch']}"/>

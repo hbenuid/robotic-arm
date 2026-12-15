@@ -6,7 +6,7 @@
 
     hardware:=mock   ros2_control's mock hardware: each command becomes the joint's state at once (the fake arm)
     hardware:=echo   the arm's own first plugin, arm_hardware's EchoSystem: the same, in code of the arm's (step 4.2)
-    hardware:=sim    no block yet: arm_driver's sim node serves MoveIt itself (its C++ plugin comes in step 4.3)
+    hardware:=sim    the arm in MuJoCo, arm_mujoco's MuJoCoSystem (step 4.3): arm.xml on the table under gravity
 
   xacro arm.urdf.xacro hardware:=mock      (in `pixi shell -e ros`, after `pixi run build`: the URDF it makes)
 -->
@@ -19,9 +19,23 @@
 
   <xacro:property name="starts" value="${xacro.load_yaml('$(arg initial_positions_file)')}"/>
   <xacro:if value="${'$(arg hardware)' == 'mock'}">
-    <xacro:arm_ros2_control plugin="mock_components/GenericSystem" initial_positions="${starts}"/>
+    <xacro:arm_ros2_control plugin="mock_components/GenericSystem" initial_positions="${starts}">
+      <hardware_params/>
+    </xacro:arm_ros2_control>
   </xacro:if>
   <xacro:if value="${'$(arg hardware)' == 'echo'}">
-    <xacro:arm_ros2_control plugin="arm_hardware/EchoSystem" initial_positions="${starts}"/>
+    <xacro:arm_ros2_control plugin="arm_hardware/EchoSystem" initial_positions="${starts}">
+      <hardware_params/>
+    </xacro:arm_ros2_control>
+  </xacro:if>
+  <xacro:if value="${'$(arg hardware)' == 'sim'}">
+    <!-- table_gap_m: the table's top under base_link's bottom face, arm_driver/scene.py's TABLE_GAP_M, where
+         MoveIt's table stands (test_description_xacro.py checks they agree) -->
+    <xacro:arm_ros2_control plugin="arm_mujoco/MuJoCoSystem" initial_positions="${starts}">
+      <hardware_params>
+        <param name="mjcf">$(find arm_description)/arm.xml</param>
+        <param name="table_gap_m">0.001</param>
+      </hardware_params>
+    </xacro:arm_ros2_control>
   </xacro:if>
 </robot>

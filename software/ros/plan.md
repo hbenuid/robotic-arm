@@ -107,15 +107,17 @@ rules: `AGENTS.md`.
   for MoveIt to plan around - until it does.
 - **The sim: MuJoCo**, from a committed `cad/robot/arm.xml` beside `arm.sdf`, checked against the frames and the CAD
   like the URDF and SDF (`derive.py --check`, `cad/tests/test_robot.py`). RoboStack builds `mujoco_ros2_control` for
-  Linux only, so the sim is arm_driver's own node, on PyPI's `mujoco` (the one exception to conda first: conda-forge's
-  lags a major version, and its dependencies held ROS's own libraries back): the physics in real time,
-  `/joint_states`, and the arm group's trajectory action under the controller's name, the same on the Mac, the Fedora
-  PC and CI. MuJoCo's
-  viewer beside RViz; stiff position servos with no torque limit (the URDF's efforts are estimates, at which the
-  shoulder could not hold even the homed pose); a headless test in `pixi run check-all` - the MoveIt test's, run
-  on the sim as on the fake arm. Step 4.3 replaces the node with the user's first C++ ros2_control plugin (the
-  learning goal: a plugin's bugs can't hurt hardware there), built against the C library PyPI's `mujoco` ships -
-  untried - with MuJoCo's window a small viewer that follows `/joint_states`; the sim keeps no bridge either.
+  Linux only, so the sim is the arm's own: since step 4.3 a C++ ros2_control plugin, `arm_mujoco`'s `MuJoCoSystem` (the
+  user's choices: their first plugin with physics, where a bug can't hurt hardware), behind the stock trajectory
+  controller like every other arm, the same on the Mac, the Fedora PC and CI. It runs on conda-forge's `libmujoco`
+  3.17 (conda first, the user's pick: it holds no ROS library back; `arm.xml` loads in it as in 4.1 - the same 9
+  links, 8 joints, 231 meshes and 6.879 kg). The physics keeps real time with the controller's ticks (the user's
+  pick: no ROS sim clock); stiff position servos with no torque limit (the URDF's efforts are estimates, at which the
+  shoulder could not hold even the homed pose). MuJoCo's window is a small viewer node posed from `/joint_states`, on
+  PyPI's `mujoco` 4.1 (the one exception to conda first: conda-forge's Python package lags a major version, and its
+  dependencies held ROS's own libraries back). The Python sim node and its physics went in step 4.3, their physics
+  checks ported to the plugin's GoogleTest tests (the user's choice); the MoveIt test runs on the sim as on the fake
+  arm.
 - **Stopping while ROS drives** (the dashboard is closed then), in layers, each without the one above: the
   controller aborts a move that falls too far behind its path; an always-on-top STOP window (a button, and Esc /
   Space while it is in front, as on the dashboard), Ctrl+C, an exception or exit deactivate the arm's plugin, which
@@ -181,9 +183,12 @@ rules: `AGENTS.md`.
 - [ ] built on the Fedora PC (CI's Linux runner builds and tests it meanwhile)
 
 #### 4.3 The sim as a C++ plugin
-- [ ] a C++ plugin built against PyPI `mujoco`'s C library, on both machines
-- [ ] the plugin stepping MuJoCo in the controller's loop; MuJoCo's window a viewer following `/joint_states`
-- [ ] the MoveIt test on it; the Python sim node and its path code retired
+- [x] `arm_mujoco`'s `MuJoCoSystem` on conda-forge's `libmujoco` 3.17 (`arm.xml` checked to load in it), stepping
+      MuJoCo in real time in the controller's loop; `hardware:=sim` names it in the description
+- [x] MuJoCo's window: arm_driver's viewer, posed from `/joint_states`
+- [x] its GoogleTest tests (the Python sim's physics checks, ported); the MoveIt test on it; the Python sim node and
+      its physics retired
+- [ ] `pixi run sim` by hand: plan, execute, and watch MuJoCo's window follow
 
 #### 4.4 The CAN driver library
 - [ ] the SERVO42D commands over the CANable (slcan; socketcan on Linux), no ROS; tests on recorded frames
