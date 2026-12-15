@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!--
+  The arm's ros2_control block (arm.urdf.xacro adds it): the hardware plugin that drives the joints, and what each
+  joint offers the controllers. The six arm joints take a position command and report position and velocity (the
+  joint trajectory controller's interfaces, arm_moveit_config's ros2_controllers.yaml); the jaws are read only, held
+  where they start until the gripper has firmware. Each starts at `initial_positions` (config/initial_positions.yaml,
+  written at build: the SRDF's "homed" pose, the jaws "open"); jaw_b, a mimic joint, follows jaw_a by itself.
+  The joints are the SRDF's arm group and its "open" pose's: test/test_description_xacro.py checks.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="arm_ros2_control_joint" params="name start">
+    <joint name="${name}">
+      <command_interface name="position"/>
+      <state_interface name="position">
+        <param name="initial_value">${start}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="arm_ros2_control" params="plugin initial_positions">
+    <ros2_control name="arm" type="system">
+      <hardware>
+        <plugin>${plugin}</plugin>
+      </hardware>
+      <xacro:arm_ros2_control_joint name="base_yaw" start="${initial_positions['base_yaw']}"/>
+      <xacro:arm_ros2_control_joint name="shoulder_pitch" start="${initial_positions['shoulder_pitch']}"/>
+      <xacro:arm_ros2_control_joint name="elbow_pitch" start="${initial_positions['elbow_pitch']}"/>
+      <xacro:arm_ros2_control_joint name="forearm_roll" start="${initial_positions['forearm_roll']}"/>
+      <xacro:arm_ros2_control_joint name="wrist_pitch" start="${initial_positions['wrist_pitch']}"/>
+      <xacro:arm_ros2_control_joint name="wrist_roll" start="${initial_positions['wrist_roll']}"/>
+      <joint name="jaw_a">
+        <state_interface name="position">
+          <param name="initial_value">${initial_positions['jaw_a']}</param>
+        </state_interface>
+      </joint>
+    </ros2_control>
+  </xacro:macro>
+</robot>

@@ -28,7 +28,9 @@ pixi shell -e ros          # a shell with ROS and the built packages: ros2 topic
 ```
 
 `mirror`, `sliders`, `moveit-fake` and `sim` build first, so a change to the CAD's robot description or to the arm's
-saved settings shows at the next start.
+saved settings shows at the next start. `moveit-fake` and `sim` are one launch with a switch for the hardware behind
+MoveIt, `ros2 launch arm_bringup moveit.launch.py hardware:=mock` or `hardware:=sim` (in `pixi shell -e ros`; add
+`rviz:=false`, and `viewer:=false` on the sim, for no windows). Closing RViz ends either, with everything it started.
 
 **The mirror** listens to the dashboard's angle stream (UDP 127.0.0.1:8766, one way: nothing goes back) and
 publishes `/joint_states`; robot_state_publisher turns it into the arm's TF and RViz draws it. Each joint is drawn at
@@ -42,7 +44,9 @@ program can listen on the port: not beside EC518's viewer. A dashboard started w
 **The sliders** are ROS's joint_state_publisher_gui: one per joint, in the URDF's angles (radians; metres for the
 jaws), bounded by the arm's saved limits where saved.
 
-**MoveIt on the fake arm** runs ros2_control's mock hardware, so a plan "executes" in software only. The arm starts
+**MoveIt on the fake arm** runs ros2_control's mock hardware, so a plan "executes" in software only: the robot
+description's ros2_control block (`arm_description`'s `arm.urdf.xacro`, made for `hardware:=mock`) names it, and
+ros2_control's joint trajectory controller follows each plan on it. The arm starts
 where the real one stands after homing (the "homed" pose), plans within the saved limits at each joint's saved normal
 speed and its saved ramp's acceleration, finds joints for a gripper pose with pick_ik, and keeps off the table it
 stands on (a slab just under the base). In RViz's MotionPlanning panel: drag the gripper's marker (or pick "homed"
@@ -56,7 +60,7 @@ its window shows it. Each joint is a stiff position servo, as the boards hold th
 joint by under a tenth of a degree. A plan from RViz runs on the simulated arm, which reports where it really is;
 drag a link in MuJoCo's window (double-click it, then Ctrl + right-drag) and the servos push back. The servos have no
 torque limit, so an arm driven into the table or itself pushes on regardless - MoveIt never plans that. Closing
-MuJoCo's window ends everything. On macOS the sim runs under MuJoCo's own launcher, `mjpython` (its window needs it).
+MuJoCo's window, or RViz, ends everything. On macOS the sim runs under MuJoCo's own launcher, `mjpython` (its window needs it).
 
 ## Layout
 
@@ -65,20 +69,22 @@ src/
   arm_description/     the robot description for ROS, from cad/robot (the one source) at build
     scripts/make_urdf.py   arm.urdf with package:// mesh paths and the saved limits (in the URDF's angles)
     scripts/make_srdf.py   arm.srdf with the "homed" pose in place of the CAD's "home"
-    CMakeLists.txt         runs them; installs both, cad/robot's meshes and collision pieces (linked) and arm.xml
+    scripts/make_initial_positions.py   where ros2_control starts each joint: "homed", the jaws "open"
+    urdf/arm.urdf.xacro    arm.urdf with the ros2_control block for the launch's hardware (arm.ros2_control.xacro)
+    CMakeLists.txt         runs them; installs them, cad/robot's meshes and collision pieces (linked) and arm.xml
   arm_driver/          the ROS nodes on robotic_arm
     arm_driver/angles.py   the angle stream as joint positions (plain Python)
     arm_driver/mirror.py   the mirror node
     arm_driver/scene.py    MoveIt's planning scene: the table (a one-shot node)
     arm_driver/physics.py  the arm in MuJoCo: the scene, the servos, a trajectory between its points (no ROS)
     arm_driver/sim.py      the sim node: the physics in real time, /joint_states, the trajectory action, the viewer
-  arm_moveit_config/   MoveIt for the arm
+  arm_moveit_config/   MoveIt's settings for the arm
     config/                pick_ik, the controllers, MoveIt's RViz view
-    scripts/make_moveit_files.py   the joint limits (saved speeds, ramps) and the fake arm's URDF, at build
-    launch/moveit_fake.launch.py   the fake arm: mock hardware, move_group, the table, RViz
-    launch/moveit_sim.launch.py    the sim: arm_driver's sim node in place of the mock hardware
-  arm_bringup/         the launches (mirror, sliders) and the RViz view
+    scripts/make_moveit_files.py   the joint limits (saved speeds, ramps), at build
+  arm_bringup/         the launches and the RViz view
+    launch/moveit.launch.py   MoveIt, the table, RViz and the hardware behind them: hardware:=mock or sim
+    launch/mirror.launch.py, sliders.launch.py   the mirror; the sliders
 scripts/activate.sh    sourced on activation: the built overlay, tab completion
-pytest.ini             the tests, from the source (the MoveIt one launches the build: the fake arm, then the sim)
+pytest.ini             the tests, from the source (the MoveIt one launches the build: hardware:=mock, then sim)
 plan.md                the port's choices and progress
 ```
