@@ -20,6 +20,7 @@ predates this macOS's dyld), so memory errors are Linux's to catch: the Fedora P
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -101,7 +102,12 @@ def main(argv: list[str]) -> int:
     if not DATABASE.is_file():
         print(f"no {DATABASE.relative_to(ROS)}: `pixi run build` first", file=sys.stderr)
         return 1
-    return 1 if subprocess.run(["clang-tidy", "-p", str(DATABASE.parent), "--quiet", *sources],
+    # On Linux gcc compiles, and clang-tidy reads gcc's commands: told the environment's headers (GoogleTest's among
+    # them) and to pass over the flags only gcc knows
+    prefix = os.environ.get("CONDA_PREFIX", "")
+    extra = [f"--extra-arg=-isystem{prefix}/include"] if prefix else []
+    extra += ["--extra-arg=-Wno-unknown-warning-option", "--extra-arg=-Wno-unused-command-line-argument"]
+    return 1 if subprocess.run(["clang-tidy", "-p", str(DATABASE.parent), "--quiet", *extra, *sources],
                                check=False).returncode else 0
 
 

@@ -85,6 +85,9 @@ setuptools = "<80"
 # the C++ checks (the user's choices, ros/plan.md step 4.2): clang-format and clang-tidy, at the compilers' clang
 # version (21) so both read the code as the compiler does
 clang-tools = ">=21.1.8,<22"
+# clang's own built-in headers (stddef.h ...), which clang-tidy reads with: on Linux, where gcc compiles, nothing
+# else installs them (CI's clang-tidy could not read the standard library without them)
+clang-21 = ">=21.1.8,<22"
 
 # the MuJoCo sim (the user's choice of simulator): MuJoCo's Python package and macOS's `mjpython`, from PyPI - the
 # one exception to conda first, the user's pick: conda-forge's lags a major version (3.17 against 4.1) and its
