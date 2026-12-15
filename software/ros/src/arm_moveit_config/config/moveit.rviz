@@ -20,6 +20,11 @@ Visualization Manager:
       Enabled: true
       Move Group Namespace: ""
       Robot Description: robot_description
+      # The panel's Velocity / Accel. Scaling boxes start at 1 (the user's choice): a plan runs at each joint's saved
+      # normal speed and saved ramp (joint_limits.yaml), never faster. Without these the panel starts at MoveIt's 0.1:
+      # it reads joint_limits.yaml's default scaling only from RViz's own node, which never declares it.
+      Velocity_Scaling_Factor: 1
+      Acceleration_Scaling_Factor: 1
       Planning Scene Topic: /monitored_planning_scene
       Scene Geometry:
         Scene Alpha: 0.6

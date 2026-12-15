@@ -47,6 +47,8 @@ where the real one stands after homing (the "homed" pose), plans within the save
 speed and its saved ramp's acceleration, finds joints for a gripper pose with pick_ik, and keeps off the table it
 stands on (a slab just under the base). In RViz's MotionPlanning panel: drag the gripper's marker (or pick "homed"
 as the goal state), **Plan**, then **Execute**. Every pair of links is checked for collisions but the neighbours.
+The panel's **Velocity Scaling** and **Accel. Scaling** (Planning tab, Options) start at 1: a plan runs at each
+joint's saved normal speed and ramp, never faster; lower them for a gentler move.
 
 **MoveIt on the MuJoCo sim** is the same MoveIt, RViz and table, with the arm simulated: MuJoCo runs the CAD's arm
 (`cad/robot/arm.xml`: its links' masses, inertias and collision pieces) under gravity on a table, in real time, and
