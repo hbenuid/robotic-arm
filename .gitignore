@@ -8,10 +8,16 @@ __pycache__/
 # file, which lets conda packages run their post-link scripts (graphviz's plugins, for rqt_graph)
 .pixi/*
 !/software/.pixi/config.toml
-# colcon's output in software/ros (`pixi run build` / `clean`)
+# colcon's output in software/ros (`pixi run build` / `clean`), and the sanitizers' build (`pixi run sanitize`)
 /software/ros/build/
 /software/ros/install/
 /software/ros/log/
+/software/ros/build-sanitize/
+/software/ros/install-sanitize/
+/software/ros/log-sanitize/
+/software/ros/log-sanitize.txt
+# clangd's index of the C++ (an editor's, or `clangd --check`'s), beside the compile commands it reads
+/software/ros/.cache/
 .pytest_cache/
 *.egg-info/
 # `./cadtool pytest`'s record of the test files that passed and what each depends on (cad/tests/run.py)

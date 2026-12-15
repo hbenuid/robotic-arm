@@ -59,11 +59,20 @@ rules: `AGENTS.md`.
   each hardware is a C++ ros2_control plugin; no bridge to a Python node (PickNik's `topic_based_ros2_control` was
   weighed and dropped). Each step is built for the user and explained in plain words, with why industry does it that
   way. The steps: 4.1 to 4.5 under Progress.
-- **One launch with a hardware switch** (step 4.1): `arm_bringup`'s `moveit.launch.py hardware:=mock|sim` (`real`
-  joins at 4.5), the robot description in xacro - `arm_description`'s `arm.urdf.xacro` around the URDF built from the
-  CAD, with the ros2_control block for the chosen hardware, as vendor repos do. Closing RViz ends the launch, as
-  closing MuJoCo's window does. `pixi run moveit-fake` / `sim` stay as shortcuts, and the real arm gets its own task,
-  `pixi run drive`, so it is never one mistyped argument away.
+- **One launch with a hardware switch** (step 4.1): `arm_bringup`'s `moveit.launch.py hardware:=mock|sim` (`real` joins
+  at 4.5; step 4.2 added `echo`), the robot description in xacro - `arm_description`'s `arm.urdf.xacro` around the URDF
+  built from the CAD, with the ros2_control block for the chosen hardware, as vendor repos do. Closing RViz ends the
+  launch, as closing MuJoCo's window does. `pixi run moveit-fake` / `sim` stay as shortcuts, and the real arm gets its
+  own task, `pixi run drive`, so it is never one mistyped argument away.
+- **C++** (step 4.2, the user's choices: the tools robot makers build theirs with): C++23, strictly, built by CMake
+  with Ninja, warnings as errors; clang-format in ROS 2's style, checked where ruff is (`check-all` and CI, the
+  pre-commit hook, Claude Code's hook); clang-tidy (bugs, the Core Guidelines, speed, modern C++, reading; findings
+  as errors) in `check-all` and CI; GoogleTest, run by `colcon test` inside `check-all`; AddressSanitizer and
+  UndefinedBehaviorSanitizer on a second build's tests in `check-all` and CI - UndefinedBehaviorSanitizer alone on
+  macOS, where conda-forge's LLVM 21 AddressSanitizer deadlocks as it starts (Linux, the Fedora PC and CI, catch the
+  memory errors); clangd for editors (VS Code's clangd extension on the ros environment's clangd). The arm's plugins
+  live in `arm_hardware` (the sim's gets a package of its own); the first, the echo hardware, is a third switch value
+  (`hardware:=echo`, `pixi run moveit-echo`) the MoveIt test runs on.
 - **The motors: a C++ CAN driver library and a thin ros2_control plugin on it** (steps 4.4, 4.5), the way UR
   (`ur_client_library` + `ur_robot_driver`) and Franka (`libfranka` + `franka_hardware`) build theirs: the library
   speaks the SERVO42D commands over the CANable with no ROS in it; the plugin's life maps onto the arm - configure:
@@ -163,8 +172,13 @@ rules: `AGENTS.md`.
       refused
 
 #### 4.2 A first C++ plugin
-- [ ] the smallest real ros2_control plugin (each command handed back as the joint's state), with a C++ unit test,
-      built by pixi on the Mac and the Fedora PC
+- [x] `arm_hardware` (the arm's plugins' package): `EchoSystem`, each command handed back as the joint's state, built
+      by pixi's conda-forge compilers with warnings as errors
+- [x] `hardware:=echo` / `pixi run moveit-echo`: MoveIt on it, the MoveIt test too
+- [x] its gtest, run by `colcon test` in `pixi run check-all`
+- [x] the C++ toolset: C++23, CMake with Ninja, warnings as errors, clang-format (ROS 2's style) and clang-tidy, the
+      sanitizers (ASan + UBSan; UBSan alone on macOS), clangd - in `check-all`, CI and the hooks
+- [ ] built on the Fedora PC (CI's Linux runner builds and tests it meanwhile)
 
 #### 4.3 The sim as a C++ plugin
 - [ ] a C++ plugin built against PyPI `mujoco`'s C library, on both machines

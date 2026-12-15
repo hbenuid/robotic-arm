@@ -7,6 +7,8 @@
 # in the ros environment - the ROS code needs ROS -, anything else control/ in the light default one. A finding blocks
 # the commit; fix it (`./cadtool lint --fix` in cad/, `pixi run ruff check --fix` / `pixi run check` or
 # `pixi run check-all` in software/), re-stage, commit again - or skip the gate once with `git commit --no-verify`.
+# Staged C++ files under software/ (.cpp .cc .hpp .h) get clang-format's check in ROS 2's style
+# (software/ros/.clang-format), with the ros environment's clang-format (`pixi run format` in software/ fixes them).
 # Installed per machine by `cad/cadtool setup`: a stub .git/hooks/pre-commit that runs this committed file.
 # Checks the working tree (a partly staged file is checked as it is on disk). macOS bash 3.2, no GNU coreutils.
 set -euo pipefail
@@ -14,18 +16,19 @@ set -euo pipefail
 repo="$(git rev-parse --show-toplevel)"
 cd "$repo"
 
-software_files=(); cad_files=(); software_ty=0; ros_ty=0; cad_ty=0
+software_files=(); cad_files=(); cpp_files=(); software_ty=0; ros_ty=0; cad_ty=0
 while IFS= read -r f; do
   case "$f" in
     cad/*.py)          cad_files+=("${f#cad/}"); cad_ty=1 ;;
     software/ros/*.py) software_files+=("${f#software/}"); software_ty=1; ros_ty=1 ;;
+    software/*.cpp | software/*.cc | software/*.hpp | software/*.h) cpp_files+=("${f#software/}") ;;
     software/*.py)     software_files+=("${f#software/}"); software_ty=1 ;;
     cad/pyproject.toml) cad_ty=1 ;;
     software/pixi.toml | software/ruff.toml | software/ty.toml) software_ty=1; ros_ty=1 ;;
     software/control/pyproject.toml) software_ty=1 ;;
   esac
 done < <(git diff --cached --name-only --diff-filter=ACMR)
-[ $software_ty -eq 0 ] && [ $cad_ty -eq 0 ] && exit 0
+[ $software_ty -eq 0 ] && [ $cad_ty -eq 0 ] && [ ${#cpp_files[@]} -eq 0 ] && exit 0
 
 # a GUI git client may run hooks without the login shell's PATH
 PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.pixi/bin:/opt/homebrew/bin:/usr/local/bin"
@@ -33,8 +36,8 @@ if [ $cad_ty -eq 1 ] && ! command -v uv >/dev/null 2>&1; then
   echo "pre-commit: uv not found - cad/'s ruff and ty did not run (git commit --no-verify to commit anyway)" >&2
   exit 1
 fi
-if [ $software_ty -eq 1 ] && ! command -v pixi >/dev/null 2>&1; then
-  echo "pre-commit: pixi not found - software/'s ruff and ty did not run (git commit --no-verify to commit anyway)" >&2
+if { [ $software_ty -eq 1 ] || [ ${#cpp_files[@]} -gt 0 ]; } && ! command -v pixi >/dev/null 2>&1; then
+  echo "pre-commit: pixi not found - software/'s checks did not run (git commit --no-verify to commit anyway)" >&2
   exit 1
 fi
 
@@ -47,6 +50,9 @@ if [ $ros_ty -eq 1 ]; then
 elif [ $software_ty -eq 1 ]; then
   (cd software && pixi run --frozen --quiet ty check control --output-format concise) || rc=1
 fi
+if [ ${#cpp_files[@]} -gt 0 ]; then
+  (cd software && pixi run --frozen --quiet -e ros clang-format --dry-run --Werror "${cpp_files[@]}") || rc=1
+fi
 if [ ${#cad_files[@]} -gt 0 ]; then
   (cd cad && uv run --frozen --quiet ruff check --force-exclude "${cad_files[@]}") || rc=1
 fi
@@ -54,6 +60,6 @@ if [ $cad_ty -eq 1 ]; then
   (cd cad && uv run --frozen --quiet ty check --output-format concise) || rc=1
 fi
 if [ $rc -ne 0 ]; then
-  echo "pre-commit: ruff or ty found problems - commit blocked (git commit --no-verify to commit anyway)" >&2
+  echo "pre-commit: ruff, ty or clang-format found problems - blocked (git commit --no-verify to commit anyway)" >&2
 fi
 exit $rc

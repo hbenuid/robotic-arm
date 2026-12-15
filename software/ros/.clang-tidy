@@ -1,0 +1,31 @@
+# The arm's C++ static analysis: clang-tidy 21 (software/pixi.toml) over every C++ package's build
+# (compile_commands.json), in `pixi run tidy` and `pixi run check-all` (CI too); a finding fails it (the user's choice,
+# software/ros/plan.md step 4.2). The families: bugs (bugprone, the C++ Core Guidelines), speed (performance), current
+# C++ (modernize) and reading (readability, misc). Each check turned off says why.
+Checks: >
+  -*,
+  bugprone-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -modernize-use-trailing-return-type,
+  -misc-include-cleaner,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay
+#   bugprone-easily-swappable-parameters: (time, period) is ros2_control's own read()/write() signature
+#   *-magic-numbers, readability-identifier-length: a test's values and a loop's `i` read best as they are
+#   modernize-use-trailing-return-type: ROS 2 code, and this, writes `int f()`
+#   misc-include-cleaner: wants each ROS header's internals included one by one
+#   cppcoreguidelines-pro-bounds-array-to-pointer-decay: ROS's interface names (hardware_interface::HW_IF_POSITION)
+#     are C arrays, so every use of one decays
+CheckOptions:
+  # ROS's logging macros (RCLCPP_ERROR) expand into branches of their own: count the code's, not theirs
+  readability-function-cognitive-complexity.IgnoreMacros: true
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/software/ros/src/.*'
+FormatStyle: file

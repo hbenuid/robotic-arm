@@ -1,7 +1,7 @@
 """arm.urdf.xacro: the built arm.urdf with a ros2_control block that follows the launch's hardware switch -
-hardware:=mock, ros2_control's mock hardware driving the arm joints from the SRDF's "homed" pose, the jaws read only at
-"open"; hardware:=sim, no block yet (the sim's node serves MoveIt itself until its plugin, step 4.3). Runs xacro on the
-colcon build, as the launch does: `pixi run check-all` builds first."""
+hardware:=mock (ros2_control's mock hardware) and hardware:=echo (the arm's own EchoSystem) driving the arm joints from
+the SRDF's "homed" pose, the jaws read only at "open"; hardware:=sim, no block yet (the sim's node serves MoveIt itself
+until its plugin, step 4.3). Runs xacro on the colcon build, as the launch does: `pixi run check-all` builds first."""
 
 from __future__ import annotations
 
@@ -41,10 +41,12 @@ def start(joint: ET.Element) -> float:
     return float(value)
 
 
-def test_mock_hardware_drives_the_arm_joints_from_the_homed_pose():
-    block = xacro("hardware:=mock").findall("ros2_control")
+@pytest.mark.parametrize(("hardware", "plugin"), [("mock", "mock_components/GenericSystem"),
+                                                  ("echo", "arm_hardware/EchoSystem")])
+def test_the_hardware_drives_the_arm_joints_from_the_homed_pose(hardware: str, plugin: str):
+    block = xacro(f"hardware:={hardware}").findall("ros2_control")
     assert len(block) == 1
-    assert block[0].findtext("hardware/plugin") == "mock_components/GenericSystem"
+    assert block[0].findtext("hardware/plugin") == plugin
     joints = {j.get("name"): j for j in block[0].findall("joint")}
     arm, jaws = pose_joints("homed"), pose_joints("open")
     assert list(joints) == arm + jaws
@@ -64,7 +66,7 @@ def test_the_sim_has_no_ros2_control_block_yet():
 
 def test_the_xacro_is_the_built_urdf_plus_the_block():
     plain = ET.parse(SHARE / "urdf" / "arm.urdf").getroot()
-    for hardware in ("mock", "sim"):
+    for hardware in ("mock", "echo", "sim"):
         made = xacro(f"hardware:={hardware}")
         assert made.get("name") == plain.get("name")
         for tag in ("link", "joint"):
