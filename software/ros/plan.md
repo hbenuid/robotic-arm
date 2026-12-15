@@ -63,7 +63,8 @@ rules: `AGENTS.md`.
   (base_yaw's saved range is wider than the URDF's, and wrist_roll's 0 maps past it).
 - **Speed**: no ROS move is faster than each joint's saved normal speed (`speed_dps`); every move has the saved ramp.
   MoveIt plans with those: each joint's normal speed, and as its acceleration the saved board ramp's
-  (`robotic_arm.settings.ramp_dps2`), so a plan ramps as the boards will.
+  (`robotic_arm.settings.ramp_dps2`), so a plan ramps as the boards will. RViz's planning panel starts its scaling
+  boxes at 1 - those speeds and ramps -, not MoveIt's default tenth of them.
 - **Named poses**: the CAD's "home" (its zero) lies outside the saved limits, so the ROS SRDF leaves it out and adds
   "homed" - the arm where it stands homed, every joint's 0 through its saved mapping; the fake arm starts there.
 - **Following a path**: a new follower in `robotic_arm` (architecture.md's planned trajectories layer) samples the
@@ -128,7 +129,7 @@ rules: `AGENTS.md`.
 - [x] `cad/robot/arm.xml` and its check against the frames and the CAD (`derive.py --check`, `test_robot.py`)
 - [x] arm_driver's sim node (physics in real time, `/joint_states`, the trajectory action, MuJoCo's viewer) and its
       physics tests; the headless MoveIt test on the sim
-- [ ] `pixi run sim` by hand: drag the gripper in RViz, plan, execute, and watch MuJoCo's arm follow to the end
+- [x] `pixi run sim` by hand: drag the gripper in RViz, plan, execute, and watch MuJoCo's arm follow to the end
 
 ### 4. The real arm
 - [ ] the adapter-free check in `robotic_arm`
