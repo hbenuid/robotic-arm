@@ -54,11 +54,26 @@ rules: `AGENTS.md`.
   reading or offline is drawn anyway, named in a warning; with no angles arriving the last pose holds, with a
   warning, and before any arrive the arm stands at its home pose. Beside it, **the sliders**: RViz with a slider per
   joint (joint_state_publisher_gui, in the URDF's radians), bounded by the saved limits - the model on its own.
-- **The motors go through `robotic_arm`**, never a second driver: a Python (rclpy) node wraps `Arm`, publishes
-  `/joint_states` in the URDF's angles (each joint's saved `urdf_offset_deg` / `urdf_direction`) and takes MoveIt's
-  trajectories (`FollowJointTrajectory`). Every move still passes `Arm`'s checks: the user's homing, the saved limits.
+- **The goal: the stack the way robot companies build it** (the user's, 2026-12-15: to learn it, with best
+  practices). Every arm - mock, sim, real - sits behind ros2_control and its stock joint trajectory controller, and
+  each hardware is a C++ ros2_control plugin; no bridge to a Python node (PickNik's `topic_based_ros2_control` was
+  weighed and dropped). Each step is built for the user and explained in plain words, with why industry does it that
+  way. The steps: 4.1 to 4.5 under Progress.
+- **One launch with a hardware switch** (step 4.1): `arm_bringup`'s `moveit.launch.py hardware:=mock|sim` (`real`
+  joins at 4.5), the robot description in xacro - `arm_description`'s `arm.urdf.xacro` around the URDF built from the
+  CAD, with the ros2_control block for the chosen hardware, as vendor repos do. Closing RViz ends the launch, as
+  closing MuJoCo's window does. `pixi run moveit-fake` / `sim` stay as shortcuts, and the real arm gets its own task,
+  `pixi run drive`, so it is never one mistyped argument away.
+- **The motors: a C++ CAN driver library and a thin ros2_control plugin on it** (steps 4.4, 4.5), the way UR
+  (`ur_client_library` + `ur_robot_driver`) and Franka (`libfranka` + `franka_hardware`) build theirs: the library
+  speaks the SERVO42D commands over the CANable with no ROS in it; the plugin's life maps onto the arm - configure:
+  open CAN, check the adapter is free and the user's homing; activate: take over the joints; write: a target to each
+  board 50 times a second (the CAN bus's budget: about a quarter of 500 kbit/s with every reply, about half at 100 -
+  an estimate step 4.5 measures); deactivate: `F7` to every board. `robotic_arm` stays Python, the dashboard's driver
+  (not rewritten in C++: the user's choice); a test gives both drivers the same commands and checks they put the same
+  bytes on the bus. Every move still passes the user's homing and the saved limits.
 - **Homing stays the user's**, in the dashboard: home there, close it, then start ROS (one program on the CANable).
-  The check that the adapter is free moves into `robotic_arm` (EC518 has its own today), so every program gets it.
+  The check that the adapter is free goes into `robotic_arm` (EC518 has its own today) and the C++ library.
 - **Limits**: MoveIt plans within the saved limits (`arm_settings.json`, in URDF radians), not the URDF's CAD ones
   (base_yaw's saved range is wider than the URDF's, and wrist_roll's 0 maps past it).
 - **Speed**: no ROS move is faster than each joint's saved normal speed (`speed_dps`); every move has the saved ramp.
@@ -67,9 +82,9 @@ rules: `AGENTS.md`.
   boxes at 1 - those speeds and ramps -, not MoveIt's default tenth of them.
 - **Named poses**: the CAD's "home" (its zero) lies outside the saved limits, so the ROS SRDF leaves it out and adds
   "homed" - the arm where it stands homed, every joint's 0 through its saved mapping; the fake arm starts there.
-- **Following a path**: a new follower in `robotic_arm` (architecture.md's planned trajectories layer) samples the
-  plan and retargets each board (`F5`) 50 times a second, like the dashboard's S-curve; the dashboard's own S-curve
-  (`dashboard/shaping.py`) stays as it is.
+- **Following a path**: the stock joint trajectory controller samples MoveIt's plan; the real arm's plugin passes
+  each target on to its board (`F5`) 50 times a second. The follower once planned in `robotic_arm` is not needed for
+  ROS; the dashboard's own S-curve (`dashboard/shaping.py`) stays as it is.
 - **IK: pick_ik** (maintained by MoveIt's own team); TRAC-IK is the fallback, one line in `kinematics.yaml`.
 - **Collisions**: each link's coarse convex pieces in `cad/robot/collision/` (CoACD at 0.1 - picked by eye over one
   hull per link, finer pieces and decimated meshes: within 8 mm of every link, holding all of it, the same shapes in
@@ -77,8 +92,8 @@ rules: `AGENTS.md`.
   neighbours, and any pair MoveIt Setup Assistant's sampler finds always touching (none, step 2) - and never the
   "never touching" ones: every other pair is checked on every plan, since samples cannot vouch for poses they missed;
   the scene is the table plane at the base's bottom face.
-- **A headless MoveIt test** in `pixi run check-all` and CI: the fake arm plans a move and runs it, pick_ik finds a
-  pose, the table is in the scene.
+- **A headless MoveIt test** in `pixi run check-all` and CI, on every hardware the launch has: the arm plans a move
+  and runs it, pick_ik finds a pose, the table is in the scene.
 - **The gripper**: the MG996R has no firmware yet, so ROS shows the jaws fixed fully open (44 mm) - the widest shape
   for MoveIt to plan around - until it does.
 - **The sim: MuJoCo**, from a committed `cad/robot/arm.xml` beside `arm.sdf`, checked against the frames and the CAD
@@ -89,10 +104,14 @@ rules: `AGENTS.md`.
   PC and CI. MuJoCo's
   viewer beside RViz; stiff position servos with no torque limit (the URDF's efforts are estimates, at which the
   shoulder could not hold even the homed pose); a headless test in `pixi run check-all` - the MoveIt test's, run
-  on the sim as on the fake arm.
-- **Stopping while ROS drives** (the dashboard is closed then): an always-on-top STOP window (a button, and Esc /
-  Space while it is in front, as on the dashboard); `F7` to every board on Ctrl+C, an exception or exit; and the
-  boards' heartbeat, so a frozen computer or a pulled cable stops the arm.
+  on the sim as on the fake arm. Step 4.3 replaces the node with the user's first C++ ros2_control plugin (the
+  learning goal: a plugin's bugs can't hurt hardware there), built against the C library PyPI's `mujoco` ships -
+  untried - with MuJoCo's window a small viewer that follows `/joint_states`; the sim keeps no bridge either.
+- **Stopping while ROS drives** (the dashboard is closed then), in layers, each without the one above: the
+  controller aborts a move that falls too far behind its path; an always-on-top STOP window (a button, and Esc /
+  Space while it is in front, as on the dashboard), Ctrl+C, an exception or exit deactivate the arm's plugin, which
+  sends `F7` to every board (it owns the CAN adapter while ROS runs); and the boards' heartbeat, so a frozen computer
+  or a pulled cable stops the arm. A wired stop below all of it is industry's: a hardware question for later.
 
 ## Progress
 
@@ -131,11 +150,34 @@ rules: `AGENTS.md`.
       physics tests; the headless MoveIt test on the sim
 - [x] `pixi run sim` by hand: drag the gripper in RViz, plan, execute, and watch MuJoCo's arm follow to the end
 
-### 4. The real arm
-- [ ] the adapter-free check in `robotic_arm`
-- [ ] the path follower in `robotic_arm`: `F5` retargets at 50 Hz, the saved speed and ramp, tests on the fake boards
-- [ ] `arm_driver`'s driver node: joint states, `FollowJointTrajectory`; it refuses to move without the user's homing
-- [ ] the STOP window; `F7` on Ctrl+C, an exception or exit; the boards' heartbeat
+### 4. The stack the way robot companies build it (the real arm at its end)
+
+#### 4.1 One launch with a hardware switch
+- [ ] `arm_bringup`'s `moveit.launch.py hardware:=mock|sim` in place of `moveit_fake.launch.py` and
+      `moveit_sim.launch.py`; `pixi run moveit-fake` / `sim` run it
+- [ ] `arm_description`'s `arm.urdf.xacro` and `arm.ros2_control.xacro`: the built URDF with the ros2_control block
+      for the hardware (mock today), each joint starting at `initial_positions.yaml` (written at build: "homed", the
+      jaws "open"); `arm_fake.urdf` gone
+- [ ] closing RViz ends the launch
+- [ ] tests: the xacro per hardware, the MoveIt test on both, the mock hardware is the block's, an unknown hardware
+      refused
+
+#### 4.2 A first C++ plugin
+- [ ] the smallest real ros2_control plugin (each command handed back as the joint's state), with a C++ unit test,
+      built by pixi on the Mac and the Fedora PC
+
+#### 4.3 The sim as a C++ plugin
+- [ ] a C++ plugin built against PyPI `mujoco`'s C library, on both machines
+- [ ] the plugin stepping MuJoCo in the controller's loop; MuJoCo's window a viewer following `/joint_states`
+- [ ] the MoveIt test on it; the Python sim node and its path code retired
+
+#### 4.4 The CAN driver library
+- [ ] the SERVO42D commands over the CANable (slcan; socketcan on Linux), no ROS; tests on recorded frames
+- [ ] the same-bytes test against `robotic_arm`; the adapter-free check in both
+
+#### 4.5 The real arm's plugin
+- [ ] configure (CAN, the adapter free, the user's homing), activate, write at 50 a second, deactivate (`F7`)
+- [ ] the controller aborts a move that falls behind its path; the STOP window; the boards' heartbeat
 - [ ] `pixi run drive`; the first move a small guarded one, explained before it runs
 
 ### After the port
