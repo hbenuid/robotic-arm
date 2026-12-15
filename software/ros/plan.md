@@ -153,13 +153,13 @@ rules: `AGENTS.md`.
 ### 4. The stack the way robot companies build it (the real arm at its end)
 
 #### 4.1 One launch with a hardware switch
-- [ ] `arm_bringup`'s `moveit.launch.py hardware:=mock|sim` in place of `moveit_fake.launch.py` and
+- [x] `arm_bringup`'s `moveit.launch.py hardware:=mock|sim` in place of `moveit_fake.launch.py` and
       `moveit_sim.launch.py`; `pixi run moveit-fake` / `sim` run it
-- [ ] `arm_description`'s `arm.urdf.xacro` and `arm.ros2_control.xacro`: the built URDF with the ros2_control block
+- [x] `arm_description`'s `arm.urdf.xacro` and `arm.ros2_control.xacro`: the built URDF with the ros2_control block
       for the hardware (mock today), each joint starting at `initial_positions.yaml` (written at build: "homed", the
       jaws "open"); `arm_fake.urdf` gone
-- [ ] closing RViz ends the launch
-- [ ] tests: the xacro per hardware, the MoveIt test on both, the mock hardware is the block's, an unknown hardware
+- [x] closing RViz ends the launch
+- [x] tests: the xacro per hardware, the MoveIt test on both, the mock hardware is the block's, an unknown hardware
       refused
 
 #### 4.2 A first C++ plugin

@@ -1,8 +1,9 @@
-"""MoveIt headless on each arm it drives (the user's choices, software/ros/plan.md steps 2 and 3): the fake arm
-(moveit_fake.launch.py, ros2_control's mock hardware) and the MuJoCo sim (moveit_sim.launch.py, arm_driver's sim
-node), each launched with no window on a ROS domain of its own, discovery on this machine only; then from here - the
-arm starts homed, the table is in the scene, pick_ik finds joints for a pose, and a planned move runs to its goal.
-Needs the colcon build: `pixi run check-all` builds first."""
+"""MoveIt headless on each hardware its launch switches between (the user's choices, software/ros/plan.md steps 2, 3
+and 4.1): moveit.launch.py hardware:=mock (ros2_control's mock hardware, the fake arm) and hardware:=sim (arm_driver's
+MuJoCo sim node), each launched with no window on a ROS domain of its own, discovery on this machine only; then from
+here - the arm starts homed, the table is in the scene, pick_ik finds joints for a pose, and a planned move runs to its
+goal. And a hardware the launch does not have is refused before anything starts. Needs the colcon build:
+`pixi run check-all` builds first."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import rclpy
+from controller_manager_msgs.srv import ListHardwareComponents
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.msg import (
     Constraints,
@@ -37,11 +39,12 @@ ARM = ["base_yaw", "shoulder_pitch", "elbow_pitch", "forearm_roll", "wrist_pitch
 # the move: from the homed pose, a turn of the base, the elbow and the wrist - inside every saved limit
 STEP = {"base_yaw": 0.3, "elbow_pitch": 0.2, "wrist_pitch": -0.2}
 UP_S = 120.0
-# each arm: its launch, with no window; how near the homed pose it starts (the sim's under gravity: its servos are stiff,
-# not rigid - arm_driver/test/test_physics.py)
+LAUNCH = "ros2 launch arm_bringup moveit.launch.py"
+# each hardware: its launch arguments, with no window; how near the homed pose it starts (the sim's under gravity: its
+# servos are stiff, not rigid - arm_driver/test/test_physics.py)
 ARMS = {
-    "fake": ("moveit_fake.launch.py rviz:=false", 1e-3),
-    "sim": ("moveit_sim.launch.py rviz:=false viewer:=false", 3e-3),
+    "mock": ("hardware:=mock rviz:=false", 1e-3),
+    "sim": ("hardware:=sim rviz:=false viewer:=false", 3e-3),
 }
 
 pytestmark = pytest.mark.skipif(not (INSTALL / "arm_moveit_config").is_dir(),
@@ -103,7 +106,7 @@ def moveit(request, tmp_path_factory):
     env = os.environ | {"ROS_DOMAIN_ID": str(domain), "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"}
     discovery = os.environ.get("ROS_AUTOMATIC_DISCOVERY_RANGE")
     os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"   # this process's rclpy too
-    command = f". '{INSTALL}/setup.bash' && exec ros2 launch arm_moveit_config {launch_args}"
+    command = f". '{INSTALL}/setup.bash' && exec {LAUNCH} {launch_args}"
     with log.open("w") as out:
         launch = subprocess.Popen(["bash", "-c", command], env=env, stdout=out, stderr=subprocess.STDOUT,
                                   start_new_session=True)
@@ -203,3 +206,25 @@ def test_a_planned_move_runs_to_its_goal(moveit):
     assert result.error_code.val == MoveItErrorCodes.SUCCESS, (
         f"MoveIt: error {result.error_code.val}\n{log.read_text()[-3000:]}")
     ros.until(lambda: all(abs(ros.joints[n] - goal[n]) < 0.02 for n in ARM), 10.0, "the arm at its goal")
+
+
+def test_the_mock_hardware_is_the_descriptions_ros2_control_block(moveit, request):
+    """hardware:=mock: ros2_control runs the block arm.urdf.xacro made for it - its plugin, active, each arm joint
+    commanded by position (the jaws read only)."""
+    if request.node.callspec.params["moveit"] != "mock":
+        pytest.skip("the sim has no ros2_control block until its plugin (step 4.3)")
+    ros = moveit[0]
+    reply = ros.service(ListHardwareComponents, "controller_manager/list_hardware_components",
+                        ListHardwareComponents.Request())
+    assert [(c.name, c.plugin_name, c.state.label) for c in reply.component] == [
+        ("arm", "mock_components/GenericSystem", "active")]
+    assert sorted(i.name for i in reply.component[0].command_interfaces) == sorted(f"{n}/position" for n in ARM)
+
+
+def test_a_hardware_the_launch_does_not_have_is_refused():
+    """hardware:=real is step 4.5's: until then the launch refuses it, before it starts anything."""
+    env = os.environ | {"ROS_DOMAIN_ID": str(random.randint(60, 99)), "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"}
+    run = subprocess.run(["bash", "-c", f". '{INSTALL}/setup.bash' && exec {LAUNCH} hardware:=real rviz:=false"],
+                         check=False, env=env, capture_output=True, text=True, timeout=60, start_new_session=True)
+    assert run.returncode != 0
+    assert 'provided value "real" is not valid' in run.stdout + run.stderr

@@ -1,7 +1,9 @@
-# Read by moveit_configs_utils' MoveItConfigsBuilder for the robot description it loads: the fake arm's URDF, written
-# at build (scripts/make_moveit_files.py). The SRDF is arm_description's (launch/moveit_fake.launch.py). The Setup
-# Assistant's GUI is not used here: this package is written by hand.
+# Read by moveit_configs_utils' MoveItConfigsBuilder (and MoveIt Setup Assistant) for the robot description:
+# arm_description's xacro, the fake arm's (mock hardware). arm_bringup's moveit.launch.py passes the description and
+# the SRDF explicitly, with its hardware switch. The Setup Assistant's GUI is not used here: this package is written
+# by hand.
 moveit_setup_assistant_config:
   urdf:
-    package: arm_moveit_config
-    relative_path: urdf/arm_fake.urdf
+    package: arm_description
+    relative_path: urdf/arm.urdf.xacro
+    xacro_args: hardware:=mock

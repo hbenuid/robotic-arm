@@ -12,8 +12,8 @@ that builds it, and rewrite a choice there when the user changes it.
   control/'s alone, in the light environment: the ROS code type-checks only where ROS is. CI's ROS job runs
   `check-all`.
 - The tests run from the source (`pytest.ini`: `pixi run -e ros pytest` here), never through `colcon test`; only the
-  MoveIt test (`arm_moveit_config/test/test_moveit.py`: the fake arm, then the sim) launches the build, and skips
-  without one. A test that
+  MoveIt test (`arm_bringup/test/test_moveit.py`: `hardware:=mock`, then `sim`) launches the build and only it and the
+  xacro's (`arm_description/test/test_description_xacro.py`) read it; both skip without one. A test that
   starts ROS takes a domain of its own (60-99: not 0, which every other ROS program on the machine uses, and at most
   101 - higher domains' ports can fall in Linux's ephemeral range), discovery on this machine only
   (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`) and ports of its own, never 8766; it reads the repo's URDF / SRDF and
@@ -21,10 +21,12 @@ that builds it, and rewrite a choice there when the user changes it.
   checks only what holds for any). A launch it starts runs in a process group of its own (`start_new_session`: a
   job started with `&` in a script ignores SIGINT, and its nodes outlive it), writes to a file (a full pipe stalls
   it), and is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends.
-- `pixi run build` (colcon, `--symlink-install`); `pixi run mirror` / `sliders` / `moveit-fake` / `sim` build first
-  and source the overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the
-  mirror's or the fake arm's launch, `rviz:=false viewer:=false` on the sim's; a ros2 CLI call from a script takes
-  `--no-daemon` (or `ros2 daemon stop` after: the daemon outlives the call). Stop only what you started.
+- `pixi run build` (colcon, `--symlink-install`; it never removes what a renamed or deleted file installed:
+  `pixi run clean` first after one); `pixi run mirror` / `sliders` / `moveit-fake` / `sim` build first and source the
+  overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the mirror's or MoveIt's
+  launch, plus `viewer:=false` with `hardware:=sim`; a by-hand launch beside the user's takes a `ROS_DOMAIN_ID` of its
+  own (theirs is 0); a ros2 CLI call from a script takes `--no-daemon` (or `ros2 daemon stop` after: the daemon
+  outlives the call). Stop only what you started.
 - Never install anything with pip or into the environment by hand: a package goes in `software/pixi.toml`, from
   conda-forge whenever it carries it (the root `AGENTS.md` Toolchain: conda first). Two pins there are this
   workspace's: `wrapt < 2` (python-can needs it; ROS pulls wrapt in) and `setuptools < 80` (colcon's symlinked install
@@ -32,11 +34,12 @@ that builds it, and rewrite a choice there when the user changes it.
   the user's one exception (RoboStack's `mujoco_ros2_control` is built for Linux only, so the sim is arm_driver's own
   node); its dependencies conda-forge carries (GLFW's and OpenGL's bindings, websockets) are conda's. Its compiled
   bindings have no type stubs, which `software/ty.toml` reads as `Any` (`replace-imports-with-any`). On macOS its
-  viewer runs only under its launcher, `mjpython`, which `moveit_sim.launch.py` puts in front of the sim node there.
+  viewer runs only under its launcher, `mjpython`, which `arm_bringup`'s `moveit.launch.py` puts in front of the sim
+  node there.
 
 ## The packages (`src/`)
 - **arm_description** (ament_cmake): the robot description for ROS, written at build from `cad/robot` - the one
-  source; nothing here is edited by hand and nothing writes back. `scripts/make_urdf.py` turns `cad/robot/arm.urdf`'s
+  source; nothing writes back, and only the xacro (below) is written by hand. `scripts/make_urdf.py` turns `cad/robot/arm.urdf`'s
   mesh paths - the visuals' `meshes/...` and the collision pieces' `collision/...` - into
   `package://arm_description/...` and replaces each arm joint's limits by the arm's saved ones
   (`arm_settings.json`, through the joint's `urdf_offset_deg` / `urdf_direction`; a side with none saved keeps the
@@ -48,7 +51,13 @@ that builds it, and rewrite a choice there when the user changes it.
   ROS needs from the CAD goes in `cad/robot` by its own rules (`cad/robot/AGENTS.md`), never in a copy here - the
   SRDF's disabled collision pairs too: the neighbours only, every other pair checked (the user's choice: the
   sampler, `collisions_updater --always`, found no pair always touching, and "never touching" pairs are not skipped -
-  samples cannot vouch for poses they missed).
+  samples cannot vouch for poses they missed). `urdf/arm.urdf.xacro` is what ROS reads (robot_state_publisher, MoveIt,
+  ros2_control): the built `arm.urdf` with the ros2_control block of `urdf/arm.ros2_control.xacro` for the launch's
+  `hardware` - the vendor-repo way, the user's choice (step 4.1): `mock` names ros2_control's mock hardware, `sim`
+  adds no block until the sim's own plugin (step 4.3). The block lists the joints by hand, as vendor repos do - the
+  SRDF's "homed" and "open" poses' joints, the arm's commanded by position with position and velocity states, the
+  jaws read only - each starting at `config/initial_positions.yaml` (`scripts/make_initial_positions.py`, at build:
+  "homed", the jaws "open"); `test_description_xacro.py` holds the block to the SRDF.
 - **arm_driver** (ament_python): the nodes, on `robotic_arm` (from the pixi environment; no ROS package). Their logic
   sits in plain-Python modules the tests reach without ROS (`angles.py`); a node only receives and publishes. The
   mirror (`mirror.py`) only listens: the dashboard's angle stream is one way (`robotic_arm.dashboard.share`), nothing
@@ -72,12 +81,16 @@ that builds it, and rewrite a choice there when the user changes it.
   (`base_link` -> `tool0`). `config/kinematics.yaml` is pick_ik (the user's choice; TRAC-IK the fallback, one block),
   OMPL plans. `scripts/make_moveit_files.py` writes at build `joint_limits.yaml` - each joint's saved normal speed
   and the acceleration of its saved board ramp (`robotic_arm.settings.ramp_dps2`; acc 0 has none), the user's
-  choices - and `arm_fake.urdf`, arm_description's URDF with ros2_control's mock hardware from the "homed" pose, the
-  jaws read-only at "open". MoveIt sends a plan to `arm_controller/follow_joint_trajectory`: the joint trajectory
-  controller on the fake arm, arm_driver's sim node on the sim (`moveit_sim.launch.py`: arm_description's URDF, no
-  mock hardware), step 4's driver node on the real one - keep that name. The spawner takes the
-  controllers' file as `--param-file` (this ros2_control reads a controller's own parameters only from there).
-- **arm_bringup** (ament_cmake): the launches (`mirror`, `sliders`) and the RViz view (`rviz/arm.rviz`: the robot
-  model on the topic, a grid, base_link fixed).
-- **Homing stays the user's** (`software/control/AGENTS.md`): no node here homes or zeroes a board, ever; the driver
-  of step 4 goes through `robotic_arm.Arm`, which refuses to move until the user's homing holds.
+  choices. MoveIt sends a plan to `arm_controller/follow_joint_trajectory`: ros2_control's joint trajectory
+  controller on every hardware behind it (`config/ros2_controllers.yaml`), arm_driver's sim node itself until the
+  sim's plugin (step 4.3) - keep that name. No launch lives here: `arm_bringup`'s starts MoveIt with these files.
+- **arm_bringup** (ament_cmake): the launches and the RViz view (`rviz/arm.rviz`: the robot model on the topic, a
+  grid, base_link fixed) - the industry layout, the user's choice (step 4.1). `moveit.launch.py` is MoveIt with one
+  switch, `hardware` (`mock`, `sim`; an unknown value is refused before anything starts): the description is
+  arm_description's xacro made for it, and behind MoveIt stand ros2_control's controller manager and the spawner
+  (`mock`: the spawner takes the controllers' file as `--param-file`, as this ros2_control reads a controller's own
+  parameters only from there) or arm_driver's sim node (`sim`). An `OpaqueFunction` builds the nodes, as the
+  description has to be made for the switch's value when the launch starts. Closing RViz (or the sim's window) shuts
+  the whole launch down (the user's choice). `mirror` and `sliders` are the mirror's and the sliders'.
+- **Homing stays the user's** (`software/control/AGENTS.md`): no node or plugin here homes or zeroes a board, ever;
+  the real arm's plugin (step 4.5) refuses to configure until the user's homing holds, as `robotic_arm.Arm` does.

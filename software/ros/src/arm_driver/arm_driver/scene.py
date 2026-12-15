@@ -2,7 +2,7 @@
 the table plane at the base's bottom face; other objects later). A one-shot node: it waits for move_group's
 /apply_planning_scene, adds the scene and exits.
 
-    ros2 run arm_driver scene                   (moveit_fake.launch.py starts it)
+    ros2 run arm_driver scene                   (arm_bringup's moveit.launch.py starts it)
 """
 
 from __future__ import annotations

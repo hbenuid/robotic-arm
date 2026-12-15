@@ -125,13 +125,13 @@ depends-on = ["build"]
 
 [feature.ros.tasks.moveit-fake]
 description = "MoveIt on the fake arm (mock hardware, from the homed pose): drag the gripper in RViz, Plan, Execute"
-cmd = "bash -c '. install/setup.bash && ros2 launch arm_moveit_config moveit_fake.launch.py'"
+cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup moveit.launch.py hardware:=mock'"
 cwd = "ros"
 depends-on = ["build"]
 
 [feature.ros.tasks.sim]
 description = "MoveIt on the MuJoCo sim (from the homed pose): MuJoCo's viewer and RViz - drag the gripper, Plan, Execute"
-cmd = "bash -c '. install/setup.bash && ros2 launch arm_moveit_config moveit_sim.launch.py'"
+cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup moveit.launch.py hardware:=sim'"
 cwd = "ros"
 depends-on = ["build"]
 

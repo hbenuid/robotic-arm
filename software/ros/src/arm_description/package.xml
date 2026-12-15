@@ -3,12 +3,14 @@
 <package format="3">
   <name>arm_description</name>
   <version>0.1.0</version>
-  <description>The arm's robot description for ROS: cad/robot's URDF (package:// mesh paths, the saved limits), its SRDF and meshes</description>
+  <description>The arm's robot description for ROS: cad/robot's URDF (package:// mesh paths, the saved limits), its SRDF and meshes, and the xacro that adds a ros2_control block for the chosen hardware</description>
   <maintainer email="202489025+hbenuid@users.noreply.github.com">hbenuid</maintainer>
   <!-- the repo has no license file -->
   <license>none</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>xacro</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

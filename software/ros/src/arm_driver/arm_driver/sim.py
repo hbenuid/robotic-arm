@@ -1,11 +1,11 @@
 """The sim node: the arm in MuJoCo (physics.py) as ROS sees an arm - /joint_states, and the arm group's
 FollowJointTrajectory action, arm_controller/follow_joint_trajectory, where MoveIt sends its plans (the fake arm's
-controller serves it too, and step 4's driver node will) - with MuJoCo's viewer (the user's choices,
-software/ros/plan.md step 3). The arm starts at the homed pose, the jaws held fully open. Nothing here reaches the
-boards.
+controller serves it too) - with MuJoCo's viewer (the user's choices, software/ros/plan.md step 3). The arm starts at
+the homed pose, the jaws held fully open. Nothing here reaches the boards. Step 4.3 replaces it with a C++
+ros2_control plugin, behind the stock controller like the fake arm's mock hardware.
 
-    pixi run sim                                     (moveit_sim.launch.py: this node, move_group and RViz)
-    ros2 launch arm_moveit_config moveit_sim.launch.py viewer:=false rviz:=false    (headless: the test's way)
+    pixi run sim                    (arm_bringup's moveit.launch.py hardware:=sim: this node, move_group and RViz)
+    ros2 launch arm_bringup moveit.launch.py hardware:=sim viewer:=false rviz:=false    (headless: the test's way)
 
 The physics keeps to the clock beside ROS (it falls behind only past MAX_BEHIND_S - a slow machine, a held window -
 and then skips the backlog); viewer:=false runs it with no window. On macOS MuJoCo's viewer needs MuJoCo's own
