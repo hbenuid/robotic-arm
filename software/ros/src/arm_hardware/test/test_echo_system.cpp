@@ -120,6 +120,10 @@ TEST_F(EchoSystemTest, AJointWithNoCommandHoldsItsStart)
 
 TEST_F(EchoSystemTest, RefusesAJointItCannotServe)
 {
+  {  // the plugin loads and serves the block as it should, so a refusal below is the plugin's own
+    const hardware_interface::ResourceManager rm(urdf(), clock_, logger_, true);
+    ASSERT_FALSE(rm.command_interface_keys().empty());
+  }
   // joint2 commanded by position but reporting no velocity: on_init refuses, so nothing of the
   // block is offered
   bool offered = true;

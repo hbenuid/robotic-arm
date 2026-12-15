@@ -49,10 +49,15 @@ def compdb() -> int:
     return 0
 
 
-def colcon(args: list[str], log: Path) -> int:
-    """colcon with `args`, its output in `log`, shown only when it fails."""
+def colcon(args: list[str], log: Path, overlay: str = "") -> int:
+    """colcon with `args`, its output in `log`, shown only when it fails; with `overlay` (an install folder) sourced
+    first, as a launch sources its build: the tests then see this workspace's packages as ROS will (each gtest also
+    adds its own install to AMENT_PREFIX_PATH, so pluginlib finds its plugin however it is run)."""
+    command = ["colcon", *args]
+    if overlay:
+        command = ["bash", "-c", f'. "{ROS / overlay}/setup.bash" && exec "$@"', "colcon", *command]
     with log.open("w") as out:
-        code = subprocess.run(["colcon", *args], cwd=ROS, stdout=out, stderr=subprocess.STDOUT, check=False).returncode
+        code = subprocess.run(command, cwd=ROS, stdout=out, stderr=subprocess.STDOUT, check=False).returncode
     if code:
         print(log.read_text(), file=sys.stderr)
     return code
@@ -70,7 +75,8 @@ def test(sanitized: bool) -> int:
             return 1
     return 1 if colcon([*logs, "test", "--packages-select", *CPP_PACKAGES, *where, "--return-code-on-test-failure",
                         "--event-handlers", "console_cohesion+"],
-                       ROS / ("log-sanitize.txt" if sanitized else "log/colcon_test.txt")) else 0
+                       ROS / ("log-sanitize.txt" if sanitized else "log/colcon_test.txt"),
+                       overlay="install-sanitize" if sanitized else "install") else 0
 
 
 def main(argv: list[str]) -> int:

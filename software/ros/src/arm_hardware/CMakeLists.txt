@@ -50,10 +50,13 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ros2_control_test_assets REQUIRED)
   # the plugin loaded as the controller manager loads it - by name, through pluginlib - from a robot description; a
-  # ROS domain of its own and discovery on this machine only (software/ros/AGENTS.md), though it starts no node
+  # ROS domain of its own and discovery on this machine only (software/ros/AGENTS.md), though it starts no node.
+  # pluginlib finds the plugin through the ament index of AMENT_PREFIX_PATH: the test adds this package's own install
+  # to it, so it finds it however it is run (CI's colcon test on Linux did not add it, and no plugin loaded)
   ament_add_gtest(test_echo_system test/test_echo_system.cpp
     SKIP_LINKING_MAIN_LIBRARIES   # its own main(): rclcpp::init around the tests
-    ENV ROS_DOMAIN_ID=61 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST UBSAN_OPTIONS=print_stacktrace=1)
+    ENV ROS_DOMAIN_ID=61 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST UBSAN_OPTIONS=print_stacktrace=1
+    APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX})
   target_link_libraries(test_echo_system
     hardware_interface::hardware_interface
     rclcpp::rclcpp
