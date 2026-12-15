@@ -6,27 +6,46 @@ the port's choices - the user's - and its progress are `plan.md`: build from the
 that builds it, and rewrite a choice there when the user changes it.
 
 ## Running
-- The ros environment of `software/pixi.toml` (ROS 2 Lyrical from RoboStack, MoveIt, ros2_control, solved together
-  with the light default one). `pixi run check-all` (from anywhere under `software/`) builds, then runs ruff and ty
-  over all of `software/` and every test - control/'s and these; all clean, keep them clean. `pixi run check` is
-  control/'s alone, in the light environment: the ROS code type-checks only where ROS is. CI's ROS job runs
-  `check-all`.
-- The tests run from the source (`pytest.ini`: `pixi run -e ros pytest` here), never through `colcon test`; only the
-  MoveIt test (`arm_bringup/test/test_moveit.py`: `hardware:=mock`, then `sim`) launches the build and only it and the
-  xacro's (`arm_description/test/test_description_xacro.py`) read it; both skip without one. A test that
+- The ros environment of `software/pixi.toml` (ROS 2 Lyrical from RoboStack, MoveIt, ros2_control, solved together with
+  the light default one). `pixi run check-all` (from anywhere under `software/`) builds, then runs ruff and ty over all
+  of `software/` and every test - control/'s, these and the C++ ones; all clean, keep them clean. `pixi run check` is
+  control/'s alone, in the light environment: the ROS code type-checks only where ROS is. CI's ROS job runs `check-all`.
+- The Python tests run from the source (`pytest.ini`: `pixi run -e ros pytest` here), never through `colcon test`;
+  only the MoveIt test (`arm_bringup/test/test_moveit.py`: `hardware:=mock`, `echo`, then `sim`) launches the build
+  and only it and the xacro's (`arm_description/test/test_description_xacro.py`) read it; both skip without one. The
+  C++ packages' tests (gtest, `ament_add_gtest` in their CMakeLists) are built with them and run by `colcon test`, the
+  ROS way (the user's choice): `check-all`'s `_colcon_test` task (`scripts/cpp_tools.py test`), which prints
+  colcon's output only on a failure. A test that
   starts ROS takes a domain of its own (60-99: not 0, which every other ROS program on the machine uses, and at most
   101 - higher domains' ports can fall in Linux's ephemeral range), discovery on this machine only
   (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`) and ports of its own, never 8766; it reads the repo's URDF / SRDF and
   `settings.defaults()`, never the arm's saved file (the MoveIt test reads the build, which is the saved file's - it
   checks only what holds for any). A launch it starts runs in a process group of its own (`start_new_session`: a
   job started with `&` in a script ignores SIGINT, and its nodes outlive it), writes to a file (a full pipe stalls
-  it), and is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends.
-- `pixi run build` (colcon, `--symlink-install`; it never removes what a renamed or deleted file installed:
-  `pixi run clean` first after one); `pixi run mirror` / `sliders` / `moveit-fake` / `sim` build first and source the
-  overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the mirror's or MoveIt's
+  it), and is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends. A gtest takes its
+  domain from `ament_add_gtest`'s `ENV` (a fixed one, `LOCALHOST`).
+- C++ (the user's choices, step 4.2: the tools robot makers build theirs with): C++23, strictly (no GNU extensions),
+  built by CMake with Ninja (`CMAKE_GENERATOR` in the ros environment, for a new build folder: `pixi run clean` once
+  moves an older Makefiles one) with `-Wall -Wextra -Wpedantic -Werror` - a warning fails the build on both machines
+  and CI. The compilers, CMake, Ninja and `clang-tools` (clang-format, clang-tidy, clangd, at the compilers' version,
+  21) are conda-forge's. `scripts/cpp_tools.py` runs the C++ checks over `CPP_PACKAGES` (a new C++ package joins that
+  list): clang-format in ROS 2's style (`.clang-format`): `pixi run format` rewrites, and `check-all`, the pre-commit
+  hook and the Claude Code hook `.claude/hooks/clang-format-check.sh` check - fix a finding with `pixi run format`;
+  clang-tidy (`.clang-tidy`: bugprone, the Core Guidelines, misc, modernize, performance, readability; findings are
+  errors) in `pixi run tidy` and `check-all`, on the build's compile commands - `pixi run build` joins each package's
+  into `build/compile_commands.json`, where clangd finds them too (the workspace points VS Code's clangd extension at
+  the ros environment's clangd, clang-tidy on, ROS 2's format on save); the gtests by colcon test; and
+  `pixi run sanitize` (in `check-all`): the C++ packages built again in `build-sanitize/` with AddressSanitizer and
+  UndefinedBehaviorSanitizer on Linux, UndefinedBehaviorSanitizer alone on macOS - conda-forge's LLVM 21
+  AddressSanitizer deadlocks as it starts there (in its scan of dyld's shared cache, before `main`) - and their tests
+  run there. A clang-tidy finding is fixed in the code; a check ROS's own code cannot meet (its macros, its C-array
+  names) is turned off in `.clang-tidy` with its reason, never on a line without one.
+- `pixi run build` (colcon, `--symlink-install`; it never removes what a renamed or deleted file installed: `pixi run
+  clean` first after one); `pixi run mirror` / `sliders` / `moveit-fake` / `moveit-echo` / `sim` build first and source
+  the overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the mirror's or MoveIt's
   launch, plus `viewer:=false` with `hardware:=sim`; a by-hand launch beside the user's takes a `ROS_DOMAIN_ID` of its
-  own (theirs is 0); a ros2 CLI call from a script takes `--no-daemon` (or `ros2 daemon stop` after: the daemon
-  outlives the call). Stop only what you started.
+  own (theirs is 0); a ros2 CLI call from a script takes `--no-daemon` (or `ros2 daemon stop` after: the daemon outlives
+  the call). Stop only what you started.
 - Never install anything with pip or into the environment by hand: a package goes in `software/pixi.toml`, from
   conda-forge whenever it carries it (the root `AGENTS.md` Toolchain: conda first). Two pins there are this
   workspace's: `wrapt < 2` (python-can needs it; ROS pulls wrapt in) and `setuptools < 80` (colcon's symlinked install
@@ -38,26 +57,26 @@ that builds it, and rewrite a choice there when the user changes it.
   node there.
 
 ## The packages (`src/`)
-- **arm_description** (ament_cmake): the robot description for ROS, written at build from `cad/robot` - the one
-  source; nothing writes back, and only the xacro (below) is written by hand. `scripts/make_urdf.py` turns `cad/robot/arm.urdf`'s
-  mesh paths - the visuals' `meshes/...` and the collision pieces' `collision/...` - into
-  `package://arm_description/...` and replaces each arm joint's limits by the arm's saved ones
-  (`arm_settings.json`, through the joint's `urdf_offset_deg` / `urdf_direction`; a side with none saved keeps the
-  CAD's); `scripts/make_srdf.py` leaves `cad/robot/arm.srdf`'s "home" (the CAD's zero, which the saved limits
-  exclude) out and adds "homed" - the arm homed, every joint's 0 through its mapping (the user's choice). The
-  CMakeLists runs each again whenever its CAD file, the settings or the script changed, and installs both with the
-  meshes and the collision pieces (linked) - MoveIt and the MuJoCo sim collide the pieces - and `cad/robot/arm.xml`
-  as committed, MuJoCo's model, beside them (the meshes it names are relative to it). A change to what
-  ROS needs from the CAD goes in `cad/robot` by its own rules (`cad/robot/AGENTS.md`), never in a copy here - the
-  SRDF's disabled collision pairs too: the neighbours only, every other pair checked (the user's choice: the
-  sampler, `collisions_updater --always`, found no pair always touching, and "never touching" pairs are not skipped -
-  samples cannot vouch for poses they missed). `urdf/arm.urdf.xacro` is what ROS reads (robot_state_publisher, MoveIt,
-  ros2_control): the built `arm.urdf` with the ros2_control block of `urdf/arm.ros2_control.xacro` for the launch's
-  `hardware` - the vendor-repo way, the user's choice (step 4.1): `mock` names ros2_control's mock hardware, `sim`
-  adds no block until the sim's own plugin (step 4.3). The block lists the joints by hand, as vendor repos do - the
-  SRDF's "homed" and "open" poses' joints, the arm's commanded by position with position and velocity states, the
-  jaws read only - each starting at `config/initial_positions.yaml` (`scripts/make_initial_positions.py`, at build:
-  "homed", the jaws "open"); `test_description_xacro.py` holds the block to the SRDF.
+- **arm_description** (ament_cmake): the robot description for ROS, written at build from `cad/robot` - the one source;
+  nothing writes back, and only the xacro (below) is written by hand. `scripts/make_urdf.py` turns
+  `cad/robot/arm.urdf`'s mesh paths - the visuals' `meshes/...` and the collision pieces' `collision/...` - into
+  `package://arm_description/...` and replaces each arm joint's limits by the arm's saved ones (`arm_settings.json`,
+  through the joint's `urdf_offset_deg` / `urdf_direction`; a side with none saved keeps the CAD's);
+  `scripts/make_srdf.py` leaves `cad/robot/arm.srdf`'s "home" (the CAD's zero, which the saved limits exclude) out and
+  adds "homed" - the arm homed, every joint's 0 through its mapping (the user's choice). The CMakeLists runs each again
+  whenever its CAD file, the settings or the script changed, and installs both with the meshes and the collision pieces
+  (linked) - MoveIt and the MuJoCo sim collide the pieces - and `cad/robot/arm.xml` as committed, MuJoCo's model, beside
+  them (the meshes it names are relative to it). A change to what ROS needs from the CAD goes in `cad/robot` by its own
+  rules (`cad/robot/AGENTS.md`), never in a copy here - the SRDF's disabled collision pairs too: the neighbours only,
+  every other pair checked (the user's choice: the sampler, `collisions_updater --always`, found no pair always
+  touching, and "never touching" pairs are not skipped - samples cannot vouch for poses they missed).
+  `urdf/arm.urdf.xacro` is what ROS reads (robot_state_publisher, MoveIt, ros2_control): the built `arm.urdf` with the
+  ros2_control block of `urdf/arm.ros2_control.xacro` for the launch's `hardware` - the vendor-repo way, the user's
+  choice (step 4.1): `mock` names ros2_control's mock hardware, `echo` arm_hardware's `EchoSystem`, `sim` adds no block
+  until the sim's own plugin (step 4.3). The block lists the joints by hand, as vendor repos do - the SRDF's "homed" and
+  "open" poses' joints, the arm's commanded by position with position and velocity states, the jaws read only - each
+  starting at `config/initial_positions.yaml` (`scripts/make_initial_positions.py`, at build: "homed", the jaws "open");
+  `test_description_xacro.py` holds the block to the SRDF.
 - **arm_driver** (ament_python): the nodes, on `robotic_arm` (from the pixi environment; no ROS package). Their logic
   sits in plain-Python modules the tests reach without ROS (`angles.py`); a node only receives and publishes. The
   mirror (`mirror.py`) only listens: the dashboard's angle stream is one way (`robotic_arm.dashboard.share`), nothing
@@ -77,6 +96,21 @@ that builds it, and rewrite a choice there when the user changes it.
   `test_sim_node.py` runs the node in-process, its window a stand-in - a move to its end, a cancel, a refused joint,
   and the sim closing mid-move, which must abort the move (a window closed mid-move once left the node waiting on a
   move its stopped physics could never finish, and the launch with it).
+- **arm_hardware** (ament_cmake, C++): the arm's own ros2_control hardware plugins (the user's choice of home, step
+  4.2; the MuJoCo plugin of step 4.3 gets a package of its own, as robot makers keep simulation apart), one shared
+  library, each plugin a `SystemInterface` listed in `arm_hardware.xml` (`PLUGINLIB_EXPORT_CLASS` in its .cpp,
+  `pluginlib_export_plugin_description_file` in the CMakeLists) and named by a description's block as
+  `arm_hardware/<Class>`. Written to this ros2_control's (6.x) current API: `on_init(HardwareComponentInterfaceParams)`
+  calls the base first, which makes every interface the block lists, each at its `initial_value`; the plugin then
+  checks the block offers what it serves (ERROR, naming the joint, if not) and builds every interface's name once -
+  `read()` / `write()` run in the control loop, so they allocate nothing, and use `get_command` / `set_state` by those
+  names (not the deprecated `export_*_interfaces`); `on_activate` starts each command where its joint stands, so a
+  controller taking over moves nothing. `EchoSystem` (step 4.2) hands each command back as its joint's position in
+  `read()`, with the velocity that took, a joint with no command holding its start; `write()` has no device. Its
+  gtest loads it as the controller manager does - a `hardware_interface::ResourceManager` on a description with its
+  block (ros2_control_test_assets' robot), the plugin found by name - and drives `read()` by hand; the MoveIt test runs
+  on it (`hardware:=echo`). A new plugin: its class, its line in `arm_hardware.xml`, its source in the CMakeLists'
+  library, its gtest.
 - **arm_moveit_config** (ament_cmake, written by hand - not the Setup Assistant's GUI): MoveIt for the arm group
   (`base_link` -> `tool0`). `config/kinematics.yaml` is pick_ik (the user's choice; TRAC-IK the fallback, one block),
   OMPL plans. `scripts/make_moveit_files.py` writes at build `joint_limits.yaml` - each joint's saved normal speed
@@ -84,13 +118,13 @@ that builds it, and rewrite a choice there when the user changes it.
   choices. MoveIt sends a plan to `arm_controller/follow_joint_trajectory`: ros2_control's joint trajectory
   controller on every hardware behind it (`config/ros2_controllers.yaml`), arm_driver's sim node itself until the
   sim's plugin (step 4.3) - keep that name. No launch lives here: `arm_bringup`'s starts MoveIt with these files.
-- **arm_bringup** (ament_cmake): the launches and the RViz view (`rviz/arm.rviz`: the robot model on the topic, a
-  grid, base_link fixed) - the industry layout, the user's choice (step 4.1). `moveit.launch.py` is MoveIt with one
-  switch, `hardware` (`mock`, `sim`; an unknown value is refused before anything starts): the description is
+- **arm_bringup** (ament_cmake): the launches and the RViz view (`rviz/arm.rviz`: the robot model on the topic, a grid,
+  base_link fixed) - the industry layout, the user's choice (step 4.1). `moveit.launch.py` is MoveIt with one switch,
+  `hardware` (`mock`, `echo`, `sim`; an unknown value is refused before anything starts): the description is
   arm_description's xacro made for it, and behind MoveIt stand ros2_control's controller manager and the spawner
-  (`mock`: the spawner takes the controllers' file as `--param-file`, as this ros2_control reads a controller's own
-  parameters only from there) or arm_driver's sim node (`sim`). An `OpaqueFunction` builds the nodes, as the
-  description has to be made for the switch's value when the launch starts. Closing RViz (or the sim's window) shuts
-  the whole launch down (the user's choice). `mirror` and `sliders` are the mirror's and the sliders'.
+  (`mock`, `echo` - `CONTROLLED`: the spawner takes the controllers' file as `--param-file`, as this ros2_control reads
+  a controller's own parameters only from there) or arm_driver's sim node (`sim`). An `OpaqueFunction` builds the nodes,
+  as the description has to be made for the switch's value when the launch starts. Closing RViz (or the sim's window)
+  shuts the whole launch down (the user's choice). `mirror` and `sliders` are the mirror's and the sliders'.
 - **Homing stays the user's** (`software/control/AGENTS.md`): no node or plugin here homes or zeroes a board, ever;
   the real arm's plugin (step 4.5) refuses to configure until the user's homing holds, as `robotic_arm.Arm` does.

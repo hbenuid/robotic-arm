@@ -1,8 +1,9 @@
-"""MoveIt headless on each hardware its launch switches between (the user's choices, software/ros/plan.md steps 2, 3
-and 4.1): moveit.launch.py hardware:=mock (ros2_control's mock hardware, the fake arm) and hardware:=sim (arm_driver's
-MuJoCo sim node), each launched with no window on a ROS domain of its own, discovery on this machine only; then from
-here - the arm starts homed, the table is in the scene, pick_ik finds joints for a pose, and a planned move runs to its
-goal. And a hardware the launch does not have is refused before anything starts. Needs the colcon build:
+"""MoveIt headless on each hardware its launch switches between (the user's choices, software/ros/plan.md steps 2, 3,
+4.1 and 4.2): moveit.launch.py hardware:=mock (ros2_control's mock hardware, the fake arm), hardware:=echo (the arm's
+own C++ plugin, arm_hardware's EchoSystem) and hardware:=sim (arm_driver's MuJoCo sim node), each launched with no
+window on a ROS domain of its own, discovery on this machine only; then from here - the arm starts homed, the table is
+in the scene, pick_ik finds joints for a pose, a planned move runs to its goal, and the hardware ros2_control runs is
+the description's. And a hardware the launch does not have is refused before anything starts. Needs the colcon build:
 `pixi run check-all` builds first."""
 
 from __future__ import annotations
@@ -44,7 +45,13 @@ LAUNCH = "ros2 launch arm_bringup moveit.launch.py"
 # servos are stiff, not rigid - arm_driver/test/test_physics.py)
 ARMS = {
     "mock": ("hardware:=mock rviz:=false", 1e-3),
+    "echo": ("hardware:=echo rviz:=false", 1e-3),
     "sim": ("hardware:=sim rviz:=false viewer:=false", 3e-3),
+}
+# the plugin each hardware's ros2_control block names (arm_description's arm.urdf.xacro); the sim has none yet
+PLUGINS = {
+    "mock": "mock_components/GenericSystem",
+    "echo": "arm_hardware/EchoSystem",
 }
 
 pytestmark = pytest.mark.skipif(not (INSTALL / "arm_moveit_config").is_dir(),
@@ -208,16 +215,16 @@ def test_a_planned_move_runs_to_its_goal(moveit):
     ros.until(lambda: all(abs(ros.joints[n] - goal[n]) < 0.02 for n in ARM), 10.0, "the arm at its goal")
 
 
-def test_the_mock_hardware_is_the_descriptions_ros2_control_block(moveit, request):
-    """hardware:=mock: ros2_control runs the block arm.urdf.xacro made for it - its plugin, active, each arm joint
-    commanded by position (the jaws read only)."""
-    if request.node.callspec.params["moveit"] != "mock":
+def test_the_hardware_running_is_the_descriptions_ros2_control_block(moveit, request):
+    """ros2_control runs the block arm.urdf.xacro made for the switch - its plugin, active, each arm joint commanded by
+    position (the jaws read only)."""
+    hardware = request.node.callspec.params["moveit"]
+    if hardware not in PLUGINS:
         pytest.skip("the sim has no ros2_control block until its plugin (step 4.3)")
     ros = moveit[0]
     reply = ros.service(ListHardwareComponents, "controller_manager/list_hardware_components",
                         ListHardwareComponents.Request())
-    assert [(c.name, c.plugin_name, c.state.label) for c in reply.component] == [
-        ("arm", "mock_components/GenericSystem", "active")]
+    assert [(c.name, c.plugin_name, c.state.label) for c in reply.component] == [("arm", PLUGINS[hardware], "active")]
     assert sorted(i.name for i in reply.component[0].command_interfaces) == sorted(f"{n}/position" for n in ARM)
 
 

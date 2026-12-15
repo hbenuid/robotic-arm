@@ -1,0 +1,10 @@
+<!-- The arm's ros2_control hardware plugins, as pluginlib finds them: a robot description's ros2_control block names
+     one by its class name, <plugin>arm_hardware/EchoSystem</plugin>, and the controller manager loads it from the
+     library. -->
+<library path="arm_hardware">
+  <class name="arm_hardware/EchoSystem" type="arm_hardware::EchoSystem"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>Hardware that does exactly what it is told: each commanded joint reports its last position command
+      (and the speed that took), a joint with no command holds its start. The arm's first plugin, step 4.2.</description>
+  </class>
+</library>

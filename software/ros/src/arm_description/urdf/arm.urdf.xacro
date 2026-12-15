@@ -5,6 +5,7 @@
   The launch passes the switch on (arm_bringup's moveit.launch.py hardware:=...):
 
     hardware:=mock   ros2_control's mock hardware: each command becomes the joint's state at once (the fake arm)
+    hardware:=echo   the arm's own first plugin, arm_hardware's EchoSystem: the same, in code of the arm's (step 4.2)
     hardware:=sim    no block yet: arm_driver's sim node serves MoveIt itself (its C++ plugin comes in step 4.3)
 
   xacro arm.urdf.xacro hardware:=mock      (in `pixi shell -e ros`, after `pixi run build`: the URDF it makes)
@@ -16,8 +17,11 @@
   <xacro:include filename="$(find arm_description)/urdf/arm.urdf"/>
   <xacro:include filename="$(find arm_description)/urdf/arm.ros2_control.xacro"/>
 
+  <xacro:property name="starts" value="${xacro.load_yaml('$(arg initial_positions_file)')}"/>
   <xacro:if value="${'$(arg hardware)' == 'mock'}">
-    <xacro:arm_ros2_control plugin="mock_components/GenericSystem"
-                            initial_positions="${xacro.load_yaml('$(arg initial_positions_file)')}"/>
+    <xacro:arm_ros2_control plugin="mock_components/GenericSystem" initial_positions="${starts}"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg hardware)' == 'echo'}">
+    <xacro:arm_ros2_control plugin="arm_hardware/EchoSystem" initial_positions="${starts}"/>
   </xacro:if>
 </robot>

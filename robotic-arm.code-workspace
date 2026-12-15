@@ -23,13 +23,23 @@
         "source.fixAll.ruff": "explicit",
         "source.organizeImports.ruff": "explicit"
       }
+    },
+    "clangd.path": "${workspaceFolder:Software (pixi)}/.pixi/envs/ros/bin/clangd",
+    "clangd.arguments": [
+      "--clang-tidy",
+      "--header-insertion=never"
+    ],
+    "[cpp]": {
+      "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+      "editor.formatOnSave": true
     }
   },
   "extensions": {
     "recommendations": [
       "ms-python.python",
       "charliermarsh.ruff",
-      "astral-sh.ty"
+      "astral-sh.ty",
+      "llvm-vs-code-extensions.vscode-clangd"
     ]
   }
 }

@@ -21,16 +21,21 @@ cd software
 pixi run mirror            # RViz on the dashboard's live angles - run `pixi run dashboard` beside it
 pixi run sliders           # RViz with a slider per joint: the model on its own, no dashboard, no arm
 pixi run moveit-fake       # MoveIt on a fake arm: drag the gripper, Plan, Execute
+pixi run moveit-echo       # the same on the arm's own first C++ plugin, arm_hardware's echo hardware
 pixi run sim               # MoveIt on the arm in MuJoCo: the same, and the arm moves in MuJoCo's viewer
-pixi run check-all         # build, then ruff, ty over all of software/, every test (control/'s and these)
+pixi run check-all         # build, then ruff, ty, every test, and the C++'s format, clang-tidy and sanitizers
+pixi run format            # clang-format rewrites the C++ in src/ to ROS 2's style (.clang-format)
+pixi run tidy              # clang-tidy over the C++ (.clang-tidy): a finding fails it
+pixi run sanitize          # the C++ tests again under the sanitizers (ASan + UBSan; UBSan alone on macOS)
 pixi run build | clean     # colcon build of src/ | remove build/, install/, log/
 pixi shell -e ros          # a shell with ROS and the built packages: ros2 topic echo /joint_states, rqt ...
 ```
 
-`mirror`, `sliders`, `moveit-fake` and `sim` build first, so a change to the CAD's robot description or to the arm's
-saved settings shows at the next start. `moveit-fake` and `sim` are one launch with a switch for the hardware behind
-MoveIt, `ros2 launch arm_bringup moveit.launch.py hardware:=mock` or `hardware:=sim` (in `pixi shell -e ros`; add
-`rviz:=false`, and `viewer:=false` on the sim, for no windows). Closing RViz ends either, with everything it started.
+`mirror`, `sliders`, `moveit-fake`, `moveit-echo` and `sim` build first, so a change to the CAD's robot description,
+to the arm's saved settings or to the C++ shows at the next start. `moveit-fake`, `moveit-echo` and `sim` are one
+launch with a switch for the hardware behind MoveIt, `ros2 launch arm_bringup moveit.launch.py hardware:=mock`,
+`hardware:=echo` or `hardware:=sim` (in `pixi shell -e ros`; add `rviz:=false`, and `viewer:=false` on the sim, for no
+windows). Closing RViz ends any of them, with everything it started.
 
 **The mirror** listens to the dashboard's angle stream (UDP 127.0.0.1:8766, one way: nothing goes back) and
 publishes `/joint_states`; robot_state_publisher turns it into the arm's TF and RViz draws it. Each joint is drawn at
@@ -54,13 +59,22 @@ as the goal state), **Plan**, then **Execute**. Every pair of links is checked f
 The panel's **Velocity Scaling** and **Accel. Scaling** (Planning tab, Options) start at 1: a plan runs at each
 joint's saved normal speed and ramp, never faster; lower them for a gentler move.
 
+**MoveIt on the echo hardware** is the fake arm on the arm's own first ros2_control plugin (`arm_hardware`'s
+`EchoSystem`, C++): it does what the mock hardware does - each joint reports where its last command put it - in code
+small enough to read whole, the pattern the sim's and the real arm's plugins follow. While it runs, `ros2 control
+list_hardware_components` (in `pixi shell -e ros`) shows it loaded and active.
+
+**C++ in an editor**: VS Code's clangd extension (the workspace recommends it) runs the ros environment's clangd -
+completions, errors and clang-tidy's findings as you type, ROS 2's format on save - from `build/compile_commands.json`,
+which `pixi run build` writes.
+
 **MoveIt on the MuJoCo sim** is the same MoveIt, RViz and table, with the arm simulated: MuJoCo runs the CAD's arm
-(`cad/robot/arm.xml`: its links' masses, inertias and collision pieces) under gravity on a table, in real time, and
-its window shows it. Each joint is a stiff position servo, as the boards hold their steps: gravity bends a held
-joint by under a tenth of a degree. A plan from RViz runs on the simulated arm, which reports where it really is;
-drag a link in MuJoCo's window (double-click it, then Ctrl + right-drag) and the servos push back. The servos have no
-torque limit, so an arm driven into the table or itself pushes on regardless - MoveIt never plans that. Closing
-MuJoCo's window, or RViz, ends everything. On macOS the sim runs under MuJoCo's own launcher, `mjpython` (its window needs it).
+(`cad/robot/arm.xml`: its links' masses, inertias and collision pieces) under gravity on a table, in real time, and its
+window shows it. Each joint is a stiff position servo, as the boards hold their steps: gravity bends a held joint by
+under a tenth of a degree. A plan from RViz runs on the simulated arm, which reports where it really is; drag a link in
+MuJoCo's window (double-click it, then Ctrl + right-drag) and the servos push back. The servos have no torque limit, so
+an arm driven into the table or itself pushes on regardless - MoveIt never plans that. Closing MuJoCo's window, or RViz,
+ends everything. On macOS the sim runs under MuJoCo's own launcher, `mjpython` (its window needs it).
 
 ## Layout
 
@@ -78,13 +92,19 @@ src/
     arm_driver/scene.py    MoveIt's planning scene: the table (a one-shot node)
     arm_driver/physics.py  the arm in MuJoCo: the scene, the servos, a trajectory between its points (no ROS)
     arm_driver/sim.py      the sim node: the physics in real time, /joint_states, the trajectory action, the viewer
+  arm_hardware/        the arm's own ros2_control plugins, in C++ (one library; arm_hardware.xml lists them)
+    src/echo_system.cpp    the echo hardware: each command handed back as its joint's state
+    test/                  its gtest tests, run by colcon test
   arm_moveit_config/   MoveIt's settings for the arm
     config/                pick_ik, the controllers, MoveIt's RViz view
     scripts/make_moveit_files.py   the joint limits (saved speeds, ramps), at build
   arm_bringup/         the launches and the RViz view
-    launch/moveit.launch.py   MoveIt, the table, RViz and the hardware behind them: hardware:=mock or sim
+    launch/moveit.launch.py   MoveIt, the table, RViz and the hardware behind them: hardware:=mock, echo or sim
     launch/mirror.launch.py, sliders.launch.py   the mirror; the sliders
 scripts/activate.sh    sourced on activation: the built overlay, tab completion
-pytest.ini             the tests, from the source (the MoveIt one launches the build: hardware:=mock, then sim)
+scripts/cpp_tools.py   the C++ checks: format, check-format, tidy, compdb, test, sanitize
+.clang-format          the C++ style: ROS 2's
+.clang-tidy            the C++ static analysis: its checks, and why each one off is off
+pytest.ini             the Python tests, from the source (the MoveIt one launches the build: mock, echo, sim)
 plan.md                the port's choices and progress
 ```

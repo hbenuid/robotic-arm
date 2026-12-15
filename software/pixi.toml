@@ -7,9 +7,10 @@
 #     pixi run check                      ruff, ty and the tests of control/ - all three, as CI runs them
 #     pixi run pytest | ruff check | ty check control    each on its own (pytest from control/)
 #   ros       default + ROS 2 Lyrical (RoboStack) and the colcon workspace in ros/ (ros/README.md)
-#     pixi run check-all                  the full check: ruff, ty over all of software/, every test
+#     pixi run check-all                  the full check: ruff, ty over all of software/, every test (C++ too)
 #     pixi run mirror | sliders           RViz on the dashboard's live angles | on a slider per joint (build first)
-#     pixi run moveit-fake                MoveIt on the fake arm, in RViz (builds first)
+#     pixi run moveit-fake | moveit-echo | sim    MoveIt in RViz on the fake arm | the arm's own echo plugin | the
+#                                         MuJoCo sim (build first)
 #     pixi run build | clean              colcon build of ros/src | remove ros/build, install, log
 [workspace]
 name = "robotic-arm-software"
@@ -81,6 +82,12 @@ websockets = ">=17.4"
 # colcon's symlinked install of a Python package (arm_driver) runs `setup.py develop --editable`, an option
 # setuptools 80 removed: below 80 it builds
 setuptools = "<80"
+# the C++ checks (the user's choices, ros/plan.md step 4.2): clang-format and clang-tidy, at the compilers' clang
+# version (21) so both read the code as the compiler does
+clang-tools = ">=21.1.8,<22"
+# clang's own built-in headers (stddef.h ...), which clang-tidy reads with: on Linux, where gcc compiles, nothing
+# else installs them (CI's clang-tidy could not read the standard library without them)
+clang-21 = ">=21.1.8,<22"
 
 # the MuJoCo sim (the user's choice of simulator): MuJoCo's Python package and macOS's `mjpython`, from PyPI - the
 # one exception to conda first, the user's pick: conda-forge's lags a major version (3.17 against 4.1) and its
@@ -94,6 +101,11 @@ mujoco = ">=4.1.0,<5"
 [feature.ros.activation]
 scripts = ["ros/scripts/activate.sh"]
 
+[feature.ros.activation.env]
+# CMake makes Ninja builds (the user's choice, ros/plan.md step 4.2): colcon's, the sanitizers', any by hand. It
+# applies to a new build folder: `pixi run clean` once moves an older Makefiles build over.
+CMAKE_GENERATOR = "Ninja"
+
 [feature.ros.target.linux.activation.env]
 # RViz's Ogre viewport flashes a black square under fractional display scaling (KDE at 145%): Qt and Ogre disagree on
 # the viewport's pixel size. Qt's high-DPI scaling off fixes it; fonts still follow the system DPI. macOS needs none.
@@ -101,12 +113,37 @@ QT_ENABLE_HIGHDPI_SCALING = "0"
 
 [feature.ros.tasks.build]
 description = "colcon build of ros/src (symlinked: an edit to a launch file or the Python is live without a rebuild)"
-cmd = "colcon build --symlink-install"
+cmd = "colcon build --symlink-install && python scripts/cpp_tools.py compdb"
 cwd = "ros"
 
 [feature.ros.tasks.clean]
-description = "remove colcon's build, install and log folders"
-cmd = "rm -rf build install log"
+description = "remove colcon's build, install and log folders (the sanitizers' too)"
+cmd = "rm -rf build install log build-sanitize install-sanitize log-sanitize"
+cwd = "ros"
+
+# The C++ checks (the user's choices, ros/plan.md step 4.2; scripts/cpp_tools.py): ROS 2's style (.clang-format) and
+# clang-tidy's analysis (.clang-tidy), both in check-all
+[feature.ros.tasks.format]
+description = "clang-format rewrites every C++ file in ros/src to ROS 2's style (ros/.clang-format)"
+cmd = "python scripts/cpp_tools.py format"
+cwd = "ros"
+
+[feature.ros.tasks._format_check]
+cmd = "python scripts/cpp_tools.py check-format"
+cwd = "ros"
+
+[feature.ros.tasks.tidy]
+description = "clang-tidy over every C++ source in ros/src (ros/.clang-tidy): a finding fails it (builds first)"
+cmd = "python scripts/cpp_tools.py tidy"
+cwd = "ros"
+depends-on = ["build"]
+
+# The C++ packages built again with the sanitizers (ARM_SANITIZE: AddressSanitizer + UndefinedBehaviorSanitizer on
+# Linux, UndefinedBehaviorSanitizer alone on macOS - scripts/cpp_tools.py says why), in folders of their own, and their
+# tests run there: a memory error or undefined behaviour fails the test
+[feature.ros.tasks.sanitize]
+description = "the C++ packages built with the sanitizers (ASan + UBSan; UBSan alone on macOS), their tests run there"
+cmd = "python scripts/cpp_tools.py sanitize"
 cwd = "ros"
 
 # A launch runs in bash with the overlay sourced: the build before it may have just made the overlay, which this
@@ -129,6 +166,12 @@ cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup moveit.launch.py
 cwd = "ros"
 depends-on = ["build"]
 
+[feature.ros.tasks.moveit-echo]
+description = "MoveIt on the arm's own first C++ plugin, arm_hardware's echo hardware (from the homed pose)"
+cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup moveit.launch.py hardware:=echo'"
+cwd = "ros"
+depends-on = ["build"]
+
 [feature.ros.tasks.sim]
 description = "MoveIt on the MuJoCo sim (from the homed pose): MuJoCo's viewer and RViz - drag the gripper, Plan, Execute"
 cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup moveit.launch.py hardware:=sim'"
@@ -138,14 +181,20 @@ depends-on = ["build"]
 [feature.ros.tasks._ty_all]
 cmd = "ty check"
 
+# the C++ packages' own tests (gtest), the ROS way: built with them, run by colcon; a failure fails the task
+[feature.ros.tasks._colcon_test]
+cmd = "python scripts/cpp_tools.py test"
+cwd = "ros"
+
 [feature.ros.tasks._pytest_ros]
 cmd = "pytest"
 cwd = "ros"
 
-# builds first: the headless MoveIt test (arm_moveit_config/test) launches the built packages
+# builds first: the headless MoveIt test (arm_bringup/test) launches the built packages, and colcon tests the C++
 [feature.ros.tasks.check-all]
-description = "the full check: ruff, ty over all of software/, control/'s and ros/'s tests (builds first)"
-depends-on = ["build", "_ruff", "_ty_all", "_pytest", "_pytest_ros"]
+description = "the full check: ruff, ty, every test, and the C++'s format, clang-tidy and sanitizers (builds first)"
+depends-on = ["build", "_ruff", "_ty_all", "_pytest", "_pytest_ros", "_colcon_test", "_format_check", "tidy",
+              "sanitize"]
 
 [environments]
 default = { solve-group = "software" }

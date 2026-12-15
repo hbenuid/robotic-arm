@@ -1,0 +1,21 @@
+# The arm's C++ style: ROS 2's (ament_clang_format's configuration, as ros2_control's code is written), checked by
+# clang-format 21 (software/pixi.toml) in `pixi run check-all`, the git pre-commit hook and the Claude Code hook;
+# `pixi run format` rewrites files to it (the user's choice, software/ros/plan.md step 4.2).
+---
+Language: Cpp
+BasedOnStyle: Google
+
+AccessModifierOffset: -2
+AlignAfterOpenBracket: AlwaysBreak
+BraceWrapping:
+  AfterClass: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterStruct: true
+BreakBeforeBraces: Custom
+ColumnLimit: 100
+ConstructorInitializerIndentWidth: 0
+ContinuationIndentWidth: 2
+DerivePointerAlignment: false
+PointerAlignment: Middle
+ReflowComments: false

@@ -115,14 +115,20 @@ folder is made for it outside the repo — and goes through Recipe E in `cad/ref
   go-to-definition and the errors, Pylance switched off (`python.languageServer` `None` in the workspace settings). A
   bump (`uv lock --upgrade` in `cad/` takes it with the rest; the pins in `software/pixi.toml` follow) can report new
   findings - fix them on the bump's branch.
+- C++ (`software/ros`'s, the user's choices): C++23 built by CMake with Ninja, warnings as errors; clang-format in
+  ROS 2's style (`software/ros/.clang-format`) checked where ruff runs - `pixi run check-all` and CI, the pre-commit
+  hook, and a third Claude Code PostToolUse hook (`.claude/hooks/clang-format-check.sh`, in both settings files) on
+  every C++ file Claude edits; clang-tidy (`software/ros/.clang-tidy`) and the sanitizers in `check-all` and CI;
+  GoogleTest by `colcon test`; clangd for editors. Their rules: `software/ros/AGENTS.md`.
 
 ## CI (GitHub Actions)
 `.github/workflows/ci.yml` runs **only by hand** (Actions tab → CI → Run workflow, or
 `gh workflow run ci.yml --ref <branch>`; `gh run watch` follows it): fresh `ubuntu-24.04` runners clone the repo and,
 in parallel jobs, lint both projects, run the motor-control tests, run `cad/`'s fast lane, its slow tests in several
-parts and `./cadtool gen` the arm, and build and check the ROS side (`pixi run check-all`: MoveIt on the fake arm
-and on the MuJoCo sim, headless, among its tests) - the run takes as long as its slowest job (`gh run list --workflow ci.yml` shows
-recent runs; the repo is public, so its standard runners cost no Actions minutes, and being manual-only it never runs
+parts and `./cadtool gen` the arm, and build and check the ROS side (`pixi run check-all`: the C++'s format, clang-tidy,
+GoogleTest and sanitizers, and MoveIt on the fake arm, the echo plugin and the MuJoCo sim, headless, among its tests) -
+the run takes as long as its slowest job (`gh run list --workflow ci.yml` shows recent runs; the repo is public, so its
+standard runners cost no Actions minutes, and being manual-only it never runs
 for someone else's fork or pull request). It is the **clean-clone check** neither
 machine can give — no `~/.cache/cad`, no raw exports, no generated STEPs — so a test or model that quietly needs
 a file outside git fails there first. Everyday pushes do not need it (the pre-commit hook and the local suite cover
