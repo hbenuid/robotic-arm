@@ -1,7 +1,10 @@
-"""robotic_arm.can_interface on python-can's virtual bus."""
+"""robotic_arm.can_interface on python-can's virtual bus, and its adapter lock on a stand-in slcan adapter."""
 
 from __future__ import annotations
 
+import os
+import select
+import sys
 import threading
 import time
 
@@ -97,3 +100,83 @@ def test_send_after_close_raises(channel):
     bus.close()
     with pytest.raises(pycan.CanOperationError):
         bus.send(0x01, b"\x00")
+
+
+
+class Adapter:
+    """A pseudo-terminal standing in for the CANable on slcan: python-can's slcan opens `path` as it opens the
+    adapter, and a thread reads what it writes, as the adapter would - python-can waits after each write until it has
+    been read (pyserial's flush, tcdrain). Nothing reaches hardware."""
+
+    def __init__(self) -> None:
+        self._far, self._near = os.openpty()
+        self.path = os.ttyname(self._near)
+        self._got = bytearray()
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def _read(self) -> None:
+        while not self._stop.is_set():
+            if select.select([self._far], [], [], 0.05)[0]:
+                try:
+                    data = os.read(self._far, 4096)
+                except OSError:
+                    return
+                with self._lock:
+                    self._got += data
+
+    def written(self) -> bytes:
+        """What the buses wrote since the last call."""
+        time.sleep(0.1)   # the reader's last chunk in
+        with self._lock:
+            out = bytes(self._got)
+            self._got.clear()
+        return out
+
+    def close(self) -> None:
+        self._stop.set()
+        self._reader.join()
+        os.close(self._near)
+        os.close(self._far)
+
+
+@pytest.fixture
+def adapter():
+    if sys.platform == "win32":
+        pytest.skip("no pseudo-terminals on Windows, where a COM port opens once anyway")
+    stand_in = Adapter()
+    yield stand_in
+    stand_in.close()
+
+
+def slcan(path: str) -> CANInterface:
+    return CANInterface(path, "slcan", sleep_after_open=0)
+
+
+def test_an_slcan_adapter_is_taken_for_one_program_alone(adapter):
+    first = slcan(adapter.path)
+    assert adapter.written().startswith(b"C\r")   # python-can's opening: close, the bitrate, open
+    with pytest.raises(pycan.CanInitializationError, match="in use by another program"):
+        slcan(adapter.path)
+    assert adapter.written() == b""   # refused before a byte: slcan's "C" would have closed the first's channel
+    first.reopen()   # an adapter that came back is taken again
+    with pytest.raises(pycan.CanInitializationError):
+        slcan(adapter.path)
+    first.close()
+    slcan(adapter.path).close()   # let go when the first closed
+
+
+def test_the_lock_is_the_one_the_ros_driver_takes(adapter):
+    """mks_servo's SlcanBus (software/ros) takes the device with flock(2); a lock taken so keeps robotic_arm out."""
+    import fcntl
+
+    fd = os.open(adapter.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(pycan.CanInitializationError, match=adapter.path):
+            slcan(adapter.path)
+    finally:
+        os.close(fd)
+    slcan(adapter.path).close()

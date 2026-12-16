@@ -98,6 +98,10 @@ src/
   arm_mujoco/          the arm in MuJoCo as a C++ ros2_control plugin: hardware:=sim's physics
     src/mujoco_system.cpp  arm.xml on the table, a stiff servo per joint, stepped in real time each tick
     test/                  its gtest tests (the arm holds, follows, stops, meets the table), run by colcon test
+  mks_servo/           the C++ driver for the SERVO42D boards, no ROS in it: the real arm's plugin (step 4.5) uses it
+    include/mks_servo/     protocol.hpp (the frames), bus.hpp, slcan_bus.hpp (the CANable), board.hpp (a request)
+    scripts/make_golden_frames.py   robotic_arm's frames for every command, at build, for the same-bytes test
+    test/                  its gtest tests: the same bytes as robotic_arm, a board's replies, the CANable's text
   arm_moveit_config/   MoveIt's settings for the arm
     config/                pick_ik, the controllers, MoveIt's RViz view
     scripts/make_moveit_files.py   the joint limits (saved speeds, ramps), at build
@@ -105,7 +109,7 @@ src/
     launch/moveit.launch.py   MoveIt, the table, RViz and the hardware behind them: hardware:=mock, echo or sim
     launch/mirror.launch.py, sliders.launch.py   the mirror; the sliders
 scripts/activate.sh    sourced on activation: the built overlay, tab completion
-scripts/cpp_tools.py   the C++ checks: format, check-format, tidy, compdb, test, sanitize
+scripts/cpp_tools.py   the C++ build and checks: build, format, check-format, tidy, compdb, test, sanitize
 .clang-format          the C++ style: ROS 2's
 .clang-tidy            the C++ static analysis: its checks, and why each one off is off
 pytest.ini             the Python tests, from the source (the MoveIt one launches the build: mock, echo, sim)

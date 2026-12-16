@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import os
+import sys
 import time
 from collections.abc import Callable
 from typing import Any, NamedTuple, Self
@@ -12,7 +14,31 @@ import can
 
 from robotic_arm.config import CAN_BITRATE
 
+if sys.platform != "win32":
+    import fcntl
+
 PENDING_MAX = 1024   # frames kept for a later receive() before the oldest are dropped
+
+
+def take_adapter(channel: str) -> int | None:
+    """Take an slcan adapter's serial device for this program alone - flock(2), as the ROS side's C++ driver
+    (`software/ros/src/mks_servo`) takes it - so the dashboard and ROS never both drive the arm, and the second to
+    start is told, before it writes a byte (slcan's opening "C" would close the channel of the program using it).
+    Returns the descriptor that holds the lock, None where there is nothing to lock: on Windows (a COM port opens once
+    anyway) and for a channel that names no file (a pyserial URL). Raises can.CanInitializationError when another
+    program holds it. The OS lets it go when the descriptor closes, or the program ends however it ends."""
+    path = channel.split("@")[0]   # python-can's "<port>@<tty baudrate>"
+    if sys.platform == "win32" or not os.path.exists(path):
+        return None
+    fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        raise can.CanInitializationError(
+            f"the CAN adapter {path} is in use by another program (ROS, or another dashboard?): close it first"
+        ) from None
+    return fd
 
 
 class Frame(NamedTuple):
@@ -39,7 +65,8 @@ class CANInterface:
         if bitrate is not None:
             kwargs["bitrate"] = bitrate
         self._args: dict[str, Any] = {"channel": channel, "interface": interface, **kwargs}
-        self._bus = can.Bus(**self._args)
+        self._lock: int | None = None
+        self._open()
         self._pending: collections.deque[Frame] = collections.deque(maxlen=PENDING_MAX)
 
     def __enter__(self) -> Self:
@@ -101,8 +128,27 @@ class CANInterface:
         with contextlib.suppress(Exception):   # a bus whose device is gone may fail to shut down: replaced anyway
             self._bus.shutdown()
         self._pending.clear()
-        self._bus = can.Bus(**self._args)
+        self._release()   # the old lock is on the device that went: the one back is taken afresh
+        self._open()
 
     def close(self) -> None:
-        """Shut the bus down; a send after it raises can.CanOperationError."""
-        self._bus.shutdown()
+        """Shut the bus down and let the adapter go; a send after it raises can.CanOperationError."""
+        try:
+            self._bus.shutdown()
+        finally:
+            self._release()
+
+    def _open(self) -> None:
+        """Take the adapter (slcan), then open the bus on it; the adapter let go again if the bus does not open."""
+        if self._args["interface"] == "slcan":
+            self._lock = take_adapter(self._args["channel"])
+        try:
+            self._bus = can.Bus(**self._args)
+        except BaseException:
+            self._release()
+            raise
+
+    def _release(self) -> None:
+        if self._lock is not None:
+            os.close(self._lock)
+            self._lock = None

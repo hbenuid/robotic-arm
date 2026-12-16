@@ -77,6 +77,10 @@ pixi run dashboard --interface socketcan --channel can0   # candleLight firmware
 pixi run dashboard --fake                             # simulated boards that move in time, no hardware
 ```
 
+One program drives the CANable (slcan) at a time: the dashboard takes it as it starts and lets it go when it ends. A
+second program - ROS, another dashboard - is refused with "the CAN adapter … is in use by another program", as the
+dashboard is while ROS has it. Close the one, then start the other.
+
 The page's middle is the arm in 3D (**the Twin**, below). The **Motor** tab, the first on the right and the one the
 page opens on, shows the active board's readouts live (position, speed, status, enable, stall, the home switch on
 IN_1, voltage, current, angle error), with position and speed graphed; the Advanced tab logs every CAN frame. A link
