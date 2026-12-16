@@ -1,24 +1,23 @@
 """MoveIt headless on each hardware its launch switches between (the user's choices, software/ros/plan.md steps 2, 3,
-4.1 to 4.3): moveit.launch.py hardware:=mock (ros2_control's mock hardware, the fake arm), hardware:=echo (the arm's
-own C++ plugin, arm_hardware's EchoSystem) and hardware:=sim (the arm in MuJoCo, arm_mujoco's MuJoCoSystem), each
-launched with no window on a ROS domain of its own, discovery on this machine only; then from here - the arm starts
-homed, the table is in the scene, pick_ik finds joints for a pose, a planned move runs to its goal, and the hardware
-ros2_control runs is the description's. And a hardware the launch does not have is refused before anything starts.
-Needs the colcon build: `pixi run check-all` builds first."""
+4.1 to 4.5): moveit.launch.py hardware:=mock (ros2_control's mock hardware, the fake arm), hardware:=echo (the arm's
+own C++ plugin, arm_hardware's EchoSystem), hardware:=sim (the arm in MuJoCo, arm_mujoco's MuJoCoSystem) and
+hardware:=real (the real arm's plugin, arm_hardware's MksServoSystem) on arm_driver's fake CANable - the plugin and its
+C++ library as on the arm, robotic_arm's simulated boards behind a pseudo-terminal, homed by a record of the run's own
+-, each launched with no window on a ROS domain of its own, discovery on this machine only; then from here - the arm
+starts homed, the table is in the scene, pick_ik finds joints for a pose, a planned move runs to its goal, and the
+hardware ros2_control runs is the description's. And a hardware the launch does not have is refused before anything
+starts. Needs the colcon build: `pixi run check-all` builds first. The stops on the real arm's plugin:
+test_stops.py."""
 
 from __future__ import annotations
 
 import math
 import os
-import random
-import signal
 import subprocess
-import time
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 import pytest
-import rclpy
+from conftest import ARM, INSTALL, LAUNCH, SHARE, UP_S, Launch, Ros, domain
 from control_msgs.action import FollowJointTrajectory
 from controller_manager_msgs.srv import ListHardwareComponents
 from moveit_msgs.action import MoveGroup
@@ -31,29 +30,25 @@ from moveit_msgs.msg import (
 )
 from moveit_msgs.srv import GetPlanningScene, GetPositionFK, GetPositionIK
 from rclpy.action import ActionClient
-from rclpy.executors import SingleThreadedExecutor
-from sensor_msgs.msg import JointState
 
-ROS = Path(__file__).resolve().parents[3]          # software/ros
-INSTALL = ROS / "install"
-SHARE = INSTALL / "arm_description" / "share" / "arm_description"
-ARM = ["base_yaw", "shoulder_pitch", "elbow_pitch", "forearm_roll", "wrist_pitch", "wrist_roll"]
+from arm_driver.fake_canable import FakeCanable
+
 # the move: from the homed pose, a turn of the base, the elbow and the wrist - inside every saved limit
 STEP = {"base_yaw": 0.3, "elbow_pitch": 0.2, "wrist_pitch": -0.2}
-UP_S = 120.0
-LAUNCH = "ros2 launch arm_bringup moveit.launch.py"
 # each hardware: its launch arguments, with no window; how near the homed pose it starts (the sim's under gravity: its
-# servos are stiff, not rigid - arm_mujoco/test/test_mujoco_system.cpp)
+# servos are stiff, not rigid - arm_mujoco/test/test_mujoco_system.cpp; the fake boards' within a count)
 ARMS = {
     "mock": ("hardware:=mock rviz:=false", 1e-3),
     "echo": ("hardware:=echo rviz:=false", 1e-3),
     "sim": ("hardware:=sim rviz:=false viewer:=false", 3e-3),
+    "real": ("hardware:=real rviz:=false stop_window:=false", 1e-3),   # + the fake CANable's port and record
 }
 # the plugin each hardware's ros2_control block names (arm_description's arm.urdf.xacro)
 PLUGINS = {
     "mock": "mock_components/GenericSystem",
     "echo": "arm_hardware/EchoSystem",
     "sim": "arm_mujoco/MuJoCoSystem",
+    "real": "arm_hardware/MksServoSystem",
 }
 
 pytestmark = pytest.mark.skipif(not (INSTALL / "arm_moveit_config").is_dir(),
@@ -67,85 +62,35 @@ def homed() -> dict[str, float]:
     raise AssertionError('the built SRDF has no "homed" state')
 
 
-class Ros:
-    """rclpy in this process on the launch's domain: a node, its executor, waits that spin it."""
-
-    def __init__(self, domain: int) -> None:
-        rclpy.init(domain_id=domain)
-        self.node = rclpy.create_node("moveit_test")
-        self.executor = SingleThreadedExecutor()
-        self.executor.add_node(self.node)
-        self.joints: dict[str, float] = {}
-        self.node.create_subscription(JointState, "joint_states", self._joint_state, 10)
-
-    def _joint_state(self, msg: JointState) -> None:
-        self.joints.update(zip(msg.name, msg.position, strict=True))
-
-    def result(self, future, timeout: float):
-        self.executor.spin_until_future_complete(future, timeout_sec=timeout)
-        assert future.done(), f"no answer in {timeout:g} s"
-        return future.result()
-
-    def until(self, check, timeout: float, what: str) -> None:
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if check():
-                return
-            self.executor.spin_once(timeout_sec=0.1)
-        raise AssertionError(f"{what}: not within {timeout:g} s")
-
-    def service(self, kind, name: str, request, timeout: float = 30.0):
-        client = self.node.create_client(kind, name)
-        assert client.wait_for_service(timeout_sec=timeout), f"no {name}"
-        return self.result(client.call_async(request), timeout)
-
-    def close(self) -> None:
-        self.executor.shutdown()
-        self.node.destroy_node()
-        rclpy.try_shutdown()
-
-
 @pytest.fixture(scope="module", params=list(ARMS))
 def moveit(request, tmp_path_factory):
-    """The arm's launch, headless, in a process group of its own (Ctrl+C reaches it), its output in a file (a full pipe
-    would stall it); stopped however the tests end."""
+    """The arm's launch, headless, stopped however the tests end (conftest.Launch); for hardware:=real, the fake
+    CANable behind it - on the arm's saved settings, as the launch reads them -, which goes after the launch."""
     launch_args, near = ARMS[request.param]
-    domain = random.randint(60, 99)   # not 0, at most 101 (software/ros/AGENTS.md)
-    log = tmp_path_factory.mktemp(request.param) / "launch.log"
-    env = os.environ | {"ROS_DOMAIN_ID": str(domain), "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"}
-    discovery = os.environ.get("ROS_AUTOMATIC_DISCOVERY_RANGE")
-    os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"   # this process's rclpy too
-    command = f". '{INSTALL}/setup.bash' && exec {LAUNCH} {launch_args}"
-    with log.open("w") as out:
-        launch = subprocess.Popen(["bash", "-c", command], env=env, stdout=out, stderr=subprocess.STDOUT,
-                                  start_new_session=True)
-    ros = Ros(domain)
+    run = tmp_path_factory.mktemp(request.param)
+    fake = None
+    if request.param == "real":
+        fake = FakeCanable(run / "homing.json")
+        launch_args += f" port:={fake.path} homing_record:={run / 'homing.json'}"
+    domain_id = domain()
+    launch = Launch(launch_args, run / "launch.log", domain_id)
+    ros = Ros(domain_id)
     try:
         client = ActionClient(ros.node, MoveGroup, "move_action")
         if not client.wait_for_server(timeout_sec=UP_S):
-            pytest.fail(f"move_group did not come up in {UP_S:g} s:\n{log.read_text()[-4000:]}")
+            pytest.fail(f"move_group did not come up in {UP_S:g} s:\n{launch.tail()}")
         ros.until(lambda: all(n in ros.joints for n in ARM), 30.0, "joint states")
         # the arm's trajectory controller, where MoveIt sends a plan: it comes up after move_group, later still on the
         # sim (its plugin loads the arm's meshes first) - a move sent before it is refused
         controller = ActionClient(ros.node, FollowJointTrajectory, "arm_controller/follow_joint_trajectory")
         if not controller.wait_for_server(timeout_sec=UP_S):
-            pytest.fail(f"the arm's trajectory controller did not come up in {UP_S:g} s:\n{log.read_text()[-4000:]}")
-        yield ros, client, log, near
+            pytest.fail(f"the arm's trajectory controller did not come up in {UP_S:g} s:\n{launch.tail()}")
+        yield ros, client, launch.log, near
     finally:
         ros.close()
-        if discovery is None:
-            os.environ.pop("ROS_AUTOMATIC_DISCOVERY_RANGE", None)
-        else:
-            os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = discovery
-        for sig, wait in ((signal.SIGINT, 30), (signal.SIGTERM, 10), (signal.SIGKILL, 5)):
-            try:
-                os.killpg(launch.pid, sig)
-                launch.wait(timeout=wait)
-                break
-            except ProcessLookupError:
-                break
-            except subprocess.TimeoutExpired:
-                continue
+        launch.close()
+        if fake is not None:
+            fake.close()
 
 
 def test_the_arm_starts_homed(moveit):
@@ -234,9 +179,9 @@ def test_the_hardware_running_is_the_descriptions_ros2_control_block(moveit, req
 
 
 def test_a_hardware_the_launch_does_not_have_is_refused():
-    """hardware:=real is step 4.5's: until then the launch refuses it, before it starts anything."""
-    env = os.environ | {"ROS_DOMAIN_ID": str(random.randint(60, 99)), "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"}
-    run = subprocess.run(["bash", "-c", f". '{INSTALL}/setup.bash' && exec {LAUNCH} hardware:=real rviz:=false"],
+    """An unknown hardware is refused before anything starts."""
+    env = os.environ | {"ROS_DOMAIN_ID": str(domain()), "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"}
+    run = subprocess.run(["bash", "-c", f". '{INSTALL}/setup.bash' && exec {LAUNCH} hardware:=moon rviz:=false"],
                          check=False, env=env, capture_output=True, text=True, timeout=60, start_new_session=True)
     assert run.returncode != 0
-    assert 'provided value "real" is not valid' in run.stdout + run.stderr
+    assert 'provided value "moon" is not valid' in run.stdout + run.stderr

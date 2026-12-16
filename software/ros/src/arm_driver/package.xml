@@ -19,6 +19,9 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>control_msgs</exec_depend>
   <exec_depend>builtin_interfaces</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>lifecycle_msgs</exec_depend>
+  <exec_depend>python_qt_binding</exec_depend>
   <!-- MuJoCo and its Python bindings come from the pixi environment (conda-forge's mujoco, software/pixi.toml) -->
 
   <export>

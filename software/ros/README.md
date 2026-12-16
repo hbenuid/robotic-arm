@@ -23,6 +23,7 @@ pixi run sliders           # RViz with a slider per joint: the model on its own,
 pixi run moveit-fake       # MoveIt on a fake arm: drag the gripper, Plan, Execute
 pixi run moveit-echo       # the same on the arm's own first C++ plugin, arm_hardware's echo hardware
 pixi run sim               # MoveIt on the arm in MuJoCo: the same, and the arm moves in MuJoCo's viewer
+pixi run drive-fake        # MoveIt on the real arm's plugin with the STOP window - its CANable a fake, no arm
 pixi run check-all         # build, then ruff, ty, every test, and the C++'s format, clang-tidy and sanitizers
 pixi run format            # clang-format rewrites the C++ in src/ to ROS 2's style (.clang-format)
 pixi run tidy              # clang-tidy over the C++ (.clang-tidy): a finding fails it
@@ -77,6 +78,16 @@ The servos have no torque limit, so an arm driven into the table or itself pushe
 that. The window only draws: the physics is the plugin's. Closing it, or RViz, ends everything. On macOS the window
 runs under MuJoCo's own launcher, `mjpython`.
 
+**The real arm's plugin on a fake CANable** (`pixi run drive-fake`) is what ROS will drive the arm with -
+`arm_hardware`'s `MksServoSystem` on the C++ library `mks_servo` - with the CANable played by a pseudo-terminal and
+the arm's six boards simulated behind it (the dashboard's `--fake` boards, moving in time), homed at the homed pose.
+Nothing reaches the arm. Before it starts, your saved settings and the homing record become each joint's numbers;
+the plugin checks every board's encoder against the record, turns the boards' heartbeat on, then sends each joint its
+next target 50 times a second, no faster than your saved top speed. The STOP window (always on top: its button, Esc
+or Space) switches the plugin off, which sends F7 to every board; so do Ctrl+C and closing the window, which also
+ends everything. A move whose joint falls 0.15 rad behind its path is aborted, and a frozen computer stops the boards
+by their own heartbeat. The real arm's `pixi run drive` comes with its first guarded move, when you are ready.
+
 ## Layout
 
 ```
@@ -92,8 +103,12 @@ src/
     arm_driver/mirror.py   the mirror node
     arm_driver/scene.py    MoveIt's planning scene: the table (a one-shot node)
     arm_driver/viewer.py   the sim's window: MuJoCo's viewer posed from /joint_states
+    arm_driver/real_arm.py the real arm's numbers from the saved settings and the homing record; the last readings back
+    arm_driver/fake_canable.py   a fake CANable with the arm's boards simulated; drive_fake (pixi run drive-fake)
+    arm_driver/stop.py     the STOP window
   arm_hardware/        the arm's own ros2_control plugins, in C++ (one library; arm_hardware.xml lists them)
     src/echo_system.cpp    the echo hardware: each command handed back as its joint's state
+    src/mks_servo_system.cpp   the real arm: its boards on the CANable through mks_servo, the homing checked first
     test/                  its gtest tests, run by colcon test
   arm_mujoco/          the arm in MuJoCo as a C++ ros2_control plugin: hardware:=sim's physics
     src/mujoco_system.cpp  arm.xml on the table, a stiff servo per joint, stepped in real time each tick
@@ -106,7 +121,8 @@ src/
     config/                pick_ik, the controllers, MoveIt's RViz view
     scripts/make_moveit_files.py   the joint limits (saved speeds, ramps), at build
   arm_bringup/         the launches and the RViz view
-    launch/moveit.launch.py   MoveIt, the table, RViz and the hardware behind them: hardware:=mock, echo or sim
+    launch/moveit.launch.py   MoveIt, the table, RViz and the hardware behind them: hardware:=mock, echo, sim or real
+    test/                  the MoveIt test on each hardware; the stops on the real arm's plugin (test_stops.py)
     launch/mirror.launch.py, sliders.launch.py   the mirror; the sliders
 scripts/activate.sh    sourced on activation: the built overlay, tab completion
 scripts/cpp_tools.py   the C++ build and checks: build, format, check-format, tidy, compdb, test, sanitize

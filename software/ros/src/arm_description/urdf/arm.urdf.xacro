@@ -7,34 +7,57 @@
     hardware:=mock   ros2_control's mock hardware: each command becomes the joint's state at once (the fake arm)
     hardware:=echo   the arm's own first plugin, arm_hardware's EchoSystem: the same, in code of the arm's (step 4.2)
     hardware:=sim    the arm in MuJoCo, arm_mujoco's MuJoCoSystem (step 4.3): arm.xml on the table under gravity
+    hardware:=real   the real arm, arm_hardware's MksServoSystem (step 4.5): its boards on the CANable at `port`, each
+                     joint's board and numbers from `joint_params_file` (arm_driver's real_arm.py writes it from the
+                     saved settings and the homing record, as the launch starts), read and written 50 times a second
 
   xacro arm.urdf.xacro hardware:=mock      (in `pixi shell -e ros`, after `pixi run build`: the URDF it makes)
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="arm">
   <xacro:arg name="hardware" default="mock"/>
   <xacro:arg name="initial_positions_file" default="$(find arm_description)/config/initial_positions.yaml"/>
+  <xacro:arg name="port" default=""/>
+  <xacro:arg name="joint_params_file" default=""/>
+  <xacro:arg name="last_counts_file" default=""/>
 
   <xacro:include filename="$(find arm_description)/urdf/arm.urdf"/>
   <xacro:include filename="$(find arm_description)/urdf/arm.ros2_control.xacro"/>
 
   <xacro:property name="starts" value="${xacro.load_yaml('$(arg initial_positions_file)')}"/>
   <xacro:if value="${'$(arg hardware)' == 'mock'}">
-    <xacro:arm_ros2_control plugin="mock_components/GenericSystem" initial_positions="${starts}">
+    <xacro:arm_ros2_control plugin="mock_components/GenericSystem" initial_positions="${starts}"
+                               joint_params="${None}" rw_rate="100">
       <hardware_params/>
     </xacro:arm_ros2_control>
   </xacro:if>
   <xacro:if value="${'$(arg hardware)' == 'echo'}">
-    <xacro:arm_ros2_control plugin="arm_hardware/EchoSystem" initial_positions="${starts}">
+    <xacro:arm_ros2_control plugin="arm_hardware/EchoSystem" initial_positions="${starts}"
+                               joint_params="${None}" rw_rate="100">
       <hardware_params/>
     </xacro:arm_ros2_control>
   </xacro:if>
   <xacro:if value="${'$(arg hardware)' == 'sim'}">
     <!-- table_gap_m: the table's top under base_link's bottom face, arm_driver/scene.py's TABLE_GAP_M, where
          MoveIt's table stands (test_description_xacro.py checks they agree) -->
-    <xacro:arm_ros2_control plugin="arm_mujoco/MuJoCoSystem" initial_positions="${starts}">
+    <xacro:arm_ros2_control plugin="arm_mujoco/MuJoCoSystem" initial_positions="${starts}"
+                               joint_params="${None}" rw_rate="100">
       <hardware_params>
         <param name="mjcf">$(find arm_description)/arm.xml</param>
         <param name="table_gap_m">0.001</param>
+      </hardware_params>
+    </xacro:arm_ros2_control>
+  </xacro:if>
+  <xacro:if value="${'$(arg hardware)' == 'real'}">
+    <!-- heartbeat_ms: the boards stop by themselves after this long with no frame (the user's choice, arm_driver's
+         real_arm.HEARTBEAT_MS); match_counts: how far a holding board's encoder may be from where the homing left it
+         (robotic_arm.homing.MATCH_COUNTS) - test_description_xacro.py checks both agree -->
+    <xacro:arm_ros2_control plugin="arm_hardware/MksServoSystem" initial_positions="${starts}"
+                            joint_params="${xacro.load_yaml('$(arg joint_params_file)')}" rw_rate="50">
+      <hardware_params>
+        <param name="port">$(arg port)</param>
+        <param name="heartbeat_ms">250</param>
+        <param name="match_counts">40</param>
+        <param name="last_counts_file">$(arg last_counts_file)</param>
       </hardware_params>
     </xacro:arm_ros2_control>
   </xacro:if>

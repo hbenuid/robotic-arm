@@ -11,6 +11,8 @@
 #     pixi run mirror | sliders           RViz on the dashboard's live angles | on a slider per joint (build first)
 #     pixi run moveit-fake | moveit-echo | sim    MoveIt in RViz on the fake arm | the arm's own echo plugin | the
 #                                         MuJoCo sim (build first)
+#     pixi run drive-fake                 MoveIt on the real arm's plugin, with the STOP window, on a fake CANable:
+#                                         the arm's boards simulated - nothing reaches the arm
 #     pixi run build | clean              colcon build of ros/src | remove ros/build, install, log
 [workspace]
 name = "robotic-arm-software"
@@ -178,6 +180,14 @@ depends-on = ["build"]
 [feature.ros.tasks.sim]
 description = "MoveIt on the arm in MuJoCo (a C++ plugin, from the homed pose): MuJoCo's window and RViz"
 cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup moveit.launch.py hardware:=sim'"
+cwd = "ros"
+depends-on = ["build"]
+
+# the real arm's plugin and its CAN library as on the arm, the CANable a fake (arm_driver's fake_canable.py): the
+# STOP window, RViz; the real arm's own `drive` comes with its first guarded move (software/ros/plan.md step 4.5)
+[feature.ros.tasks.drive-fake]
+description = "MoveIt on the real arm's plugin, on a fake CANable with the arm's boards simulated (nothing reaches the arm): the STOP window, RViz"
+cmd = "bash -c '. install/setup.bash && ros2 run arm_driver drive_fake'"
 cwd = "ros"
 depends-on = ["build"]
 
