@@ -14,8 +14,10 @@ extra-paths = ["control/src", "ros/src/arm_driver"]
 
 [analysis]
 # MuJoCo's Python package is compiled bindings with no type stubs (PyPI's and conda-forge's alike): ty can see none of
-# their names, so every one reads as unknown (Any) rather than missing
-replace-imports-with-any = ["mujoco", "mujoco.*"]
+# their names, so every one reads as unknown (Any) rather than missing. python_qt_binding (ROS's Qt layer, the STOP
+# window's) makes its QtCore / QtWidgets modules as it is imported, from whichever Qt binding is installed: nothing
+# for ty to read either
+replace-imports-with-any = ["mujoco", "mujoco.*", "python_qt_binding", "python_qt_binding.*"]
 
 [src]
 # colcon's output (ros/build, ros/install) holds copies and links of the same code

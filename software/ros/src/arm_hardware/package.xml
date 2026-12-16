@@ -3,7 +3,7 @@
 <package format="3">
   <name>arm_hardware</name>
   <version>0.1.0</version>
-  <description>The arm's own ros2_control hardware plugins, in C++: the echo hardware (step 4.2); the real arm's plugin joins it (step 4.5)</description>
+  <description>The arm's own ros2_control hardware plugins, in C++: the echo hardware (step 4.2) and the real arm's, on mks_servo (step 4.5)</description>
   <maintainer email="202489025+hbenuid@users.noreply.github.com">hbenuid</maintainer>
   <!-- the repo has no license file -->
   <license>none</license>
@@ -11,6 +11,7 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>hardware_interface</depend>
+  <depend>mks_servo</depend>
   <depend>pluginlib</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_lifecycle</depend>

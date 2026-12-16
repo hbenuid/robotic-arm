@@ -1,6 +1,6 @@
 # ros2_control's controllers, on whatever hardware the description's ros2_control block names (arm_description's
-# arm.urdf.xacro: mock, echo, sim): the joint states, and a joint trajectory controller for the six arm joints that
-# takes MoveIt's plans (moveit_controllers.yaml), each command a position.
+# arm.urdf.xacro: mock, echo, sim, real): the joint states, and a joint trajectory controller for the six arm joints
+# that takes MoveIt's plans (moveit_controllers.yaml), each command a position.
 controller_manager:
   ros__parameters:
     update_rate: 100
@@ -25,3 +25,17 @@ arm_controller:
     state_interfaces:
       - position
       - velocity
+    # the first of the stops while ROS drives the real arm (software/ros/plan.md): a move whose joint falls `trajectory`
+    # behind its path is aborted (the arm then holds where it is), and one that ends more than `goal` from its goal,
+    # goal_time after the plan's end, fails. 0.15 rad (8.6 deg) is about twice the worst lag measured on the fake
+    # CANable's boards behind MoveIt's plans at the saved speeds and ramps (forearm_roll's 4.5 deg; the others 0.7-2.5
+    # deg) - the real boards' is measured at the first guarded move; a stalled joint gets there in a fraction of a
+    # second. The mock, echo and sim arms track far closer.
+    constraints:
+      goal_time: 1.0
+      base_yaw: {trajectory: 0.15, goal: 0.05}
+      shoulder_pitch: {trajectory: 0.15, goal: 0.05}
+      elbow_pitch: {trajectory: 0.15, goal: 0.05}
+      forearm_roll: {trajectory: 0.15, goal: 0.05}
+      wrist_pitch: {trajectory: 0.15, goal: 0.05}
+      wrist_roll: {trajectory: 0.15, goal: 0.05}

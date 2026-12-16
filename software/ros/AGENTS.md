@@ -11,10 +11,14 @@ that builds it, and rewrite a choice there when the user changes it.
   of `software/` and every test - control/'s, these and the C++ ones; all clean, keep them clean. `pixi run check` is
   control/'s alone, in the light environment: the ROS code type-checks only where ROS is. CI's ROS job runs `check-all`.
 - The Python tests run from the source (`pytest.ini`: `pixi run -e ros pytest` here), never through `colcon test`; only
-  the MoveIt test (`arm_bringup/test/test_moveit.py`: `hardware:=mock`, `echo`, then `sim`) launches the build (it waits
-  for move_group, the joint states and the trajectory controller - on the sim the controller comes up last, once the
-  plugin has loaded the meshes - before it moves) and only it and the xacro's
-  (`arm_description/test/test_description_xacro.py`) read it; both skip without one. The C++ packages' tests (gtest,
+  the MoveIt test (`arm_bringup/test/test_moveit.py`: `hardware:=mock`, `echo`, `sim`, then `real` on the fake
+  CANable) and the stop tests (`test_stops.py`: the real arm's plugin on the fake CANable, a launch for each stop)
+  launch the build (they wait for move_group, the joint states and the trajectory controller - on the sim the
+  controller comes up last, once the plugin has loaded the meshes; its action server is there before it is active,
+  and a goal sent then "succeeds" moving nothing - before they move), their shared helpers in `arm_bringup/test/
+  conftest.py`; only they and the xacro's (`arm_description/test/test_description_xacro.py`) read it; all skip
+  without one. The fake CANable's boards live in the test's process: a test reads what each received and how it
+  moves. The C++ packages' tests (gtest,
   `ament_add_gtest` in their CMakeLists) are built with them and run by `colcon test`, the ROS way (the user's choice):
   `check-all`'s `_colcon_test` task (`scripts/cpp_tools.py test`), which prints colcon's output only on a failure. A
   test that starts ROS takes a domain of its own (60-99: not 0, which every other ROS program on the machine uses, and
@@ -42,9 +46,9 @@ that builds it, and rewrite a choice there when the user changes it.
   run there. A clang-tidy finding is fixed in the code; a check ROS's own code cannot meet (its macros, its C-array
   names) is turned off in `.clang-tidy` with its reason, never on a line without one.
 - `pixi run build` (colcon, `--symlink-install`; it never removes what a renamed or deleted file installed: `pixi run
-  clean` first after one); `pixi run mirror` / `sliders` / `moveit-fake` / `moveit-echo` / `sim` build first and source
-  the overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the mirror's or MoveIt's
-  launch, plus `viewer:=false` with `hardware:=sim`; a by-hand launch beside the user's takes a `ROS_DOMAIN_ID` of its
+  clean` first after one); `pixi run mirror` / `sliders` / `moveit-fake` / `moveit-echo` / `sim` / `drive-fake` build
+  first and source the overlay themselves (a launch runs in bash). A headless run for a check: `rviz:=false` on the
+  mirror's or MoveIt's launch, plus `viewer:=false` with `hardware:=sim`, `stop_window:=false` with `hardware:=real`; a by-hand launch beside the user's takes a `ROS_DOMAIN_ID` of its
   own (theirs is 0); a ros2 CLI call from a script takes `--no-daemon` (or `ros2 daemon stop` after: the daemon outlives
   the call). Stop only what you started.
 - Never install anything with pip or into the environment by hand: a package goes in `software/pixi.toml`, from
@@ -77,7 +81,10 @@ that builds it, and rewrite a choice there when the user changes it.
   ros2_control block of `urdf/arm.ros2_control.xacro` for the launch's `hardware` - the vendor-repo way, the user's
   choice (step 4.1): `mock` names ros2_control's mock hardware, `echo` arm_hardware's `EchoSystem`, `sim` arm_mujoco's
   `MuJoCoSystem`, given `arm.xml` and the table (`table_gap_m`: `scene.py`'s `TABLE_GAP_M`, a test checks) in the
-  macro's `<hardware_params>` block. The block lists the joints by hand, as vendor repos do - the SRDF's "homed" and
+  macro's `<hardware_params>` block, `real` arm_hardware's `MksServoSystem`, given its port, the heartbeat
+  (`real_arm.HEARTBEAT_MS`) and the homing match (`homing.MATCH_COUNTS`) - a test checks both agree - and each arm
+  joint's numbers as `<param>`s (the macro's `joint_params`, from the launch's numbers file), read and written 50 times
+  a second (`rw_rate`; the others at the controller manager's 100). The block lists the joints by hand, as vendor repos do - the SRDF's "homed" and
   "open" poses' joints, the arm's commanded by position with position and velocity states, the jaws read only - each
   starting at `config/initial_positions.yaml` (`scripts/make_initial_positions.py`, at build: "homed", the jaws "open");
   `test_description_xacro.py` holds the block to the SRDF.
@@ -94,7 +101,15 @@ that builds it, and rewrite a choice there when the user changes it.
   MuJoCo's passive viewer on `arm.xml` and that table, posed from `/joint_states` - it simulates nothing, the plugin
   does - each equality's follower (jaw_b) placed by its equality, the homed pose with the jaws open until a state
   arrives; closing it ends the launch. `test_viewer.py` checks its scene (the table where MoveIt's is, nothing driven),
-  a pose, and the node in this process with a stand-in window.
+  a pose, and the node in this process with a stand-in window. `real_arm.py` (plain Python) is the real arm's
+  numbers from the saved settings and the homing record - its URDF-to-counts line checked against robotic_arm's own
+  Joint by `test_real_arm.py` - and the plugin's last readings back into the record. `fake_canable.py` is the fake
+  CANable: a pseudo-terminal speaking slcan with robotic_arm's simulated boards (moving in time) behind it, homed at the
+  homed pose by a record of its own, and `drive_fake` (`pixi run drive-fake`) runs the real arm's launch on it.
+  `stop.py` is the STOP window (Qt through ROS's python_qt_binding, as rqt is; `software/ty.toml` reads its modules as
+  Any): always on top, its button and Esc / Space switching the arm's hardware off through the controller manager's
+  set_hardware_component_state; `test_stop.py` checks its ROS half on a stand-in controller manager and its window
+  off screen.
 - **arm_hardware** (ament_cmake, C++): the arm's own ros2_control hardware plugins (the user's choice of home, step
   4.2; the MuJoCo plugin of step 4.3 gets a package of its own, as robot makers keep simulation apart), one shared
   library, each plugin a `SystemInterface` listed in `arm_hardware.xml` (`PLUGINLIB_EXPORT_CLASS` in its .cpp,
@@ -108,7 +123,22 @@ that builds it, and rewrite a choice there when the user changes it.
   `read()`, with the velocity that took, a joint with no command holding its start; `write()` has no device. Its
   gtest loads it as the controller manager does - a `hardware_interface::ResourceManager` on a description with its
   block (ros2_control_test_assets' robot), the plugin found by name - and drives `read()` by hand; the MoveIt test runs
-  on it (`hardware:=echo`). A new plugin: its class, its line in `arm_hardware.xml`, its source in the CMakeLists'
+  on it (`hardware:=echo`). `MksServoSystem` (step 4.5) is the real arm: its six boards on the CANable through
+  `mks_servo`, as robot makers' plugins sit thin on their driver libraries. Its life is the arm's: configure opens the
+  adapter (refused while another program holds it) and checks every encoder against the homing record's reading
+  (`expect_counts`, within `match_counts`: robotic_arm's MATCH_COUNTS), refusing an arm whose homing no longer holds;
+  activate turns the boards' heartbeat on (`heartbeat_ms`) and enables them, each command where its joint stands;
+  read() asks all six encoders (sent together, then collected: a missed reply is no stop, a board silent for the
+  heartbeat's window is); write() sends each new target once (`F5`) at the speed that reaches it by the next tick, no
+  faster than `max_rpm` (the saved top speed), with the saved ramp, refusing one outside the URDF's limits (the saved
+  ones) - frames to one board at least 1 ms apart (the arm's boards lose some sent closer: robotic_arm's
+  dashboard/bus.py); deactivate, an error, and a plugin dropped while live send `F7` to every board and turn the
+  heartbeat off; cleanup writes the encoders' last readings to `last_counts_file` and lets the adapter go. It is read
+  and written 50 times a second (`rw_rate` on its block). Its numbers come in its block's `<param>`s
+  (arm_driver's real_arm.py); it reads no file of robotic_arm's. Its gtest drives it through the resource manager with
+  stand-in boards on a pseudo-terminal. The library links mks_servo from its own install folder, so it is installed
+  keeping its link paths (`CMAKE_INSTALL_RPATH_USE_LINK_PATH`: macOS's install_name_tool otherwise fails on colcon's
+  symlinked install). A new plugin: its class, its line in `arm_hardware.xml`, its source in the CMakeLists'
   library, its gtest.
 - **arm_mujoco** (ament_cmake, C++): the arm in MuJoCo as a ros2_control plugin, `MuJoCoSystem` (step 4.3, the user's
   choices: their first plugin with physics, on conda-forge's `libmujoco`; it replaced arm_driver's Python sim node and
@@ -151,11 +181,20 @@ that builds it, and rewrite a choice there when the user changes it.
   MoveIt with these files.
 - **arm_bringup** (ament_cmake): the launches and the RViz view (`rviz/arm.rviz`: the robot model on the topic, a grid,
   base_link fixed) - the industry layout, the user's choice (step 4.1). `moveit.launch.py` is MoveIt with one switch,
-  `hardware` (`mock`, `echo`, `sim`; an unknown value is refused before anything starts): the description is
+  `hardware` (`mock`, `echo`, `sim`, `real`; an unknown value is refused before anything starts): the description is
   arm_description's xacro made for it, and behind MoveIt stand ros2_control's controller manager and the spawner, on
   every hardware (the spawner takes the controllers' file as `--param-file`, as this ros2_control reads a controller's
   own parameters only from there) - and on the sim, MuJoCo's window (`viewer:=false`: none). An `OpaqueFunction` builds
   the nodes, as the description has to be made for the switch's value when the launch starts. Closing RViz (or the sim's
-  window) shuts the whole launch down (the user's choice). `mirror` and `sliders` are the mirror's and the sliders'.
+  window, or the real arm's STOP window) shuts the whole launch down (the user's choice). `hardware:=real` takes
+  `port:=` (the CAN adapter's) and `homing_record:=` (default this machine's, the dashboard's): as it starts,
+  arm_driver's real_arm.py writes each joint's numbers into a folder of the run's for the xacro, refusing an arm the
+  record does not cover; it adds the STOP window (`stop_window:=false`: none, tests only); and when ros2_control's node
+  has ended, puts the plugin's last readings into the record. `pixi run drive-fake` (arm_driver's `drive_fake`) runs it
+  on the fake CANable; the real arm's `pixi run drive` comes with the first guarded move (plan.md). `mirror` and
+  `sliders` are the mirror's and the sliders'.
 - **Homing stays the user's** (`software/control/AGENTS.md`): no node or plugin here homes or zeroes a board, ever;
-  the real arm's plugin (step 4.5) refuses to configure until the user's homing holds, as `robotic_arm.Arm` does.
+  the real arm's plugin (step 4.5) refuses to configure until the user's homing holds, as `robotic_arm.Arm` does - its
+  numbers checked against the record by real_arm.py, every encoder by the plugin. The fake CANable's record is its
+  own, in the run's folder: nothing here writes this machine's record but the real arm's launch, with the readings
+  of a plugin that held the adapter throughout.

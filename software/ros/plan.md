@@ -132,6 +132,22 @@ rules: `AGENTS.md`.
   Space while it is in front, as on the dashboard), Ctrl+C, an exception or exit deactivate the arm's plugin, which
   sends `F7` to every board (it owns the CAN adapter while ROS runs); and the boards' heartbeat, so a frozen computer
   or a pulled cable stops the arm. A wired stop below all of it is industry's: a hardware question for later.
+  Built in step 4.5 and each checked on the fake CANable mid-move (`arm_bringup/test/test_stops.py`): the trajectory
+  controller aborts at 0.15 rad (8.6 deg) behind the path - about twice the fake boards' worst lag behind MoveIt's
+  plans at the saved speeds and ramps (forearm_roll's 4.5 deg); the real boards' lag is measured at the first guarded
+  move -; the STOP window's request and Ctrl+C each reach every board as one `F7`; a control node frozen dead trips
+  every board's heartbeat (250 ms, the user's pick); a board silent for as long (250 ms) stops the arm too.
+- **The real arm's plugin** (step 4.5, the user's choices): `arm_hardware`'s `MksServoSystem` on `mks_servo`.
+  **Python prepares, C++ drives**: as the launch starts, `arm_driver`'s `real_arm.py` turns the saved settings and
+  the homing record into each joint's numbers in the plugin's ros2_control block (its board, the straight line from
+  its URDF angle to board counts, the reading its homing expects, its top speed, its ramp) and refuses an arm the
+  record does not cover; the plugin checks every encoder against the record before anything moves, and when ROS ends
+  the readings it last saw go back into the record - the record's format and rules stay `robotic_arm`'s alone. It
+  **reads every encoder each tick**, so ROS shows where the arm is and the path check sees a stalled joint. Its
+  tests: GoogleTest on stand-in boards, and **a fake CANable** (`arm_driver`'s `fake_canable.py`: a pseudo-terminal
+  speaking slcan with `robotic_arm`'s simulated boards behind it, as UR's URSim plays a robot) for the MoveIt test,
+  the stop tests and `pixi run drive-fake`. **Only `drive-fake` for now**: `pixi run drive`, on the real CANable,
+  comes with the first guarded move.
 
 ## Progress
 
@@ -206,9 +222,13 @@ rules: `AGENTS.md`.
 - [ ] socketcan on Linux, behind the same bus interface (when wanted)
 
 #### 4.5 The real arm's plugin
-- [ ] configure (CAN, the adapter free, the user's homing), activate, write at 50 a second, deactivate (`F7`)
-- [ ] the controller aborts a move that falls behind its path; the STOP window; the boards' heartbeat
-- [ ] `pixi run drive`; the first move a small guarded one, explained before it runs
+- [x] configure (CAN, the adapter free, the user's homing), activate, write at 50 a second, deactivate (`F7`) - on the
+      fake CANable (`pixi run drive-fake`); its GoogleTest tests on stand-in boards; the MoveIt test on it
+- [x] the controller aborts a move that falls behind its path; the STOP window; the boards' heartbeat - each checked
+      on the fake CANable mid-move
+- [ ] on the arm: `pixi run drive`; the homing check against the real boards; whether the shoulder's and the elbow's
+      V1.0.6 boards take the heartbeat; the real boards' lag behind a plan (the path tolerance set from it); the first
+      move a small guarded one, explained before it runs
 
 ### After the port
 - [ ] the gripper's firmware and a ROS gripper action (the jaws' joint then moves)
