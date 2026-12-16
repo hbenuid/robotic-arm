@@ -336,6 +336,7 @@ TEST_F(MksServoSystemTest, ActivatingTurnsTheHeartbeatOnAndEnablesEveryBoardMovi
   }
   ASSERT_TRUE(read(*rm));
   ASSERT_TRUE(write(*rm));  // the commands start where the joints stand: no move goes out
+  ASSERT_TRUE(read(*rm));   // its replies back: the boards have every frame sent before
   EXPECT_TRUE(boards().got(1, mks_servo::code::kMoveToAxis).empty());
   EXPECT_TRUE(boards().got(2, mks_servo::code::kMoveToAxis).empty());
 }
@@ -393,6 +394,7 @@ TEST_F(MksServoSystemTest, DeactivatingStopsEveryBoardAndTurnsTheHeartbeatOff)
   }
   command(*rm, "joint1/position", 1.2);  // a stopped arm takes no new target
   ASSERT_TRUE(write(*rm));
+  ASSERT_TRUE(read(*rm));  // its replies back: the boards have every frame sent before
   EXPECT_TRUE(boards().got(1, mks_servo::code::kMoveToAxis).empty());
 }
 

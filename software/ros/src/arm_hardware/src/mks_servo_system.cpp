@@ -321,7 +321,9 @@ hardware_interface::CallbackReturn MksServoSystem::on_activate(
     set_state(joint.position, radians(joint));
     set_state(joint.velocity, 0.0);
     set_command(joint.position, radians(joint));  // a controller taking over moves nothing
-    joint.sent.reset();
+    // the board holds where it stands: no target goes out until a command differs from it (an F5 to
+    // "here" would move a board whose F5 coordinate has drifted from its encoder: open_issues.md)
+    joint.sent = static_cast<std::int32_t>(joint.counts);
   }
   refused_.clear();
   live_ = true;
