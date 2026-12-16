@@ -81,8 +81,17 @@ rules: `AGENTS.md`.
   an estimate step 4.5 measures); deactivate: `F7` to every board. `robotic_arm` stays Python, the dashboard's driver
   (not rewritten in C++: the user's choice); a test gives both drivers the same commands and checks they put the same
   bytes on the bus. Every move still passes the user's homing and the saved limits.
+  The library (step 4.4, the user's choices) is `mks_servo`: only what ROS drives the arm with - move to a position
+  (`F5`), read the encoder (`0x31`), the status (`F1`), the enable (`0x3A`) and the version (`0x40`), enable (`F3`),
+  the emergency stop (`F7`) and the heartbeat (`0x98`); no homing, zeroing, calibration or board settings, which stay
+  the dashboard's. It speaks to the CANable on slcan over the serial port, the Mac and Linux alike (socketcan can join
+  later behind the same bus interface), and its tests run on a stand-in bus and a pseudo-terminal. The same-bytes
+  test is golden frames: at build a script asks `robotic_arm` for the frames of every command and reply the library
+  handles, and a GoogleTest test has the C++ make the same and compares byte for byte.
 - **Homing stays the user's**, in the dashboard: home there, close it, then start ROS (one program on the CANable).
-  The check that the adapter is free goes into `robotic_arm` (EC518 has its own today) and the C++ library.
+  The check that the adapter is free is in `robotic_arm` and the C++ library alike (step 4.4): each takes the
+  adapter's serial device with `flock` before it writes a byte, so the second program to start is refused, naming the
+  device (EC518 has its own check, `lsof`; a program on a `robotic_arm` from before step 4.4 takes no lock).
 - **Limits**: MoveIt plans within the saved limits (`arm_settings.json`, in URDF radians), not the URDF's CAD ones
   (base_yaw's saved range is wider than the URDF's, and wrist_roll's 0 maps past it).
 - **Speed**: no ROS move is faster than each joint's saved normal speed (`speed_dps`); every move has the saved ramp.
@@ -191,8 +200,10 @@ rules: `AGENTS.md`.
 - [ ] `pixi run sim` by hand: plan, execute, and watch MuJoCo's window follow
 
 #### 4.4 The CAN driver library
-- [ ] the SERVO42D commands over the CANable (slcan; socketcan on Linux), no ROS; tests on recorded frames
-- [ ] the same-bytes test against `robotic_arm`; the adapter-free check in both
+- [x] `mks_servo`: the SERVO42D commands ROS drives with over the CANable (slcan), no ROS; tests on a stand-in bus
+      with the boards' replies written in, and on a pseudo-terminal for the CANable
+- [x] the same-bytes test against `robotic_arm` (golden frames, made at build); the adapter-free check in both
+- [ ] socketcan on Linux, behind the same bus interface (when wanted)
 
 #### 4.5 The real arm's plugin
 - [ ] configure (CAN, the adapter free, the user's homing), activate, write at 50 a second, deactivate (`F7`)

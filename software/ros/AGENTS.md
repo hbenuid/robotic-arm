@@ -126,6 +126,22 @@ that builds it, and rewrite a choice there when the user changes it.
   MoveIt test's move followed within 0.1 degree of its commands and ended there, a move stopped where its commands
   stop, the wrist halted over 3 degrees short of a pose through the table, and a commanded follower and an unreadable
   model refused - the Python sim's physics checks, ported.
+- **mks_servo** (ament_cmake, C++, no ROS in it): the C++ driver for the SERVO42D boards (step 4.4, the user's
+  choices), the library the real arm's plugin (step 4.5) stands on - as UR's `ur_client_library` and Franka's
+  `libfranka` stand under theirs. Only what ROS drives the arm with (no homing, zeroing, calibration or board
+  settings: the dashboard's). `protocol.hpp`: plain functions - each command's frame byte for byte as `robotic_arm`'s
+  `motor_driver.py` builds it (both check-byte kinds; an argument outside the manual's range refused, as
+  `robotic_arm` refuses it), a reply checked by its id and check byte, the encoder's and the version's reading; a
+  `Frame` holds its bytes in place (no allocation: the plugin builds them in the control loop). `Bus` (`bus.hpp`):
+  frames out, frames in. `SlcanBus`: the CANable on slcan over POSIX serial (the Mac and Linux alike: "C", "S6", "O",
+  then a `t<id><length><bytes>` line a frame); it takes the device with `flock` before a byte goes out - the lock
+  `robotic_arm`'s `can_interface` takes - so the dashboard and ROS never both hold the adapter. `Board`: one board's
+  request and its reply, judged as `MotorDriver` judges it (a move counts at 1 or 2, the rest at 1; other boards'
+  frames, other codes and wrong check bytes passed over). Its gtests: `test_protocol` against the golden frames
+  `scripts/make_golden_frames.py` writes at build from `robotic_arm` (again whenever it or `motor_driver.py`
+  changed) - a change to either driver's bytes fails it; `test_board` on a stand-in bus with the replies written in;
+  `test_slcan_bus` on a pseudo-terminal for the CANable. A new command: `robotic_arm`'s first (the protocol's home),
+  then its function in `protocol.hpp`, its cases in the golden script, `Board`'s method.
 - **arm_moveit_config** (ament_cmake, written by hand - not the Setup Assistant's GUI): MoveIt for the arm group
   (`base_link` -> `tool0`). `config/kinematics.yaml` is pick_ik (the user's choice; TRAC-IK the fallback, one block),
   OMPL plans. `scripts/make_moveit_files.py` writes at build `joint_limits.yaml` - each joint's saved normal speed and

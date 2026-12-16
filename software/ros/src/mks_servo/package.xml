@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mks_servo</name>
+  <version>0.1.0</version>
+  <description>A C++ driver for MKS SERVO42D/57D boards over CAN, with no ROS in it (step 4.4): the protocol's frames byte for byte as robotic_arm sends them, a CANable on slcan, and a board's requests</description>
+  <maintainer email="202489025+hbenuid@users.noreply.github.com">hbenuid</maintainer>
+  <!-- the repo has no license file -->
+  <license>none</license>
+
+  <!-- ament_cmake only to build and install it in the colcon workspace; the library itself uses the C++ standard
+       library and POSIX alone -->
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
