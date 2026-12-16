@@ -1,7 +1,6 @@
 # ros2_control's controllers, on whatever hardware the description's ros2_control block names (arm_description's
-# arm.urdf.xacro; hardware:=mock today): the joint states, and a joint trajectory controller for the six arm joints
-# that takes MoveIt's plans (moveit_controllers.yaml). Until its plugin (step 4.3) the sim's node serves the same
-# action, arm_controller/follow_joint_trajectory, itself.
+# arm.urdf.xacro: mock, echo, sim): the joint states, and a joint trajectory controller for the six arm joints that
+# takes MoveIt's plans (moveit_controllers.yaml), each command a position.
 controller_manager:
   ros__parameters:
     update_rate: 100

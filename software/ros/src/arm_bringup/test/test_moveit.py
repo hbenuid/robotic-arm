@@ -1,10 +1,10 @@
 """MoveIt headless on each hardware its launch switches between (the user's choices, software/ros/plan.md steps 2, 3,
-4.1 and 4.2): moveit.launch.py hardware:=mock (ros2_control's mock hardware, the fake arm), hardware:=echo (the arm's
-own C++ plugin, arm_hardware's EchoSystem) and hardware:=sim (arm_driver's MuJoCo sim node), each launched with no
-window on a ROS domain of its own, discovery on this machine only; then from here - the arm starts homed, the table is
-in the scene, pick_ik finds joints for a pose, a planned move runs to its goal, and the hardware ros2_control runs is
-the description's. And a hardware the launch does not have is refused before anything starts. Needs the colcon build:
-`pixi run check-all` builds first."""
+4.1 to 4.3): moveit.launch.py hardware:=mock (ros2_control's mock hardware, the fake arm), hardware:=echo (the arm's
+own C++ plugin, arm_hardware's EchoSystem) and hardware:=sim (the arm in MuJoCo, arm_mujoco's MuJoCoSystem), each
+launched with no window on a ROS domain of its own, discovery on this machine only; then from here - the arm starts
+homed, the table is in the scene, pick_ik finds joints for a pose, a planned move runs to its goal, and the hardware
+ros2_control runs is the description's. And a hardware the launch does not have is refused before anything starts.
+Needs the colcon build: `pixi run check-all` builds first."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 import rclpy
+from control_msgs.action import FollowJointTrajectory
 from controller_manager_msgs.srv import ListHardwareComponents
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.msg import (
@@ -42,16 +43,17 @@ STEP = {"base_yaw": 0.3, "elbow_pitch": 0.2, "wrist_pitch": -0.2}
 UP_S = 120.0
 LAUNCH = "ros2 launch arm_bringup moveit.launch.py"
 # each hardware: its launch arguments, with no window; how near the homed pose it starts (the sim's under gravity: its
-# servos are stiff, not rigid - arm_driver/test/test_physics.py)
+# servos are stiff, not rigid - arm_mujoco/test/test_mujoco_system.cpp)
 ARMS = {
     "mock": ("hardware:=mock rviz:=false", 1e-3),
     "echo": ("hardware:=echo rviz:=false", 1e-3),
     "sim": ("hardware:=sim rviz:=false viewer:=false", 3e-3),
 }
-# the plugin each hardware's ros2_control block names (arm_description's arm.urdf.xacro); the sim has none yet
+# the plugin each hardware's ros2_control block names (arm_description's arm.urdf.xacro)
 PLUGINS = {
     "mock": "mock_components/GenericSystem",
     "echo": "arm_hardware/EchoSystem",
+    "sim": "arm_mujoco/MuJoCoSystem",
 }
 
 pytestmark = pytest.mark.skipif(not (INSTALL / "arm_moveit_config").is_dir(),
@@ -123,6 +125,11 @@ def moveit(request, tmp_path_factory):
         if not client.wait_for_server(timeout_sec=UP_S):
             pytest.fail(f"move_group did not come up in {UP_S:g} s:\n{log.read_text()[-4000:]}")
         ros.until(lambda: all(n in ros.joints for n in ARM), 30.0, "joint states")
+        # the arm's trajectory controller, where MoveIt sends a plan: it comes up after move_group, later still on the
+        # sim (its plugin loads the arm's meshes first) - a move sent before it is refused
+        controller = ActionClient(ros.node, FollowJointTrajectory, "arm_controller/follow_joint_trajectory")
+        if not controller.wait_for_server(timeout_sec=UP_S):
+            pytest.fail(f"the arm's trajectory controller did not come up in {UP_S:g} s:\n{log.read_text()[-4000:]}")
         yield ros, client, log, near
     finally:
         ros.close()
@@ -219,8 +226,6 @@ def test_the_hardware_running_is_the_descriptions_ros2_control_block(moveit, req
     """ros2_control runs the block arm.urdf.xacro made for the switch - its plugin, active, each arm joint commanded by
     position (the jaws read only)."""
     hardware = request.node.callspec.params["moveit"]
-    if hardware not in PLUGINS:
-        pytest.skip("the sim has no ros2_control block until its plugin (step 4.3)")
     ros = moveit[0]
     reply = ros.service(ListHardwareComponents, "controller_manager/list_hardware_components",
                         ListHardwareComponents.Request())

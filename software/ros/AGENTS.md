@@ -10,20 +10,21 @@ that builds it, and rewrite a choice there when the user changes it.
   the light default one). `pixi run check-all` (from anywhere under `software/`) builds, then runs ruff and ty over all
   of `software/` and every test - control/'s, these and the C++ ones; all clean, keep them clean. `pixi run check` is
   control/'s alone, in the light environment: the ROS code type-checks only where ROS is. CI's ROS job runs `check-all`.
-- The Python tests run from the source (`pytest.ini`: `pixi run -e ros pytest` here), never through `colcon test`;
-  only the MoveIt test (`arm_bringup/test/test_moveit.py`: `hardware:=mock`, `echo`, then `sim`) launches the build
-  and only it and the xacro's (`arm_description/test/test_description_xacro.py`) read it; both skip without one. The
-  C++ packages' tests (gtest, `ament_add_gtest` in their CMakeLists) are built with them and run by `colcon test`, the
-  ROS way (the user's choice): `check-all`'s `_colcon_test` task (`scripts/cpp_tools.py test`), which prints
-  colcon's output only on a failure. A test that
-  starts ROS takes a domain of its own (60-99: not 0, which every other ROS program on the machine uses, and at most
-  101 - higher domains' ports can fall in Linux's ephemeral range), discovery on this machine only
+- The Python tests run from the source (`pytest.ini`: `pixi run -e ros pytest` here), never through `colcon test`; only
+  the MoveIt test (`arm_bringup/test/test_moveit.py`: `hardware:=mock`, `echo`, then `sim`) launches the build (it waits
+  for move_group, the joint states and the trajectory controller - on the sim the controller comes up last, once the
+  plugin has loaded the meshes - before it moves) and only it and the xacro's
+  (`arm_description/test/test_description_xacro.py`) read it; both skip without one. The C++ packages' tests (gtest,
+  `ament_add_gtest` in their CMakeLists) are built with them and run by `colcon test`, the ROS way (the user's choice):
+  `check-all`'s `_colcon_test` task (`scripts/cpp_tools.py test`), which prints colcon's output only on a failure. A
+  test that starts ROS takes a domain of its own (60-99: not 0, which every other ROS program on the machine uses, and
+  at most 101 - higher domains' ports can fall in Linux's ephemeral range), discovery on this machine only
   (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`) and ports of its own, never 8766; it reads the repo's URDF / SRDF and
   `settings.defaults()`, never the arm's saved file (the MoveIt test reads the build, which is the saved file's - it
-  checks only what holds for any). A launch it starts runs in a process group of its own (`start_new_session`: a
-  job started with `&` in a script ignores SIGINT, and its nodes outlive it), writes to a file (a full pipe stalls
-  it), and is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends. A gtest takes its
-  domain from `ament_add_gtest`'s `ENV` (a fixed one, `LOCALHOST`).
+  checks only what holds for any). A launch it starts runs in a process group of its own (`start_new_session`: a job
+  started with `&` in a script ignores SIGINT, and its nodes outlive it), writes to a file (a full pipe stalls it), and
+  is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends. A gtest takes its domain from
+  `ament_add_gtest`'s `ENV` (a fixed one, `LOCALHOST`).
 - C++ (the user's choices, step 4.2: the tools robot makers build theirs with): C++23, strictly (no GNU extensions),
   built by CMake with Ninja (`CMAKE_GENERATOR` in the ros environment, for a new build folder: `pixi run clean` once
   moves an older Makefiles one) with `-Wall -Wextra -Wpedantic -Werror` - a warning fails the build on both machines
@@ -47,14 +48,16 @@ that builds it, and rewrite a choice there when the user changes it.
   own (theirs is 0); a ros2 CLI call from a script takes `--no-daemon` (or `ros2 daemon stop` after: the daemon outlives
   the call). Stop only what you started.
 - Never install anything with pip or into the environment by hand: a package goes in `software/pixi.toml`, from
-  conda-forge whenever it carries it (the root `AGENTS.md` Toolchain: conda first). Two pins there are this
-  workspace's: `wrapt < 2` (python-can needs it; ROS pulls wrapt in) and `setuptools < 80` (colcon's symlinked install
-  of a Python package runs `setup.py develop --editable`, which setuptools 80 removed). MuJoCo is PyPI's `mujoco`,
-  the user's one exception (RoboStack's `mujoco_ros2_control` is built for Linux only, so the sim is arm_driver's own
-  node); its dependencies conda-forge carries (GLFW's and OpenGL's bindings, websockets) are conda's. Its compiled
-  bindings have no type stubs, which `software/ty.toml` reads as `Any` (`replace-imports-with-any`). On macOS its
-  viewer runs only under its launcher, `mjpython`, which `arm_bringup`'s `moveit.launch.py` puts in front of the sim
-  node there.
+  conda-forge whenever it carries it (the root `AGENTS.md` Toolchain: conda first). Two pins there are this workspace's:
+  `wrapt < 2` (python-can needs it; ROS pulls wrapt in) and `setuptools < 80` (colcon's symlinked install of a Python
+  package runs `setup.py develop --editable`, which setuptools 80 removed). MuJoCo comes twice: the sim's C++ plugin
+  (`arm_mujoco`) runs on conda-forge's `libmujoco` (3.17, conda first: the user's pick for step 4.3), and its window
+  (`arm_driver`'s viewer) on PyPI's `mujoco` (4.1, the user's one exception: conda-forge's Python package lagged a major
+  version and its dependencies held ROS's own libraries back) - the viewer only poses the model, so the two need not
+  match. The Python package's dependencies conda-forge carries (GLFW's and OpenGL's bindings, websockets) are conda's;
+  its compiled bindings have no type stubs, which `software/ty.toml` reads as `Any` (`replace-imports-with-any`). On
+  macOS its viewer runs only under its launcher, `mjpython`, which `arm_bringup`'s `moveit.launch.py` puts in front of
+  the viewer node there.
 
 ## The packages (`src/`)
 - **arm_description** (ament_cmake): the robot description for ROS, written at build from `cad/robot` - the one source;
@@ -72,30 +75,26 @@ that builds it, and rewrite a choice there when the user changes it.
   touching, and "never touching" pairs are not skipped - samples cannot vouch for poses they missed).
   `urdf/arm.urdf.xacro` is what ROS reads (robot_state_publisher, MoveIt, ros2_control): the built `arm.urdf` with the
   ros2_control block of `urdf/arm.ros2_control.xacro` for the launch's `hardware` - the vendor-repo way, the user's
-  choice (step 4.1): `mock` names ros2_control's mock hardware, `echo` arm_hardware's `EchoSystem`, `sim` adds no block
-  until the sim's own plugin (step 4.3). The block lists the joints by hand, as vendor repos do - the SRDF's "homed" and
+  choice (step 4.1): `mock` names ros2_control's mock hardware, `echo` arm_hardware's `EchoSystem`, `sim` arm_mujoco's
+  `MuJoCoSystem`, given `arm.xml` and the table (`table_gap_m`: `scene.py`'s `TABLE_GAP_M`, a test checks) in the
+  macro's `<hardware_params>` block. The block lists the joints by hand, as vendor repos do - the SRDF's "homed" and
   "open" poses' joints, the arm's commanded by position with position and velocity states, the jaws read only - each
   starting at `config/initial_positions.yaml` (`scripts/make_initial_positions.py`, at build: "homed", the jaws "open");
   `test_description_xacro.py` holds the block to the SRDF.
 - **arm_driver** (ament_python): the nodes, on `robotic_arm` (from the pixi environment; no ROS package). Their logic
-  sits in plain-Python modules the tests reach without ROS (`angles.py`); a node only receives and publishes. The
-  mirror (`mirror.py`) only listens: the dashboard's angle stream is one way (`robotic_arm.dashboard.share`), nothing
-  goes back, and it can move, home or zero nothing. Its behaviour is the user's choices (`angles.py`'s docstring,
-  `plan.md`): every joint at its URDF angle, a doubtful one (not homed, no reading, offline) drawn anyway at its last
-  angle and named in a warning when that changes, the last pose held with a warning when nothing arrives, the home
-  pose before anything has, the jaws fully open (the SRDF's "open"). `angles.STREAM_VERSION` / `STREAM_PORT` follow
-  `share.VERSION` / `DEFAULT_PORT` (a test checks). `scene.py` is MoveIt's planning scene - the table, a slab whose
-  top is `TABLE_GAP_M` under base_link's bottom face (the user's choice: the table plane at the base) - applied once
-  through move_group's /apply_planning_scene; other objects join it there. `physics.py` is the arm in MuJoCo
-  (`arm.xml`, the table's plane at that slab's top, a position servo on every joint but an equality's follower) and
-  `sim.py` its node, the user's choices: the physics in real time beside ROS, `/joint_states`, the arm group's
-  `arm_controller/follow_joint_trajectory` (the trajectory cubic between MoveIt's points), MuJoCo's viewer; the arm
-  from the "homed" pose, the jaws held open. Its servos are stiff (`SERVO_HZ` at each joint's inertia, the target's
-  velocity fed forward) and have no torque limit - the URDF's efforts are estimates, at which the shoulder could not
-  hold even the homed pose (`cad/docs/open_issues.md`). `test_physics.py` holds it to what it bends under gravity;
-  `test_sim_node.py` runs the node in-process, its window a stand-in - a move to its end, a cancel, a refused joint,
-  and the sim closing mid-move, which must abort the move (a window closed mid-move once left the node waiting on a
-  move its stopped physics could never finish, and the launch with it).
+  sits in plain-Python modules the tests reach without ROS (`angles.py`); a node only receives and publishes. The mirror
+  (`mirror.py`) only listens: the dashboard's angle stream is one way (`robotic_arm.dashboard.share`), nothing goes
+  back, and it can move, home or zero nothing. Its behaviour is the user's choices (`angles.py`'s docstring, `plan.md`):
+  every joint at its URDF angle, a doubtful one (not homed, no reading, offline) drawn anyway at its last angle and
+  named in a warning when that changes, the last pose held with a warning when nothing arrives, the home pose before
+  anything has, the jaws fully open (the SRDF's "open"). `angles.STREAM_VERSION` / `STREAM_PORT` follow `share.VERSION`
+  / `DEFAULT_PORT` (a test checks). `scene.py` is MoveIt's planning scene - the table, a slab whose top is `TABLE_GAP_M`
+  under base_link's bottom face (the user's choice: the table plane at the base) - applied once through move_group's
+  /apply_planning_scene; other objects join it there. `viewer.py` is the sim's window (step 4.3, the user's choice):
+  MuJoCo's passive viewer on `arm.xml` and that table, posed from `/joint_states` - it simulates nothing, the plugin
+  does - each equality's follower (jaw_b) placed by its equality, the homed pose with the jaws open until a state
+  arrives; closing it ends the launch. `test_viewer.py` checks its scene (the table where MoveIt's is, nothing driven),
+  a pose, and the node in this process with a stand-in window.
 - **arm_hardware** (ament_cmake, C++): the arm's own ros2_control hardware plugins (the user's choice of home, step
   4.2; the MuJoCo plugin of step 4.3 gets a package of its own, as robot makers keep simulation apart), one shared
   library, each plugin a `SystemInterface` listed in `arm_hardware.xml` (`PLUGINLIB_EXPORT_CLASS` in its .cpp,
@@ -111,20 +110,36 @@ that builds it, and rewrite a choice there when the user changes it.
   block (ros2_control_test_assets' robot), the plugin found by name - and drives `read()` by hand; the MoveIt test runs
   on it (`hardware:=echo`). A new plugin: its class, its line in `arm_hardware.xml`, its source in the CMakeLists'
   library, its gtest.
+- **arm_mujoco** (ament_cmake, C++): the arm in MuJoCo as a ros2_control plugin, `MuJoCoSystem` (step 4.3, the user's
+  choices: their first plugin with physics, on conda-forge's `libmujoco`; it replaced arm_driver's Python sim node and
+  its physics). `on_init` builds the scene with MuJoCo's spec API - `arm.xml` (the block's `mjcf`), the options, the
+  table's plane `table_gap_m` under base_link, a position servo on every joint but an equality's follower - and puts
+  each joint at the block's start (its position's `initial_value`: the interfaces exist only after `on_init`, where
+  `get_state` throws), each follower where its equality puts it; each servo is then a critically damped spring of
+  `kServoHz` at the arm's inertia about its joint there, with no torque limit (the user's choice: the URDF's efforts
+  are estimates, at which the shoulder could not hold even the homed pose - `cad/docs/open_issues.md`). Each tick,
+  `read()` steps the 1 kHz physics on by the tick's length (at most `kMaxSteps`: a late tick skips the backlog), each
+  servo's target moving from the last command to the newest with that speed fed forward, then reports the joints;
+  `write()` takes the newest commands. Real time comes from the controller manager's clock. MuJoCo's arrays are read
+  through `std::span`s (3.17 counts in `mjtSize`). Its gtests load it from the description the launch makes for
+  `hardware:=sim` (xacro, at build) and tick it by hand - the homed pose held under gravity within 0.1 degree, the
+  MoveIt test's move followed within 0.1 degree of its commands and ended there, a move stopped where its commands
+  stop, the wrist halted over 3 degrees short of a pose through the table, and a commanded follower and an unreadable
+  model refused - the Python sim's physics checks, ported.
 - **arm_moveit_config** (ament_cmake, written by hand - not the Setup Assistant's GUI): MoveIt for the arm group
   (`base_link` -> `tool0`). `config/kinematics.yaml` is pick_ik (the user's choice; TRAC-IK the fallback, one block),
-  OMPL plans. `scripts/make_moveit_files.py` writes at build `joint_limits.yaml` - each joint's saved normal speed
-  and the acceleration of its saved board ramp (`robotic_arm.settings.ramp_dps2`; acc 0 has none), the user's
-  choices. MoveIt sends a plan to `arm_controller/follow_joint_trajectory`: ros2_control's joint trajectory
-  controller on every hardware behind it (`config/ros2_controllers.yaml`), arm_driver's sim node itself until the
-  sim's plugin (step 4.3) - keep that name. No launch lives here: `arm_bringup`'s starts MoveIt with these files.
+  OMPL plans. `scripts/make_moveit_files.py` writes at build `joint_limits.yaml` - each joint's saved normal speed and
+  the acceleration of its saved board ramp (`robotic_arm.settings.ramp_dps2`; acc 0 has none), the user's choices.
+  MoveIt sends a plan to `arm_controller/follow_joint_trajectory`: ros2_control's joint trajectory controller on every
+  hardware behind it (`config/ros2_controllers.yaml`) - keep that name. No launch lives here: `arm_bringup`'s starts
+  MoveIt with these files.
 - **arm_bringup** (ament_cmake): the launches and the RViz view (`rviz/arm.rviz`: the robot model on the topic, a grid,
   base_link fixed) - the industry layout, the user's choice (step 4.1). `moveit.launch.py` is MoveIt with one switch,
   `hardware` (`mock`, `echo`, `sim`; an unknown value is refused before anything starts): the description is
-  arm_description's xacro made for it, and behind MoveIt stand ros2_control's controller manager and the spawner
-  (`mock`, `echo` - `CONTROLLED`: the spawner takes the controllers' file as `--param-file`, as this ros2_control reads
-  a controller's own parameters only from there) or arm_driver's sim node (`sim`). An `OpaqueFunction` builds the nodes,
-  as the description has to be made for the switch's value when the launch starts. Closing RViz (or the sim's window)
-  shuts the whole launch down (the user's choice). `mirror` and `sliders` are the mirror's and the sliders'.
+  arm_description's xacro made for it, and behind MoveIt stand ros2_control's controller manager and the spawner, on
+  every hardware (the spawner takes the controllers' file as `--param-file`, as this ros2_control reads a controller's
+  own parameters only from there) - and on the sim, MuJoCo's window (`viewer:=false`: none). An `OpaqueFunction` builds
+  the nodes, as the description has to be made for the switch's value when the launch starts. Closing RViz (or the sim's
+  window) shuts the whole launch down (the user's choice). `mirror` and `sliders` are the mirror's and the sliders'.
 - **Homing stays the user's** (`software/control/AGENTS.md`): no node or plugin here homes or zeroes a board, ever;
   the real arm's plugin (step 4.5) refuses to configure until the user's homing holds, as `robotic_arm.Arm` does.

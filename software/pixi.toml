@@ -88,11 +88,14 @@ clang-tools = ">=21.1.8,<22"
 # clang's own built-in headers (stddef.h ...), which clang-tidy reads with: on Linux, where gcc compiles, nothing
 # else installs them (CI's clang-tidy could not read the standard library without them)
 clang-21 = ">=21.1.8,<22"
+# MuJoCo's C library, which the sim's C++ plugin (ros/src/arm_mujoco) runs on: conda-forge's (conda first, the user's
+# pick for step 4.3) - it adds four small packages and holds none of ROS's back
+libmujoco = ">=3.17.0,<4"
 
-# the MuJoCo sim (the user's choice of simulator): MuJoCo's Python package and macOS's `mjpython`, from PyPI - the
-# one exception to conda first, the user's pick: conda-forge's lags a major version (3.17 against 4.1) and its
-# dependencies held ROS's own libraries (OpenCV, ffmpeg, abseil, protobuf) a version back; PyPI's wheels bundle
-# theirs. arm_driver's sim node drives it (RoboStack's mujoco_ros2_control is built for Linux only).
+# the MuJoCo sim's window (arm_driver's viewer): MuJoCo's Python package and macOS's `mjpython`, from PyPI - the one
+# exception to conda first, the user's pick: conda-forge's Python package lags a major version (3.17 against 4.1) and
+# its dependencies held ROS's own libraries (OpenCV, ffmpeg, abseil, protobuf) a version back; PyPI's wheels bundle
+# theirs. The viewer only poses the model, so its 4.1 need not match the plugin's 3.17.
 [feature.ros.pypi-dependencies]
 mujoco = ">=4.1.0,<5"
 
@@ -113,7 +116,7 @@ QT_ENABLE_HIGHDPI_SCALING = "0"
 
 [feature.ros.tasks.build]
 description = "colcon build of ros/src (symlinked: an edit to a launch file or the Python is live without a rebuild)"
-cmd = "colcon build --symlink-install && python scripts/cpp_tools.py compdb"
+cmd = "python scripts/cpp_tools.py build"
 cwd = "ros"
 
 [feature.ros.tasks.clean]
@@ -173,7 +176,7 @@ cwd = "ros"
 depends-on = ["build"]
 
 [feature.ros.tasks.sim]
-description = "MoveIt on the MuJoCo sim (from the homed pose): MuJoCo's viewer and RViz - drag the gripper, Plan, Execute"
+description = "MoveIt on the arm in MuJoCo (a C++ plugin, from the homed pose): MuJoCo's window and RViz"
 cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup moveit.launch.py hardware:=sim'"
 cwd = "ros"
 depends-on = ["build"]

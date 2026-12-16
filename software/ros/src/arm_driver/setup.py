@@ -15,8 +15,8 @@ setup(
     maintainer="hbenuid",
     maintainer_email="202489025+hbenuid@users.noreply.github.com",
     description="The arm's ROS nodes on robotic_arm: the mirror of the dashboard's live angles, the planning scene, "
-                "the MuJoCo sim",
+                "the MuJoCo sim's window",
     license="none",
     entry_points={"console_scripts": [f"mirror = {PACKAGE}.mirror:main", f"scene = {PACKAGE}.scene:main",
-                                    f"sim = {PACKAGE}.sim:main"]},
+                                    f"viewer = {PACKAGE}.viewer:main"]},
 )
