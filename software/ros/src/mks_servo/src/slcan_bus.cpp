@@ -26,7 +26,9 @@ namespace mks_servo
 namespace
 {
 
+constexpr std::size_t kMaxLine = 22;       // "t", 3 of id, 1 of length, 16 of bytes, "\r"
 constexpr std::size_t kMaxPending = 4096;  // text this long with no "\r" in it is noise: dropped
+constexpr std::size_t kChunk = 256;        // read at once
 constexpr std::string_view kHex = "0123456789ABCDEF";
 constexpr std::string_view kLineEnds = "\r\a";
 
@@ -107,20 +109,29 @@ int take(const std::string & path)
   return fd;
 }
 
+// `frame` as slcan's text in `line`, without its "\r"; returns the length. In place: the plugin sends
+// frames from the control loop, which allocates nothing.
+std::size_t encode(const Frame & frame, std::array<char, kMaxLine> & line)
+{
+  std::size_t n = 0;
+  line.at(n++) = 't';
+  line.at(n++) = kHex[(frame.id() >> 8U) & 0xFU];
+  line.at(n++) = kHex[(frame.id() >> 4U) & 0xFU];
+  line.at(n++) = kHex[frame.id() & 0xFU];
+  line.at(n++) = static_cast<char>('0' + frame.data().size());
+  for (const auto value : frame.data()) {
+    line.at(n++) = kHex[value >> 4U];
+    line.at(n++) = kHex[value & 0xFU];
+  }
+  return n;
+}
+
 }  // namespace
 
 std::string slcan_text(const Frame & frame)
 {
-  std::string text = "t";
-  text += kHex[(frame.id() >> 8U) & 0xFU];
-  text += kHex[(frame.id() >> 4U) & 0xFU];
-  text += kHex[frame.id() & 0xFU];
-  text += static_cast<char>('0' + frame.data().size());
-  for (const auto value : frame.data()) {
-    text += kHex[value >> 4U];
-    text += kHex[value & 0xFU];
-  }
-  return text;
+  std::array<char, kMaxLine> line{};
+  return {line.data(), encode(frame, line)};
 }
 
 std::optional<Frame> slcan_frame(std::string_view line)
@@ -148,6 +159,7 @@ std::optional<Frame> slcan_frame(std::string_view line)
 SlcanBus::SlcanBus(const std::string & path, int bitrate)
 : rate_(bitrate_code(bitrate)), fd_(take(path))
 {
+  pending_.reserve(kMaxPending + kChunk);  // read() then appends without allocating
   try {
     write("C\r");                            // closed, whatever state it was left in
     write(std::string("S") + rate_ + "\r");  // the bitrate
@@ -167,7 +179,13 @@ SlcanBus::~SlcanBus()
   ::close(fd_);  // lets the device go for the next program
 }
 
-void SlcanBus::send(const Frame & frame) { write(slcan_text(frame) + "\r"); }
+void SlcanBus::send(const Frame & frame)
+{
+  std::array<char, kMaxLine> line{};
+  const auto n = encode(frame, line);
+  line.at(n) = '\r';
+  write(std::string_view(line.data(), n + 1));
+}
 
 void SlcanBus::write(std::string_view text)
 {
@@ -213,7 +231,7 @@ std::optional<Frame> SlcanBus::receive(std::chrono::milliseconds timeout)
     if (events == 0) {
       return std::nullopt;
     }
-    std::array<char, 256> chunk{};
+    std::array<char, kChunk> chunk{};
     const auto n = ::read(fd_, chunk.data(), chunk.size());
     if (n > 0) {
       pending_.append(chunk.data(), static_cast<std::size_t>(n));
