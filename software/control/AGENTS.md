@@ -14,7 +14,8 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   time). There is no terminal tool, by the user's choice: the dashboard is what they drive the boards with, so new
   tools and fixes go there. After adding or renaming an entry point (`[project.scripts]`),
   `pixi reinstall robotic-arm` in `software/`.
-- The tests never reach hardware: they use python-can's virtual bus and `robotic_arm.fake` only.
+- The tests never reach hardware: they use python-can's virtual bus and `robotic_arm.fake` only (and, for the
+  adapter's lock, a pseudo-terminal standing in for the CANable).
   `dashboard --fake --no-browser --port <n>` serves the page on simulated boards (to drive it with a headless
   browser, say).
 - Never run CAD code with `software/`'s environment: `cad/` is its own uv project.
@@ -26,6 +27,11 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   arm's constants, `settings` the arm's saved settings, `fake` simulates boards. `kinematics` reads the CAD's
   `cad/robot/arm.urdf` (found from its own place in the checkout; standard library only) and places the links for
   given angles; it calls no other layer. The dashboard (`dashboard/`) sits on top.
+- One program on the CANable at a time: `can_interface` takes an slcan adapter's serial device with `flock` before
+  python-can writes a byte to it (`take_adapter`; its opening "C" would close the channel of the program using it),
+  and a second program is refused, naming the device - the dashboard, `robotic_arm.Arm` in another project, and ROS's
+  C++ driver (`software/ros/src/mks_servo`'s `SlcanBus`, the same lock) alike. Windows needs none: a COM port opens
+  once. socketcan and the virtual bus are shared by design and take none.
 - **Homing is the user's** (the user's choices, 2026-12-06): only the user homes, from the dashboard, and no other
   program moves the arm until all six joints were homed there by a homing run (a hand-set reference does not count)
   and that homing still holds. `homing.py` is the homing record (`homing.json` in this machine's settings folder,
