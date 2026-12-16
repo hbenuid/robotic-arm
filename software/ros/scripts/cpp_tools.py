@@ -1,6 +1,9 @@
 """The C++ checks over software/ros (the user's choices, plan.md step 4.2), run from software/ros in the ros
 environment:
 
+    python scripts/cpp_tools.py build           colcon build --symlink-install, then compdb; a package that fails has
+                                                the end of its build log printed (Ninja writes a compiler's errors to
+                                                its output, which colcon keeps in that log - CI showed none)
     python scripts/cpp_tools.py format          clang-format rewrites every C++ file to .clang-format (ROS 2's style)
     python scripts/cpp_tools.py check-format    the same, rewriting nothing: names each file it would change, exit 1
     python scripts/cpp_tools.py tidy            clang-tidy (.clang-tidy) on every C++ source, exit 1 on a finding
@@ -10,7 +13,7 @@ environment:
     python scripts/cpp_tools.py sanitize        the C++ packages built again with the sanitizers (build-sanitize/,
                                                 install-sanitize/), and their tests run there
 
-`pixi run format` / `tidy` / `sanitize`; `pixi run build` ends with compdb; `pixi run check-all` runs check-format,
+`pixi run build` / `format` / `tidy` / `sanitize`; `pixi run check-all` runs check-format,
 tidy, test and sanitize. The C++ files are git's under src/ - tracked, or new and not ignored - or, after `--`, the
 ones given (the hooks' way). The sanitizers: AddressSanitizer and UndefinedBehaviorSanitizer on Linux; on macOS
 UndefinedBehaviorSanitizer alone - conda-forge's LLVM 21 AddressSanitizer deadlocks as it starts there (its runtime
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +52,25 @@ def compdb() -> int:
         entries += json.loads(database.read_text())
     DATABASE.write_text(json.dumps(entries, indent=1) + "\n")
     return 0
+
+
+def build() -> int:
+    """colcon build, its output as it comes; then the end of each failed package's log, or on success compdb."""
+    process = subprocess.Popen(["colcon", "build", "--symlink-install"], cwd=ROS, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True)
+    assert process.stdout is not None
+    failed = []
+    for line in process.stdout:
+        print(line, end="", flush=True)
+        if match := re.match(r"Failed\s+<<<\s+(\S+)", line):
+            failed.append(match.group(1))
+    code = process.wait()
+    for package in failed:
+        log = ROS / "log" / "latest_build" / package / "stdout_stderr.log"
+        if log.is_file():
+            print(f"--- the end of {package}'s build log ({log.relative_to(ROS)}):", file=sys.stderr)
+            print("\n".join(log.read_text(errors="replace").splitlines()[-80:]), file=sys.stderr, flush=True)
+    return code or compdb()
 
 
 def colcon(args: list[str], log: Path, overlay: str = "") -> int:
@@ -81,13 +104,15 @@ def test(sanitized: bool) -> int:
 
 
 def main(argv: list[str]) -> int:
-    commands = ("format", "check-format", "tidy", "compdb", "test", "sanitize")
+    commands = ("build", "format", "check-format", "tidy", "compdb", "test", "sanitize")
     if not argv or argv[0] not in commands:
         print(__doc__, file=sys.stderr)
         return 2
     command, given = argv[0], argv[2:] if argv[1:2] == ["--"] else argv[1:]
     if command == "compdb":
         return compdb()
+    if command == "build":
+        return build()
     if command in ("test", "sanitize"):
         return test(sanitized=command == "sanitize")
     files = cpp_files(given)

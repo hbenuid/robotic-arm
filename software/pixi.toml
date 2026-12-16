@@ -116,7 +116,7 @@ QT_ENABLE_HIGHDPI_SCALING = "0"
 
 [feature.ros.tasks.build]
 description = "colcon build of ros/src (symlinked: an edit to a launch file or the Python is live without a rebuild)"
-cmd = "colcon build --symlink-install && python scripts/cpp_tools.py compdb"
+cmd = "python scripts/cpp_tools.py build"
 cwd = "ros"
 
 [feature.ros.tasks.clean]
