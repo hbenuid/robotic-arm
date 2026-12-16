@@ -93,8 +93,9 @@ class Launch:
 
     def pid_of(self, executable: str) -> int:
         """The pid of the launch's process running `executable`: found among the launch's descendants, parent to child
-        (ROS's launch gives its nodes process groups of their own on Linux, not on macOS)."""
-        listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,command="], check=True, capture_output=True,
+        (ROS's launch gives its nodes process groups of their own on Linux, not on macOS). `-ww`: whole lines - Linux's
+        ps cuts them at 80 columns into a pipe, short of a node's path in a pixi environment."""
+        listing = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,ppid=,command="], check=True, capture_output=True,
                                  text=True).stdout
         children: dict[int, list[tuple[int, str]]] = {}
         for line in listing.splitlines():
