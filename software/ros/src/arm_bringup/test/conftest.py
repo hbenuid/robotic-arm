@@ -92,14 +92,22 @@ class Launch:
         self.process.wait(timeout=wait)
 
     def pid_of(self, executable: str) -> int:
-        """The pid of the launch's process running `executable`."""
-        listing = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,command="], check=True, capture_output=True,
+        """The pid of the launch's process running `executable`: found among the launch's descendants, parent to child
+        (ROS's launch gives its nodes process groups of their own on Linux, not on macOS)."""
+        listing = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,command="], check=True, capture_output=True,
                                  text=True).stdout
+        children: dict[int, list[tuple[int, str]]] = {}
         for line in listing.splitlines():
-            pid, pgid, command = line.split(None, 2)
-            if int(pgid) == self.process.pid and executable in command.split()[0]:
-                return int(pid)
-        raise AssertionError(f"no {executable} in the launch")
+            pid, ppid, command = [*line.split(None, 2), ""][:3]
+            children.setdefault(int(ppid), []).append((int(pid), command))
+        family, found = [self.process.pid], []
+        while family:
+            for pid, command in children.get(family.pop(), []):
+                family.append(pid)
+                if command and Path(command.split()[0]).name == executable:
+                    found.append(pid)
+        assert len(found) == 1, f"{len(found)} {executable} in the launch"
+        return found[0]
 
     def close(self) -> None:
         if self._discovery is None:
