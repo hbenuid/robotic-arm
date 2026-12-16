@@ -7,4 +7,10 @@
     <description>Hardware that does exactly what it is told: each commanded joint reports its last position command
       (and the speed that took), a joint with no command holds its start. The arm's first plugin, step 4.2.</description>
   </class>
+  <class name="arm_hardware/MksServoSystem" type="arm_hardware::MksServoSystem"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>The real arm: its six SERVO42D boards on the CANable, through mks_servo - the user's homing checked
+      before anything moves, each target sent to its board at the saved top speed at most, F7 to every board on
+      deactivate, the boards' heartbeat on while it drives. Step 4.5.</description>
+  </class>
 </library>
