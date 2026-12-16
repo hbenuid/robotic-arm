@@ -51,10 +51,14 @@ if(BUILD_TESTING)
   # the robot description the launch makes for hardware:=sim, made at build by xacro: the tests load the plugin from
   # the arm's real description and block
   get_filename_component(DESCRIPTION "${arm_description_DIR}/.." ABSOLUTE)   # arm_description's share folder
+  get_filename_component(DESCRIPTION_PREFIX "${arm_description_DIR}/../../.." ABSOLUTE)   # ... and install prefix
   set(SIM_URDF "${CMAKE_CURRENT_BINARY_DIR}/arm_sim.urdf")
+  # xacro finds arm_description ($(find arm_description)) through AMENT_PREFIX_PATH, given here: colcon's build
+  # environment on Linux does not hold this workspace's packages (CI's xacro found none)
   add_custom_command(
     OUTPUT "${SIM_URDF}"
-    COMMAND xacro "${DESCRIPTION}/urdf/arm.urdf.xacro" hardware:=sim -o "${SIM_URDF}"
+    COMMAND ${CMAKE_COMMAND} -E env "AMENT_PREFIX_PATH=${DESCRIPTION_PREFIX}:$ENV{AMENT_PREFIX_PATH}"
+            xacro "${DESCRIPTION}/urdf/arm.urdf.xacro" hardware:=sim -o "${SIM_URDF}"
     DEPENDS "${DESCRIPTION}/urdf/arm.urdf.xacro" "${DESCRIPTION}/urdf/arm.ros2_control.xacro"
             "${DESCRIPTION}/urdf/arm.urdf" "${DESCRIPTION}/config/initial_positions.yaml"
     COMMENT "the arm's robot description for hardware:=sim, for the tests"
