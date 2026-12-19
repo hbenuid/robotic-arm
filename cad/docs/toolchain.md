@@ -275,3 +275,9 @@ templates, not models; `./cadtool gen` stops at the first model that fails). Run
   cache does not move. Once no 0.8 worktree is left: delete `~/.local/bin/cadgen` and `~/.cache/cadgen` by hand
   (`./cadtool cad doctor` says where they are, with their size). Keep `~/.local/state/cadgen/settings.json`: its stored
   off covers an old checkout run later.
+- **A machine that still has git-lfs** (the repo used it once: `cad/AGENTS.md` "Two machines") drops it in this
+  order: `git lfs uninstall` inside the repo first (it takes its hooks out of `.git/hooks`), then `git config --unset`
+  each of the repo's own `lfs.*` keys (`git config --local --get-regexp lfs` lists them), then remove the package -
+  never the package first: the `pre-push` hook it leaves behind then blocks every push. Then look at what is left:
+  `.git/lfs` (the old object store, deleted by hand) and `git config --global --get-regexp lfs` (a filter left in the
+  global config).

@@ -14,6 +14,21 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   time). There is no terminal tool, by the user's choice: the dashboard is what they drive the boards with, so new
   tools and fixes go there. After adding or renaming an entry point (`[project.scripts]`),
   `pixi reinstall robotic-arm` in `software/`.
+- **Port 8765 is usually the user's live dashboard**, on the arm. A session's own server goes on another port
+  (`pixi run dashboard --fake --no-browser --no-scan --port <n>` in `software/`; `lsof -iTCP:<port>` first). Never
+  kill the user's dashboard: ask them to stop it (Ctrl+C); one the session started itself stops by its own task.
+  Before restarting a dashboard on the arm, check every motor has stopped (`/api/state`): a restart zeroes the boards
+  again and loses a hand-set reference. A change to the page only (`static/`) needs a browser refresh, not a restart
+  (the server reads `static/` on every request). The API wants the page's token in the header `X-Dashboard-Token`.
+- **Before anything moves the arm** (a session's script, a test on the real boards, a first guarded move): say the
+  plan in two or three plain lines first - which joint, how far, how fast, which way, what stops it - for the user is
+  at the arm. A direction nobody has confirmed is proved with a small guarded move first (a travel guard that sends
+  STOP), the guard sized from the routine's own legs, never a round number. After anything unexpected - a wrong
+  direction, a stall, no edge found - stop, report plainly and wait: never start the next run on your own.
+- **"It moved by itself"**: read the `tx` lines of the dashboard's log (`/api/state`) before calling motion a runaway.
+  A runaway shows no `tx` move to that board, status "stopped" and an error growing with the position; a steady speed
+  at the limit with `F5` moves in the log is the user jogging. Ask before sending Disable or STOP: the user is at the
+  arm and does it faster.
 - The tests never reach hardware: they use python-can's virtual bus and `robotic_arm.fake` only (and, for the
   adapter's lock, a pseudo-terminal standing in for the CANable).
   `dashboard --fake --no-browser --port <n>` serves the page on simulated boards (to drive it with a headless
@@ -114,7 +129,13 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   unconfirmed
   (`cad/docs/open_issues.md`). A sign change renames every saved angle of that joint - home angle, limits, preset
   negated, the min and max swapped, and `urdf_direction` flipped (`urdf_offset_deg` stays) - so each keeps its place
-  on the arm and the Twin draws it where it was.
+  on the arm and the Twin draws it where it was. When the user says a joint is "flipped", ask what they see, in plain
+  words - "you press + on <joint>: the real joint turns __, the drawing turns __?" - and, apart from that, which way +
+  should turn the real joint: clockwise or counter-clockwise, seen from where (or let them watch + on
+  `dashboard --fake` from the branch before its pull request merges). Then: if the drawing turns against the real
+  joint, flip `urdf_direction` alone; if + turns the real joint the wrong way, the drawing with it, flip `sign` (the
+  rename above); if both, flip `sign` and keep `urdf_direction`'s old value. A wrong guess costs a restart and a full
+  re-homing.
 - Every MKS byte follows the manual V1.0.9, checked against it (never from memory); `tests/test_motor_driver.py`
   holds the manual's example frames. The boards run mixed firmware (V1.0.9, and V1.0.6 on shoulder_pitch and
   elbow_pitch: `cad/docs/open_issues.md`): a command or byte the version notes date goes in its docstring, and the
