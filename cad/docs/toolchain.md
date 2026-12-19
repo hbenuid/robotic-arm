@@ -251,6 +251,16 @@ templates, not models; `./cadtool gen` stops at the first model that fails). Run
   Copy the root entry's `version`, `installPath`, `gitCommitSha` and `lastUpdated` into it by hand (back the file up
   first); `claude plugin list` run from `cad/` then shows the new version for all three entries. `./cadtool doctor`
   reads every entry.
+- **The plugin at exactly the pin after upstream has released again**, when bumping again first (Pins) has to wait:
+  `claude plugin update` takes only the newest release, so land the pin's by hand. Upstream's `latest` branch holds one
+  commit per release, `text-to-cad <ver>` (its tags `v<ver>` are on `main`, another tree), and the marketplace clone is
+  shallow: clone `latest` into a scratch folder (`git clone --filter=blob:none --no-checkout --single-branch --branch
+  latest https://github.com/earthtojake/text-to-cad <dir>`), find the release (`git -C <dir> log --format=%H --grep
+  '^text-to-cad <pin>$'`), make the cache folder `~/.claude/plugins/cache/earthtojake/text-to-cad/<pin>` and
+  `git -C <dir> archive <sha> | tar -x -C` it - an installed copy file for file, but for its runtime marker `.in_use`. Then, `installed_plugins.json` backed up, set every entry's `version`, `installPath`, `gitCommitSha` and
+  `lastUpdated` with `jq` (rehearsed on a copy first), restart Claude Code and run `./cadtool doctor`
+  (`CAD_PLUGIN=<folder> ./cadtool doctor` checks a cache folder before the entries name it). A Claude session cannot
+  write under `~/.claude/plugins/` (auto mode refuses it as self-modification): hand the user the steps as one `!` line.
 - **A machine on cadgen 0.8 moves to cad (the pin) once, from a plain terminal with every Claude session closed**,
   not by "After a pull …": the plugin's 0.8 server outlives its session, and the pulled `cadtool` cannot reach a 0.8
   engine. Nothing of cad reads or moves 0.8's state or cache (from 0.11.12; the documents and Recents stay behind). In

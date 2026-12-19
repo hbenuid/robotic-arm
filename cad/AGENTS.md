@@ -130,7 +130,12 @@ Every command, its flags and what it prints: `./cadtool help` (for people: the `
 - **Belts**: every GT2 belt is a stock length (`lib/belts.py STANDARD_2GT_LENGTHS`: what the belts are bought as,
   never an odd length ordered on its own) and every belt gets a **tensioner** - an idler on its back taking up what the
   stock length has over its open loop (`idler_on_run()`), adjustable; so a belt joint's centre distance is a design
-  value, not the belt's. A belt still without its tensioner is a `docs/open_issues.md` row.
+  value, not the belt's. A belt still without its tensioner is a `docs/open_issues.md` row. An idler slot that runs
+  across the belt is **symmetrical** - what the word means when asked of a slot: mirrored about the belt's centre line,
+  so the idler takes either strand from outside the loop and goes in on its strand until the belt is tight, no end
+  stop, its flange `FAR_CLEAR` off the far strand at its deepest (`tests/base/test_yaw_idler.py`,
+  `tests/upper_arm/test_elbow_idler.py`, `tests/forearm/test_wrist_idler.py`); how far each end reaches past or short
+  of touching its strand is the part's own `slot_*`.
 - **Screws into printed parts**: a modelled screw's head sits flush in a closed round counterbore in the print, never
   standing proud and never in an open channel; where the print is too thin for the counterbore, offer moving the part
   to thicken it (with what that costs) before a pad. No screw is cut to length: every screw is a stock length that
