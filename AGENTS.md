@@ -65,6 +65,8 @@ at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both
 Worked on from a **Fedora Linux PC and an arm64 Mac**; git is the only sync channel, venvs / plugin / caches are
 per machine. In `cad/` no generated STEP is committed (its bytes differ per machine; each machine builds its
 own) — rules in `cad/AGENTS.md` "Two machines". Scripts must run on macOS's bash 3.2 without GNU coreutils.
+Don't bring the Mac up in answers - its state, what a change would mean there - unless the user asks or a command
+actually fails there: the two-machine rules are code rules, kept silently, not talking points (the user's call).
 
 ## The SolidWorks inputs are in the repo; the raw exports are not
 The CAD reads only committed inputs: `cad/reference/` (the renamed SolidWorks / CadQuery exports,

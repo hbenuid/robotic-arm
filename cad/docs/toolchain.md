@@ -106,6 +106,10 @@ from the repo root `claude plugin update text-to-cad@earthtojake --scope user` a
 (`~/.claude/plugins/installed_plugins.json` must show the new version for every entry (a session first started in
 `cad/` adds a third, which no `update` reaches: copy the new version into it by hand, Gotchas below); restart Claude
 Code), then `./cadtool doctor` must be clean. No `CAD_PLUGIN` in a shell profile (it overrides the plugin detection).
+A Claude session runs none of the plugin's steps: auto mode refuses `claude plugin` commands, edits of
+`~/.claude/settings.json` and writes under `~/.claude/plugins/` as self-modification, even when the user asks - hand
+the user the whole chain as one `!` line, then check its result (`installed_plugins.json`, `git checkout` the repo's
+two `.claude/settings.json` if an install reordered them, `./cadtool doctor`).
 
 ## Testing a bump (a branch never moves the machine)
 `./cadtool setup` on a bump's branch leaves the machine's server alone: a linked worktree only checks it, because `main`
@@ -259,8 +263,8 @@ templates, not models; `./cadtool gen` stops at the first model that fails). Run
   '^text-to-cad <pin>$'`), make the cache folder `~/.claude/plugins/cache/earthtojake/text-to-cad/<pin>` and
   `git -C <dir> archive <sha> | tar -x -C` it - an installed copy file for file, but for its runtime marker `.in_use`. Then, `installed_plugins.json` backed up, set every entry's `version`, `installPath`, `gitCommitSha` and
   `lastUpdated` with `jq` (rehearsed on a copy first), restart Claude Code and run `./cadtool doctor`
-  (`CAD_PLUGIN=<folder> ./cadtool doctor` checks a cache folder before the entries name it). A Claude session cannot
-  write under `~/.claude/plugins/` (auto mode refuses it as self-modification): hand the user the steps as one `!` line.
+  (`CAD_PLUGIN=<folder> ./cadtool doctor` checks a cache folder before the entries name it). From a Claude session,
+  the steps go to the user as one `!` line ("After a pull …").
 - **A machine on cadgen 0.8 moves to cad (the pin) once, from a plain terminal with every Claude session closed**,
   not by "After a pull …": the plugin's 0.8 server outlives its session, and the pulled `cadtool` cannot reach a 0.8
   engine. Nothing of cad reads or moves 0.8's state or cache (from 0.11.12; the documents and Recents stay behind). In
