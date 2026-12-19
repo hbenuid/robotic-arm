@@ -66,15 +66,15 @@ wheels = [
 
 [[package]]
 name = "cad"
-version = "0.11.22"
+version = "0.11.30"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "pillow" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/a9/9818cccb3c639c409b125ac67cf7826a50479f997b03203e6b28b4a032db/cad-0.11.22.tar.gz", hash = "sha256:18a925e8faa39e3ea50cadf71d117993a5658b279991632259dd1734acda8a0e", size = 5516854, upload-time = "2026-12-02T16:10:15.046Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/18/ccb0cf06aa9f2396671be1e31aae68fa1e929877a1eb19bddc7a72927472/cad-0.11.30.tar.gz", hash = "sha256:726713738daeecbdc5b80718f74ac6bf1f04ae02d8664e6fa387c32487621e54", size = 5673857, upload-time = "2026-12-15T17:31:07.211Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/16/bf3f14e3c681fbeb29c9b62571274fcea5c7f4a3fd43b7fdf23a5084666b/cad-0.11.22-py3-none-any.whl", hash = "sha256:d18bf05a3b54aace87cf9b095dd1d3e88b271cbf0a9789f27d828920f80b83fd", size = 5710478, upload-time = "2026-12-02T16:10:13.274Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/db/9a7b4b7988f2fccf1f1d2c882f2592eafd5eacceed210d09dbb6b60545f8/cad-0.11.30-py3-none-any.whl", hash = "sha256:04401267c93ca6827e4cedf71caa5f4e1c5b74fa9bcc6c5e0fc969e8a5d5cf9c", size = 5883954, upload-time = "2026-12-15T17:31:05.211Z" },
 ]
 
 [package.optional-dependencies]
@@ -865,7 +865,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "build123d", specifier = "==0.13.0" },
-    { name = "cad", extras = ["build123d"], specifier = "==0.11.22" },
+    { name = "cad", extras = ["build123d"], specifier = "==0.11.30" },
     { name = "cadquery-ocp-novtk", specifier = "==8.0.1.1.0" },
     { name = "coacd", specifier = ">=1.0.14" },
     { name = "numpy", specifier = ">=2.4.6" },

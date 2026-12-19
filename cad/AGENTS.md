@@ -253,6 +253,9 @@ machines"; CI is the third machine: root `AGENTS.md` "CI").
   are one product, `yaw_idler_screw:base_yaw`); each instance keeps its own name. Read a STEP's tree with
   `cad.step.read` (or `./cadtool inspect`), which gives the instance names - build123d's `import_step` gives the
   product's.
+- A part whose result sits at the origin is ONE STEP product named after it, its occurrence path `<name>`
+  (`j1_coupler`); a result that carries a placement of its own is held in a product of that name, its path
+  `<name>/<name>` (`base_tower`). `./cadtool inspect` lists a file's paths; a ref `<name>/face N` resolves in both.
 - `./cadtool snapshot` fits every view to its model: the `--camera` JSON's `orthographicHalfHeight` is ignored, whatever
   `--help` says. To render versions at one scale, draw one with `--json`, take the camera it settled on from its report
   (`settledCamera`) and draw each version as a job with that `camera` and `"output": {"tightFrame": false}` - drawn
