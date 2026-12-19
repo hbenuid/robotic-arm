@@ -207,11 +207,20 @@ the branch only on an explicit go. Renders at one scale: Gotchas (`snapshot` fit
   the repo): a plan whose first step is "build the preview" is not one to ask approval for. A decision that changes
   after that - another option, a round of feedback, even after "start the branch" - gets its own render before the
   repo is touched. What moves (a sensor and its magnet, a bracket on a turning link) gets a posable model with joint
-  sliders: `robot/AGENTS.md` "A posable preview".
+  sliders: `robot/AGENTS.md` "A posable preview". Where plan mode blocks building or publishing the page, say so
+  plainly and ask the user to leave it (Shift+Tab); never call ExitPlanMode to get there.
 - **Change only what was asked.** Every other dimension stays at the branch's value: an option shown beside an earlier
   round is not carried into the next one. When the asked-for shape clashes with another part, build it anyway, render
   the clash with its numbers (the overlap, the motion it blocks) and ask how to resolve it - a feature a constraint
-  forces, added without showing the constraint, reads as a design choice the user never made.
+  forces, added without showing the constraint, reads as a design choice the user never made. A change asked of one
+  robot link stays inside that link: when a constraint forces something to move, look for the compensation in that
+  link first and say plainly what it alone cannot give; a fix that reaches another link (its inset, its flange and
+  bolts) is one more option beside it, with its cost, never folded into the main pick.
+- **The gripper stays in line with the base** (the user's requirement): at the home pose the gripper's roll axis R′
+  lies in the plane of the base_yaw axis, as `ELBOW_INSET` and `PITCH_INSET` place it (`docs/forearm_roll.md` §1,
+  `docs/wrist_roll.md` §5). An option that moves R′ along the pitch axes (wrist_link's `axis_h`, the wrist's or the
+  forearm's inset) shows the compensation that brings it back, and its cost, before asking - measured on the
+  gripper's own parts in the arm, not on drawn axis rods.
 
 ## Two machines (Fedora Linux PC + arm64 Mac)
 Push before leaving a machine, pull on arrival — git is the only sync channel (root `AGENTS.md` "Two development

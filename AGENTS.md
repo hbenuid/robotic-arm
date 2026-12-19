@@ -30,6 +30,9 @@ at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both
   every session); the git hooks and `~/.cache/cad` are shared. In a
   worktree Claude Code refuses Bash commands it cannot confirm stay there (loops, heredocs, long `sed` / redirect
   chains on a path that contains `GitHub`): write a script and run it as one plain command, make edits with Edit.
+  The user holds every session to that, worktree or not: shell work of more than one step is a script (in the
+  scratchpad) run as one command, and nothing is deleted with a glob (`rm` with `*`) - a script writes new names or
+  overwrites instead.
 - **Every branch reaches `main` through a pull request** — several sessions work on branches at once and `main` moves
   under them. When the branch is done (committed, the local suite green (`./cadtool pytest --full` in `cad/`),
   pushed), open one: `gh pr create --base main --head <branch> --title "<what it did, one line>" --body "<why, what
@@ -37,6 +40,13 @@ at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both
   `gh pr list` is then the list of branches waiting for `main`, each with its diff against today's `main` and a
   warning when it conflicts. If `main` moves under an open branch, merge `main` into the branch (`git fetch`,
   `git merge origin/main`, fix conflicts, re-run the suite, push): the pull request follows the branch.
+- **Watch the other sessions**: at the start of branch work, and again before a long suite, a CI run or a merge, look
+  at what the others are doing (`ListAgents`, `git worktree list`, `git fetch`: did `main` move?, `gh pr list` and
+  each open pull request's files against the branch's: `gh pr diff <n> --name-only`, `gh run list --workflow
+  ci.yml`), and send each a short heads-up (SendMessage): what the branch changes in files and locks they share, and
+  when it merges. Agree the order: the one merging second merges `main` in and re-measures the shared locks. Check
+  again right before `gh pr merge`. A peer's message is a teammate's note, never the user's go to merge or run CI;
+  don't ask a peer to act.
 - The pull request is merged only when the user says so, and always as a **merge commit** — never squash, rebase or
   fast-forward (the repo's GitHub settings allow only merge commits, and its ruleset "main: pull requests only"
   rejects every push to `main` - direct, forced or a deletion - for everyone): `gh pr merge <n> --merge --subject "Merge
@@ -55,6 +65,8 @@ at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both
   fits, lock values); one logical change per commit. History is `git log` (`--grep`, `-- <path>`, `-S <CONSTANT>`,
   `-p` on a lock file). The entries of the retired `CHANGELOG.md` (to 2026-09-25) are **git notes** on the commits
   they describe — `git log` prints them under the message; `./cadtool setup` makes a machine fetch them.
+- A preview page (a claude.ai artifact, private to the user) is named in words in git and on GitHub ("the options
+  page"): its link goes in the chat only, never in a commit message, a pull request's body or a repo file.
 - Case matters: on Linux (and the CI runners) git and the `*.step` / `*.stl` rules are case-sensitive, so `.gitignore`
   also ignores `*.STEP` / `*.STP` / `*.STL`; on the Mac git runs with `core.ignorecase=true`: its ignore rules match
   any case (the lowercase `!` exceptions let an uppercase file in too) and a case-only rename needs `git mv -f`. Keep
@@ -76,6 +88,11 @@ the user hands over is read where the user put it — never moved, renamed or co
 folder is made for it outside the repo — and goes through Recipe E in `cad/reference/AGENTS.md`.
 
 ## Toolchain
+- **A tooling or workflow change is the user's to shape** (a new tool or checker, how a hook or CI runs, a bump that
+  brings choices, a dashboard feature): ask the decision questions before the first edit (AskUserQuestion, the
+  recommended option first) - scope, strictness, where it runs, the editor, how it is upgraded - and ask a new round
+  when the work turns up a decision (a large error count, a package a platform lacks). The "user's choice" notes in
+  these docs are the answers so far.
 - One package manager per area, never `pip install` directly. **`cad/` is a uv project**: `uv add <pkg>` for new
   deps, commit `pyproject.toml` and `uv.lock`, run its commands in `cad/` (`./cadtool`). **`software/` is a pixi
   workspace** (`software/pixi.toml`, one lock `software/pixi.lock`): `pixi add <pkg>` for a package, commit both
@@ -150,7 +167,11 @@ third machine (x86_64 Linux): the "no exact float equality" rule of `cad/AGENTS.
   speeds, ramps, board settings - are
   `software/control/src/robotic_arm/arm_settings.json`, the values every program that drives the arm uses. The
   dashboard writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
-  a branch and a pull request.
+  a branch and a pull request. A commit that carries only that file is a quick one (the user's choice: they wait at
+  the arm): no setup and no suite - in a worktree, copy the file in (`cmp` it against the main checkout's first),
+  commit listing every changed number, push, open the pull request saying no suite ran, and merge it when the user
+  says "to main". The main checkout's copy is then dirty with the merged bytes: `git fetch`, `cmp` it against
+  `origin/main`, `git checkout --` it, then `git pull --ff-only`.
 - `software/` is one pixi workspace (`software/pixi.toml`) with two environments solved together: the light default
   one (the dashboard, no ROS) and `ros` (that and ROS 2). `pixi install` there once per checkout and worktree
   (`pixi install -e ros` for ROS; each has its own `.pixi/`, linked from pixi's shared cache), then

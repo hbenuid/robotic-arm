@@ -178,7 +178,10 @@ generated from the label:
 - **Fit gauges** — before the first parts: `./cadtool python tools/export_gauges.py` writes the test prints of every fit
   where a bought part meets a printed one (`print/gauges/`, one STEP per plate; `lib/gauges`); the step that fits is the
   constant's value. A gauge prints at the layer height of the parts it tests - a fit printed on its side, whose parts
-  print at both, at each. A part that adds a fit adds its `Use` to `lib/gauges/fits.py`.
+  print at both, at each. A part that adds a fit adds its `Use` to `lib/gauges/fits.py`. A new test plate made for the
+  user is minimal and quick to print: few sizes, short pieces, nothing that tests nothing (no holes copied into a
+  journal plug). Ask its scope first (which fits, how many sizes, what to drop), offer extras as options, and when it
+  is written show its STEP in the file browser (`open -R <file.step>` on macOS).
 - **Printability** — before a printed part's first print, and after its geometry changes: `./cadtool cad step dfm
   print/<name>.step --process printing --angle-limit 45` (wall thickness, overhang area, support volume, and what a
   mesh check cannot judge: pins, embossed details, rounded edges on the plate, each finding's face named by its ref;
