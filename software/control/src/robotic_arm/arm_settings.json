@@ -1,5 +1,5 @@
 {
-  "about": "The arm's saved settings, which every program that drives the arm uses: robotic_arm/settings.py says what each field means. The dashboard writes this file (Min / Max here at once, the rest with Save); commit it through a branch and a pull request.",
+  "about": "The arm's saved settings, which every program that drives the arm uses: robotic_arm/settings.py says what each field means. The pendant writes this file (Min / Max here at once, the rest with Save); commit it through a branch and a pull request.",
   "joints": {
     "base_yaw": {
       "min_deg": -179.83,

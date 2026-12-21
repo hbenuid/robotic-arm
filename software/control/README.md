@@ -1,6 +1,6 @@
 # software/control — the arm's motor control
 
-`robotic_arm`, a Python package that drives the arm's MKS SERVO42D boards over CAN, plus its dashboard. It works through
+`robotic_arm`, a Python package that drives the arm's MKS SERVO42D boards over CAN, plus its pendant. It works through
 a CANable (slcan firmware: any OS; candleLight firmware: socketcan on Linux) or python-can's virtual bus for tests.
 It runs in `software/`'s pixi workspace (`../pixi.toml`) and never depends on the CAD
 ([`cad/`](../../cad/README.md)). Other projects install it as a package (`uv add --editable <path>/software/control`;
@@ -31,7 +31,7 @@ pixi install
 ```
 
 `pixi install` creates `software/.pixi/` with Python, `python-can`, `pyserial`, the package (editable: an edit is
-live at once) and the development tools, as `software/pixi.lock` pins them, and registers the `dashboard` command.
+live at once) and the development tools, as `software/pixi.lock` pins them, and registers the `pendant` command.
 `pixi run …` works from any folder under `software/`, and installs first if anything changed.
 
 ## Configure the boards and the joint table
@@ -51,10 +51,13 @@ one new board on the bus at a time: they all ship as id 1.
   from the motor's shaft end** (`cad/lib/params.py JOINT_DIRECTION`); `sign` says which way that board's encoder
   counts as it does: +1 up, -1 down. base_yaw's, forearm_roll's and wrist_roll's homes sit near their + ends
   (170.45, 162.5, 165), the others' near their - ends.
-- `CAN_INTERFACE`, `CAN_BITRATE`: the dashboard's defaults. It finds the CANable's serial port itself.
+- `CAN_INTERFACE`, `CAN_BITRATE`: the pendant's defaults. It finds the CANable's serial port itself.
 - `DEFAULT_ACC`, `REPLY_TIMEOUT_S`, `ENCODER_COUNTS_PER_REV`: usually left alone.
 
-## Run: the dashboard
+## Run: the pendant
+
+Named after an industrial arm's teach pendant, the screen the arm is homed, jogged, set up and tested from. Planned
+motion is ROS's ([`../ros/README.md`](../ros/README.md)), and one program holds the CANable at a time.
 
 A page in your browser for driving and testing the boards on the bus, served from your own machine. It starts with
 `--joint`'s board and adds every other board whose CAN id is a joint's in `config.JOINTS`, at the start and, as
@@ -70,21 +73,21 @@ arrive together, each with its own smoothing; if one move is refused, nothing mo
 
 ```
 cd software
-pixi run dashboard                                    # finds the CANable (slcan), opens http://127.0.0.1:8765/
-pixi run dashboard --joint elbow_pitch                # the joint to start on (the page can change it)
-pixi run dashboard --channel /dev/cu.usbmodem…        # a port of your choice (Linux /dev/ttyACM0)
-pixi run dashboard --interface socketcan --channel can0   # candleLight firmware (Linux; `ip link` sets the bitrate)
-pixi run dashboard --fake                             # simulated boards that move in time, no hardware
+pixi run pendant                                      # finds the CANable (slcan), opens http://127.0.0.1:8765/
+pixi run pendant --joint elbow_pitch                # the joint to start on (the page can change it)
+pixi run pendant --channel /dev/cu.usbmodem…        # a port of your choice (Linux /dev/ttyACM0)
+pixi run pendant --interface socketcan --channel can0   # candleLight firmware (Linux; `ip link` sets the bitrate)
+pixi run pendant --fake                             # simulated boards that move in time, no hardware
 ```
 
-One program drives the CANable (slcan) at a time: the dashboard takes it as it starts and lets it go when it ends. A
-second program - ROS, another dashboard - is refused with "the CAN adapter … is in use by another program", as the
-dashboard is while ROS has it. Close the one, then start the other.
+One program drives the CANable (slcan) at a time: the pendant takes it as it starts and lets it go when it ends. A
+second program - ROS, another pendant - is refused with "the CAN adapter … is in use by another program", as the
+pendant is while ROS has it. Close the one, then start the other.
 
 The page's middle is the arm in 3D (**the Twin**, below). The **Motor** tab, the first on the right and the one the
 page opens on, shows the active board's readouts live (position, speed, status, enable, stall, the home switch on
 IN_1, voltage, current, angle error), with position and speed graphed; the Advanced tab logs every CAN frame. A link
-opens the page on another tab (http://127.0.0.1:8765/#homing, `#tests` ...). From the dashboard you can:
+opens the page on another tab (http://127.0.0.1:8765/#homing, `#tests` ...). From the pendant you can:
 
 - home any joint and watch every joint's home sensor (the **Homing** tab). Each joint's − / + buttons centre-home
   it (below), turning toward that side to find its switch: the first click arms the button for 3 s, the second
@@ -114,11 +117,11 @@ opens the page on another tab (http://127.0.0.1:8765/#homing, `#tests` ...). Fro
 - keep the arm's settings (Setup → Arm settings): each joint's Speed limit, Speed, board ramp, S-curve and board
   settings, saved for every program that drives the arm (below);
 - experiment with smoothness (Smoothing in the left panel, the Tuning tab): the board's own straight ramp, or an
-  S-curve the dashboard shapes by streaming speed updates to the board (curve linear / smoothstep / sine / quintic,
+  S-curve the pendant shapes by streaming speed updates to the board (curve linear / smoothstep / sine / quintic,
   ease time, updates per second, how hard the board follows), with Snappy / Balanced / Smooth presets; the board's
   work mode, microsteps, interpolation, current and holding current; its PID gains (firmware V1.0.8+); the graph's
   speed from the encoder or the board, the commanded speed over it, and 20 / 10 / 5 ms sampling;
-- home it (Setup → Homing). **Centre of the switch**, the default: the dashboard turns toward the switch (Find
+- home it (Setup → Homing). **Centre of the switch**, the default: the pendant turns toward the switch (Find
   °/s; Toward starts at the end the joint's home is near), backs off, passes slowly through it one way and back (Measure °/s, IN_1 read every 10 ms) and sets the
   joint's home angle (its saved one, 0 until one is saved) at the middle of the four places it turned on and off, then
   moves there. Each edge alone shifts
@@ -146,7 +149,7 @@ means). For each joint: its position limits (any angle, set on the arm; a side n
 `config.JOINTS` cap nothing), its preset (where it goes after homing, inside those limits; written only once set), its
 home angle (the angle homing gives its switch: 0 until one is saved; written only once set), its Speed limit, its Speed (what a move given none goes at), its board ramp and S-curve, and the board settings its
 board should have (work mode, working current, microsteps, holding current). The package's `Arm` checks every move
-against them (`docs/architecture.md`), and the dashboard starts each joint there. On the page:
+against them (`docs/architecture.md`), and the pendant starts each joint there. On the page:
 
 - the limits save at once: home the joint (or set where it is), jog it to where a limit should be and press Here - or
   type an angle - and that side is written to the file. × clears a side (open), so a jog can run past the old one to
@@ -168,9 +171,9 @@ against them (`docs/architecture.md`), and the dashboard starts each joint there
   that click. A board's settings are read 10 s after it comes on (first seen, or back after its power was off): just
   after power-on every board reads back a working current of 160 mA, its own only seconds later.
 
-The file changes in the checkout the dashboard runs from; the block then says "Saved, not committed yet" until the
+The file changes in the checkout the pendant runs from; the block then says "Saved, not committed yet" until the
 change is committed, on a branch through a pull request like any other. `--fake` reads the file and writes nothing
-(its Save keeps the values for that run). A missing or broken file stops the dashboard with what is wrong: it does not
+(its Save keeps the values for that run). A missing or broken file stops the pendant with what is wrong: it does not
 drive the arm without its limits.
 
 **Speed limit** (the Setup tab), one per motor and mode. The page sets joint mode's up to the motor's 1000 RPM
@@ -178,8 +181,8 @@ through the joint's gearing (wrist roll 3000 °/s, elbow 266 °/s), and bench mo
 ceiling of both because the MKS manual rules out stopping dead above it, and STOP always stops dead. Joint mode's
 starts at the joint's saved one (the arm's settings, above); `--max-joint-speed` starts every joint's at the speed you
 give. Bench mode is a motor alone, not the arm, so its speed limit and Speed (RPM) stay this machine's: saved as you
-apply them (`~/.config/robotic-arm/dashboard.json`, `%APPDATA%\robotic-arm\` on Windows; `--fake` keeps its own
-`dashboard-fake.json`), 60 RPM with none saved.
+apply them (`~/.config/robotic-arm/pendant.json`, `%APPDATA%\robotic-arm\` on Windows; `--fake` keeps its own
+`pendant-fake.json`), 60 RPM with none saved.
 
 **Speed and smoothing are each joint's own**, and nothing carries over from one joint to another: the Speed box
 (Motion; one per mode, never above the limit) and the smoothing (the board ramp, or the S-curve and its settings in
@@ -197,25 +200,25 @@ of its zero (±8,388,607 counts; at 1000 RPM, 31 s of turning). At its end the p
 
 **Set zero when a board comes on**: after power-up a board's targets count from where it switched on, while its
 encoder reads the magnet's own angle, so every move would land that far off until Set zero or homing (base_yaw:
-1551 counts). So when a board comes on - the dashboard starts, or it answers again after a silence - the dashboard
+1551 counts). So when a board comes on - the pendant starts, or it answers again after a silence - the pendant
 presses Set zero for it once it reports stopped, and refuses moves until then. A board just powered may answer it
-late (the shoulder and elbow boards: 1.4-1.8 s), so the dashboard keeps trying for up to 10 s, and a late answer
+late (the shoulder and elbow boards: 1.4-1.8 s), so the pendant keeps trying for up to 10 s, and a late answer
 counts; if none comes, moves stay refused until you press Set zero. The Set zero button stays for any other time.
 
-**Your homing is kept between programs**: the dashboard keeps a homing record (`homing.json` in this machine's
+**Your homing is kept between programs**: the pendant keeps a homing record (`homing.json` in this machine's
 settings folder: `~/.config/robotic-arm/`, `%APPDATA%\robotic-arm` on Windows) - the joints you homed, where each
-switch sits on its encoder, and where each encoder was when the dashboard closed. When the dashboard starts again, a
+switch sits on its encoder, and where each encoder was when the pendant closed. When the pendant starts again, a
 joint whose encoder still reads where it was left (the boards stayed powered and nothing zeroed them) keeps your
 homing instead of being zeroed, and the page says so; any other joint is zeroed as above and needs homing again.
 Only a homing run counts (a reference typed in by hand does not), and only you start one, here. Another program
 moves the arm only through `robotic_arm.Arm`, which refuses every move until all six joints are homed this way
 (`Arm.check_homing`, below) and never sends homing, Set zero, calibration or a restart.
 
-**Live joint angles for another program**: while the dashboard runs, it sends every joint's angle 20 times a second
+**Live joint angles for another program**: while the pendant runs, it sends every joint's angle 20 times a second
 to UDP port 8766 on this computer (`--angles-port` picks another, 0 none) - for a program that watches the arm while
 you drive it here, such as the EC518 project's OptiTrack viewer. Each message is JSON: each joint's angle as the page
 shows it, that angle in the CAD's terms (mapped by `urdf_offset_deg` / `urdf_direction`), the time of the encoder
-reading behind it (`time.time_ns()`'s clock) and whether the joint is homed; `dashboard/share.py` has the format. It
+reading behind it (`time.time_ns()`'s clock) and whether the joint is homed; `pendant/share.py` has the format. It
 only goes out: nothing comes back through it, so it cannot move anything, and it does not count as the page, so
 closing the page still stops the arm.
 
@@ -238,7 +241,7 @@ for its name and link, and untick **tracker balls** to hide them.
 **Safety**: STOP (the button, Esc, or Space outside a text box) sends F7 and an immediate F5 stop. These go ahead of
 anything else queued. A jog stops when you let go: the page repeats it every 0.1 s, and the server stops the motor 0.4 s
 after the last one. A jog aims at most 2 s of travel ahead (never past a limit), and its keep-alives move that target
-on, so a crashed dashboard leaves at most that much travel. Every ramped stop is checked: a board still running 0.5 s
+on, so a crashed pendant leaves at most that much travel. Every ramped stop is checked: a board still running 0.5 s
 after its ramp should have ended gets STOP (the arm's V1.0.6 elbow board sometimes answers a ramped stop and runs on
 slowly), and an S-curve move or jog ends with the immediate stop, from its crawl. Any motion or test stops if the page
 goes quiet for 2 s (tab closed, laptop asleep). The constant-speed run is bench mode's only, and it stops at a limit.
@@ -257,7 +260,7 @@ box refuses the commands that move the motor, and the factory reset: its button 
 Advanced tab. Ctrl+C in the terminal, or killing the process (SIGTERM, SIGHUP), stops a moving motor and quits.
 Disabling a motor frees its joint: support the arm first.
 If the CAN adapter drops off (unplugged, a USB reset), the page says so (red under the board's name, and a notice),
-nothing queued then goes out later, and the dashboard reopens the adapter by itself every second until it is back.
+nothing queued then goes out later, and the pendant reopens the adapter by itself every second until it is back.
 Until then nothing reaches the boards, not even STOP: a moving motor finishes its move, a jog its 2 s lead, and a
 speed run goes on until you cut the motor power.
 
@@ -273,7 +276,7 @@ src/robotic_arm/
   arm.py                       layer 4: every board - send all, collect, e-stop all, checked moves
   kinematics.py                the arm's model, read from cad/robot/arm.urdf; forward kinematics
   fake.py                      simulated boards on the virtual bus
-  dashboard/                   the dashboard (`dashboard`): every board on the bus, in the browser
+  pendant/                     the pendant (`pendant`): every board on the bus, in the browser
     bus.py                       the one thread on the CAN bus: queue, polls, replies, log
     bench.py                     one motor: units, limits, the safety rules
     rig.py                       every motor on the page: the active one, STOP all, moves together

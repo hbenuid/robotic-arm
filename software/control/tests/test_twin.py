@@ -1,4 +1,4 @@
-"""The arm's model from cad/robot/arm.urdf (kinematics.py) and the dashboard's Twin (dashboard/twin.py, the
+"""The arm's model from cad/robot/arm.urdf (kinematics.py) and the pendant's Twin (pendant/twin.py, the
 bench's twin view, the server's routes). On the simulated boards only."""
 
 from __future__ import annotations
@@ -15,18 +15,18 @@ import pytest
 
 from robotic_arm import config, kinematics, settings
 from robotic_arm.can_interface import CANInterface
-from robotic_arm.dashboard import server, twin
-from robotic_arm.dashboard.bench import Bench
-from robotic_arm.dashboard.rig import Rig
-from robotic_arm.dashboard.saved import ArmSettingsFile
 from robotic_arm.fake import FakeBoards
+from robotic_arm.pendant import server, twin
+from robotic_arm.pendant.bench import Bench
+from robotic_arm.pendant.rig import Rig
+from robotic_arm.pendant.saved import ArmSettingsFile
 from robotic_arm.settings import JointSettings
 
 ELBOW = 3
 
 
 def wait_until(pred: Callable[[], object], timeout: float = 3.0, page: Rig | None = None) -> None:
-    """`page`: touch it meanwhile, as the page's polls do (past 2 s of silence the dashboard stops every motor)."""
+    """`page`: touch it meanwhile, as the page's polls do (past 2 s of silence the pendant stops every motor)."""
     deadline = time.monotonic() + timeout
     while not pred():
         if time.monotonic() > deadline:
@@ -270,7 +270,7 @@ def test_the_measured_mapping_draws_the_arms_preset_pose_and_turns_each_joint_it
     assert near(axis("forearm_link", 2), (0.0, 0.0, 1.0), 1e-3)      # along the forearm: straight up
     assert near(axis("wrist_roll_link", 2), (0.0, 0.0, 1.0), 1e-3)   # toward the tool: straight up
 
-    def after(joint: str, link: str) -> tuple[float, ...]:   # `link`'s place with `joint` at +10 on the dashboard
+    def after(joint: str, link: str) -> tuple[float, ...]:   # `link`'s place with `joint` at +10 on the pendant
         cards = [{"joint": joint, "twin": {"deg": 10.0, "target_deg": None}}]
         return kinematics.position(model, twin.urdf_angles(cards, MEASURED_ARM), link)
 
@@ -314,13 +314,13 @@ def test_the_server_serves_the_twin_its_model_and_only_the_models_meshes(rig, mo
 
         status, page, _ = get("/")
         assert b'id="twin-view"' in page and b'<script src="/twin.js" type="module">' in page
-        token = page.decode().split('name="dashboard-token" content="')[1].split('"')[0]
+        token = page.decode().split('name="pendant-token" content="')[1].split('"')[0]
         for path in ("/twin.js", "/vendor/three/three.module.js", "/vendor/three/three.core.js",
                      "/vendor/three/orbit_controls.js", "/vendor/three/stl_loader.js"):
             status, body, ctype = get(path)
             assert status == 200 and ctype.startswith("text/javascript") and body, path
         assert get("/api/twin")[0] == 403                                   # the model is an API call: the token
-        status, body, _ = get("/api/twin", {"X-Dashboard-Token": token})
+        status, body, _ = get("/api/twin", {"X-Pendant-Token": token})
         assert status == 200 and json.loads(body)["ok"] is True
         status, body, ctype = get("/mesh/wrist_roll_link.stl")
         assert (status, ctype) == (200, "model/stl") and body == model.meshes()["wrist_roll_link.stl"].read_bytes()

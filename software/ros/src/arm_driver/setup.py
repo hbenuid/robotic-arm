@@ -14,7 +14,7 @@ setup(
     zip_safe=True,
     maintainer="hbenuid",
     maintainer_email="202489025+hbenuid@users.noreply.github.com",
-    description="The arm's ROS nodes on robotic_arm: the mirror of the dashboard's live angles, the planning scene, "
+    description="The arm's ROS nodes on robotic_arm: the mirror of the pendant's live angles, the planning scene, "
                 "the MuJoCo sim's window, the real arm's STOP window and its numbers, the fake CANable",
     license="none",
     entry_points={"console_scripts": [f"mirror = {PACKAGE}.mirror:main", f"scene = {PACKAGE}.scene:main",

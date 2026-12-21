@@ -5,19 +5,19 @@
     hardware:=sim    the arm in MuJoCo, arm_mujoco's MuJoCoSystem (step 4.3): physics in real time, and
                      MuJoCo's window (arm_driver's viewer) drawing it
     hardware:=real   the real arm, arm_hardware's MksServoSystem (step 4.5), its boards on the CANable at port:=,
-                     with the STOP window; homed by the user in the dashboard first (the homing record, homing_record:=
+                     with the STOP window; homed by the user in the pendant first (the homing record, homing_record:=
                      - this machine's by default) - today only on the fake CANable (`pixi run drive-fake`)
 
 Either way: robot_state_publisher, move_group with pick_ik and the saved limits, speeds and ramps, the table in the
 planning scene, and RViz's MotionPlanning panel - drag the gripper, Plan, Execute. The robot description is
 arm_description's arm.urdf.xacro with the switch passed on: its ros2_control block names the hardware's plugin, which
 ros2_control's controller manager runs behind the stock joint trajectory controller - every hardware the same way. No
-real arm, no dashboard: the mock, echo and sim reach no board. Closing RViz - or MuJoCo's window, or the STOP window -
+real arm, no pendant: the mock, echo and sim reach no board. Closing RViz - or MuJoCo's window, or the STOP window -
 ends it all.
 
 hardware:=real, as it starts: arm_driver's real_arm.py turns the arm's saved settings and the homing record into each
 joint's numbers for the plugin (refusing an arm the record does not cover), and when ros2_control's node has ended,
-puts the encoders' last readings the plugin wrote back into the record - so the dashboard started next keeps the homing.
+puts the encoders' last readings the plugin wrote back into the record - so the pendant started next keeps the homing.
 
     pixi run moveit-fake  |  pixi run moveit-echo  |  pixi run sim  |  pixi run drive-fake    (build first)
     ros2 launch arm_bringup moveit.launch.py hardware:=sim rviz:=false viewer:=false       (headless: the test's way)
@@ -161,7 +161,7 @@ def generate_launch_description() -> LaunchDescription:
                               description="hardware:=real only: the CAN adapter's serial port"),
         DeclareLaunchArgument("homing_record", default_value="",
                               description="hardware:=real only: the homing record (default: this machine's, the "
-                                          "dashboard's)"),
+                                          "pendant's)"),
         DeclareLaunchArgument("stop_window", default_value="true",
                               description="hardware:=real only: the STOP window (false: none - tests only)"),
         OpaqueFunction(function=nodes),

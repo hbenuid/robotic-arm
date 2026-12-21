@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # --- CAN bus --------------------------------------------------------------------------------------------------------
-# The dashboard's defaults (it finds the CANable's serial port itself, or takes --channel). The package itself takes
+# The pendant's defaults (it finds the CANable's serial port itself, or takes --channel). The package itself takes
 # the channel and the python-can interface as parameters: "slcan" (a CANable with slcan firmware, a serial port) or
 # "socketcan" (candleLight firmware on Linux, the bitrate set by `ip link`, not here).
 CAN_INTERFACE = "slcan"
@@ -37,9 +37,9 @@ class JointConfig:
     sign: +1 when the board's encoder counts up as the joint turns positive, -1 when it counts down. A joint's positive
     (the URDF's direction) is its motor turning clockwise seen from the motor's shaft end (cad/lib/params.py
     JOINT_DIRECTION). Measured on base_yaw (-1). forearm_roll, wrist_pitch and wrist_roll are -1 by the user's call on
-    the arm: under +1 the dashboard's + jog turned each the other way to the + they use, which need not be the URDF's
+    the arm: under +1 the pendant's + jog turned each the other way to the + they use, which need not be the URDF's
     (the saved urdf_direction maps it for the Twin). Unconfirmed on the others: +1 until measured on the arm (the
-    dashboard's Direction check).
+    pendant's Direction check).
     limits_deg: the CAD's limits (the URDF's), kept here for cad/tests/test_robot.py. They cap no move: the arm's
     limits are its saved settings (settings.py), set on the real arm - the user's choice.
     home_deg: the CAD's angle for where the joint's home magnet stands over the sensor's chip - the middle of the

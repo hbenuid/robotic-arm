@@ -1,4 +1,4 @@
-"""The live joint angles for another program (dashboard/share.py): a one-way UDP stream that never counts as the page.
+"""The live joint angles for another program (pendant/share.py): a one-way UDP stream that never counts as the page.
 On the simulated boards only."""
 
 from __future__ import annotations
@@ -14,10 +14,10 @@ import pytest
 
 from robotic_arm import settings
 from robotic_arm.can_interface import CANInterface
-from robotic_arm.dashboard import server, share
-from robotic_arm.dashboard.rig import Rig
-from robotic_arm.dashboard.saved import ArmSettingsFile
 from robotic_arm.fake import FakeBoards
+from robotic_arm.pendant import server, share
+from robotic_arm.pendant.rig import Rig
+from robotic_arm.pendant.saved import ArmSettingsFile
 
 ELBOW = 3
 

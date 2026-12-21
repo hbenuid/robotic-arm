@@ -1,5 +1,5 @@
 """The mirror node itself, in this process: a datagram in on its UDP port, a JointState out. On a ROS domain and a
-port of the test's own, so a mirror or a dashboard running on this machine neither hears it nor is heard; the jaws
+port of the test's own, so a mirror or a pendant running on this machine neither hears it nor is heard; the jaws
 and the home pose from the repo's URDF / SRDF and default settings, never the arm's saved file."""
 
 from __future__ import annotations

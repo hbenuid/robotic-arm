@@ -2,7 +2,7 @@
 user's choice, software/ros/plan.md step 4.5: Python prepares, C++ drives).
 
 Before ROS drives the arm, `joint_numbers` turns the arm's saved settings (arm_settings.json) and the homing record
-the dashboard writes into what arm_hardware's MksServoSystem takes for each arm joint in its ros2_control block: its
+the pendant writes into what arm_hardware's MksServoSystem takes for each arm joint in its ros2_control block: its
 board, the straight line from its URDF angle to board counts, the reading its homing expects, its top speed and its
 ramp. It refuses an arm the record does not cover - a joint not homed, or homed on another board or with another sign
 - as robotic_arm's Arm.check_homing does; the plugin then checks every encoder against the reading the record
@@ -10,7 +10,7 @@ expects, within robotic_arm.homing.MATCH_COUNTS, before anything moves. The reco
 the C++ reads none of it.
 
 When ROS ends, `write_back` puts the encoders' last readings into the homing record - the plugin's last_counts_file,
-written only by a plugin that held the adapter throughout - so the dashboard started next finds the homing still
+written only by a plugin that held the adapter throughout - so the pendant started next finds the homing still
 holds. A plugin that ended without writing it (a crash) leaves the record's readings as they were: the next check
 then fails if the arm moved since, and the user homes again (robotic_arm.homing's rules).
 """
@@ -33,7 +33,7 @@ HEARTBEAT_MS = 250   # the boards stop by themselves after this long with no fra
 
 
 class NotHomed(ValueError):
-    """The homing record does not cover the arm: the user homes it in the dashboard."""
+    """The homing record does not cover the arm: the user homes it in the pendant."""
 
 
 def counts_per_deg(joint: JointConfig) -> float:
@@ -76,7 +76,7 @@ def joint_numbers(settings: ArmSettings, record: Mapping[str, homing.Homed],
             continue
         out[joint.name] = numbers(joint, settings.joint(joint.name), entry)
     if problems:
-        raise NotHomed("the arm is not homed - home it in the dashboard (" + "; ".join(problems) + ")")
+        raise NotHomed("the arm is not homed - home it in the pendant (" + "; ".join(problems) + ")")
     return out
 
 

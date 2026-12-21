@@ -1,4 +1,4 @@
-"""angles.py: the dashboard's angle stream as joint positions - plain Python, no ROS."""
+"""angles.py: the pendant's angle stream as joint positions - plain Python, no ROS."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 from arm_driver import angles
 from robotic_arm import kinematics, settings
-from robotic_arm.dashboard import share
+from robotic_arm.pendant import share
 
 SRDF = kinematics.URDF.with_suffix(".srdf")
 
@@ -28,7 +28,7 @@ def mirror():
     return angles.Mirror(urdf_deg=dict.fromkeys(angles.ARM_JOINTS, 0.0), jaws={"jaw_a": 0.01, "jaw_b": -0.01})
 
 
-def test_the_stream_is_the_dashboards():
+def test_the_stream_is_the_pendants():
     assert angles.STREAM_VERSION == share.VERSION
     assert angles.STREAM_PORT == share.DEFAULT_PORT
 
@@ -89,7 +89,7 @@ def test_a_joint_with_no_reading_or_off_the_page_keeps_its_last_angle():
     warning = m.take(gone)
     assert m.urdf_deg["forearm_roll"] == 25.0 and m.urdf_deg["base_yaw"] == 3.0
     assert warning is not None and "forearm_roll: no reading" in warning
-    assert "base_yaw: not on the dashboard's page" in warning
+    assert "base_yaw: not on the pendant's page" in warning
 
 
 def test_no_reference_says_the_angle_counts_from_the_encoders_zero():

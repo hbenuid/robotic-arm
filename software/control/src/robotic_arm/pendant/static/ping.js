@@ -5,7 +5,7 @@ setInterval(() => {
   if (!token) return;
   fetch("/api/cmd", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Dashboard-Token": token },
+    headers: { "Content-Type": "application/json", "X-Pendant-Token": token },
     body: JSON.stringify({ action: "ping" }),
   }).catch(() => {});
 }, 250);

@@ -1,9 +1,9 @@
-"""`pixi run dashboard`: a page in the browser for driving and testing the MKS boards on the bus, served from this machine.
+"""`pixi run pendant`: a page in the browser for driving and testing the MKS boards on the bus, served from this machine.
 
-    pixi run dashboard                        # finds the CANable (slcan), finds the boards, opens the page
-    pixi run dashboard --channel /dev/cu.usbmodem206E38534D4D1
-    pixi run dashboard --interface socketcan --channel can0
-    pixi run dashboard --fake                 # simulated boards that move in time - no hardware
+    pixi run pendant                          # finds the CANable (slcan), finds the boards, opens the page
+    pixi run pendant --channel /dev/cu.usbmodem206E38534D4D1
+    pixi run pendant --interface socketcan --channel can0
+    pixi run pendant --fake                 # simulated boards that move in time - no hardware
 
 It starts with --joint's board (at --can-id, or the joint's id in config.JOINTS), then scans ids 1-16 and adds every
 board whose id is a joint's (--no-scan skips that); the page adds and removes motors too.
@@ -31,9 +31,9 @@ from serial.tools import list_ports
 
 from robotic_arm import config, homing, settings
 from robotic_arm.can_interface import CANInterface
-from robotic_arm.dashboard import routines, saved, share, twin
-from robotic_arm.dashboard.bench import BENCH_RPM_CEILING, Refused
-from robotic_arm.dashboard.rig import Rig
+from robotic_arm.pendant import routines, saved, share, twin
+from robotic_arm.pendant.bench import BENCH_RPM_CEILING, Refused
+from robotic_arm.pendant.rig import Rig
 
 DEFAULT_PORT = 8765
 MAX_BODY = 64 * 1024
@@ -65,7 +65,7 @@ def _speed_acc(bench: Any, b: dict[str, Any]) -> tuple[float, int]:
 
 def dispatch(rig: Rig, action: str, b: dict[str, Any]) -> dict[str, Any]:
     """Run one page action - on motor b["motor"], or the active one; returns what the page shows. Raises Refused for a
-    command the dashboard will not send."""
+    command the pendant will not send."""
     match action:
         case "ping":
             return {}
@@ -198,10 +198,10 @@ def dispatch_motor(rig: Rig, bench: Any, action: str, b: dict[str, Any]) -> dict
 def make_server(rig: Rig, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> ThreadingHTTPServer:
     """The HTTP server for `rig`; port 0 picks a free one (server.server_address)."""
     token = secrets.token_urlsafe(24)
-    static = resources.files("robotic_arm.dashboard") / "static"
+    static = resources.files("robotic_arm.pendant") / "static"
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "robotic-arm-dashboard"
+        server_version = "robotic-arm-pendant"
         protocol_version = "HTTP/1.1"
 
         def log_message(self, format: str, *args: Any) -> None:   # quiet: the page polls ten times a second
@@ -214,7 +214,7 @@ def make_server(rig: Rig, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> 
             return self.headers.get("Host", "") in {f"127.0.0.1:{bound}", f"localhost:{bound}"}
 
         def _token_ok(self) -> bool:
-            return secrets.compare_digest(self.headers.get("X-Dashboard-Token", ""), token)
+            return secrets.compare_digest(self.headers.get("X-Pendant-Token", ""), token)
 
         def _send(self, status: int, body: bytes, ctype: str, extra: dict[str, str] | None = None) -> None:
             self.send_response(status)
@@ -237,7 +237,7 @@ def make_server(rig: Rig, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> 
         def do_GET(self) -> None:
             url = urlparse(self.path)
             if not self._host_ok():
-                return self._refuse(HTTPStatus.FORBIDDEN, "the dashboard answers only at 127.0.0.1 / localhost")
+                return self._refuse(HTTPStatus.FORBIDDEN, "the pendant answers only at 127.0.0.1 / localhost")
             if url.path in STATIC:
                 name, ctype = STATIC[url.path]
                 body = static.joinpath(*name.split("/")).read_bytes()
@@ -335,7 +335,7 @@ def fake_boards(channel: str):  # -> FakeBoards
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="dashboard", description="robotic-arm MKS motor dashboard (a local web page)")
+    parser = argparse.ArgumentParser(prog="pendant", description="robotic-arm's pendant: the MKS boards in a local web page")
     parser.add_argument("--channel", help="CAN channel; default: the CANable found (slcan), or can0's like for socketcan")
     parser.add_argument("--interface", default=config.CAN_INTERFACE,
                         help=f"python-can interface: slcan, socketcan ... (default: {config.CAN_INTERFACE})")
@@ -365,7 +365,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     fake = None
     if args.fake:
-        args.interface, args.channel = "virtual", "dashboard-fake"
+        args.interface, args.channel = "virtual", "pendant-fake"
         fake = fake_boards(args.channel)
     elif args.channel is None:
         if args.interface != "slcan":
@@ -385,7 +385,7 @@ def main(argv: list[str] | None = None) -> None:
         if fake is not None:
             fake.close()
         sys.exit(f"The arm's saved settings cannot be used: {e}\nFix the file (git diff shows what changed) and start "
-                 "again: the dashboard does not drive the arm without its limits.")
+                 "again: the pendant does not drive the arm without its limits.")
     joints = saved.SavedJoints(saved.default_path(fake=args.fake))
     if joints.problem:
         print(f"Saved bench settings not read: {joints.problem}. The page's next change writes the file afresh.")
@@ -401,7 +401,7 @@ def main(argv: list[str] | None = None) -> None:
     except OSError as e:
         rig.close()
         can.close()
-        sys.exit(f"Cannot listen on 127.0.0.1:{args.port} ({e}): is a dashboard running already? --port picks another")
+        sys.exit(f"Cannot listen on 127.0.0.1:{args.port} ({e}): is a pendant running already? --port picks another")
     print(f"Connected to {label}")
     print(f"The arm's saved settings: {settings.DEFAULT_PATH}" + (" (read only: --fake writes nothing)" if fake else ""))
     kept = ", ".join(sorted(homing_file.joints())) or "none"
@@ -422,7 +422,7 @@ def main(argv: list[str] | None = None) -> None:
 
     def on_terminate(_signum: int, _frame: object) -> None:
         """Ctrl+C, SIGTERM (a killed background run), SIGHUP (a closed terminal): stop the motors and quit. Only the
-        first one: `pixi run` passes a SIGTERM on while the dashboard may get it straight too, and a second
+        first one: `pixi run` passes a SIGTERM on while the pendant may get it straight too, and a second
         KeyboardInterrupt in the closing below cut it short (the bus thread not joined, the CAN bus not closed)."""
         nonlocal closing
         if closing:
@@ -436,7 +436,7 @@ def main(argv: list[str] | None = None) -> None:
         for name in ("SIGINT", "SIGTERM", "SIGHUP"):
             if hasattr(signal, name):
                 signal.signal(getattr(signal, name), on_terminate)
-        print(f"Dashboard: {url}   (Ctrl+C stops every moving motor and quits)", flush=True)
+        print(f"Pendant: {url}   (Ctrl+C stops every moving motor and quits)", flush=True)
         if not args.no_browser:
             webbrowser.open(url)
         server.serve_forever(poll_interval=0.2)
@@ -444,7 +444,7 @@ def main(argv: list[str] | None = None) -> None:
         print("\nStopping ...")
     finally:
         if any(b.motion is not None or b.readout.status not in (None, 1) for b in rig.motors.values()):
-            confirmed = rig.halt_all("the dashboard is closing")
+            confirmed = rig.halt_all("the pendant is closing")
             print("STOP:", "confirmed" if all(confirmed.values()) else "sent")
         if stream is not None:
             stream.close()

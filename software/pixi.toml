@@ -1,14 +1,14 @@
-# software/ - one pixi workspace: the robotic_arm package and its dashboard (control/), and the ROS 2 side (ros/,
+# software/ - one pixi workspace: the robotic_arm package and its pendant (control/), and the ROS 2 side (ros/,
 # ros/plan.md). pixi installs conda packages (Python itself, ROS) and, through its built-in uv, the Python packages
 # from PyPI. One lock, software/pixi.lock. The repo's cad/ is a uv project of its own.
 # Two environments, solved together (one solve-group: every package they share is the same version in both):
-#   default   the dashboard and its tests - no ROS
-#     pixi run dashboard                  the dashboard (control/README.md)
+#   default   the pendant and its tests - no ROS
+#     pixi run pendant                    the pendant (control/README.md)
 #     pixi run check                      ruff, ty and the tests of control/ - all three, as CI runs them
 #     pixi run pytest | ruff check | ty check control    each on its own (pytest from control/)
 #   ros       default + ROS 2 Lyrical (RoboStack) and the colcon workspace in ros/ (ros/README.md)
 #     pixi run check-all                  the full check: ruff, ty over all of software/, every test (C++ too)
-#     pixi run mirror | sliders           RViz on the dashboard's live angles | on a slider per joint (build first)
+#     pixi run mirror | sliders           RViz on the pendant's live angles | on a slider per joint (build first)
 #     pixi run moveit-fake | moveit-echo | sim    MoveIt in RViz on the fake arm | the arm's own echo plugin | the
 #                                         MuJoCo sim (build first)
 #     pixi run drive-fake                 MoveIt on the real arm's plugin, with the STOP window, on a fake CANable:
@@ -154,13 +154,13 @@ cwd = "ros"
 # A launch runs in bash with the overlay sourced: the build before it may have just made the overlay, which this
 # run's activation did not see.
 [feature.ros.tasks.mirror]
-description = "RViz on the dashboard's live angles (start the dashboard too)"
+description = "RViz on the pendant's live angles (start the pendant too)"
 cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup mirror.launch.py'"
 cwd = "ros"
 depends-on = ["build"]
 
 [feature.ros.tasks.sliders]
-description = "RViz with a slider per joint, bounded by the saved limits - no dashboard, no arm"
+description = "RViz with a slider per joint, bounded by the saved limits - no pendant, no arm"
 cmd = "bash -c '. install/setup.bash && ros2 launch arm_bringup sliders.launch.py'"
 cwd = "ros"
 depends-on = ["build"]

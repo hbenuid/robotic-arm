@@ -90,7 +90,7 @@ that builds it, and rewrite a choice there when the user changes it.
   `test_description_xacro.py` holds the block to the SRDF.
 - **arm_driver** (ament_python): the nodes, on `robotic_arm` (from the pixi environment; no ROS package). Their logic
   sits in plain-Python modules the tests reach without ROS (`angles.py`); a node only receives and publishes. The mirror
-  (`mirror.py`) only listens: the dashboard's angle stream is one way (`robotic_arm.dashboard.share`), nothing goes
+  (`mirror.py`) only listens: the pendant's angle stream is one way (`robotic_arm.pendant.share`), nothing goes
   back, and it can move, home or zero nothing. Its behaviour is the user's choices (`angles.py`'s docstring, `plan.md`):
   every joint at its URDF angle, a doubtful one (not homed, no reading, offline) drawn anyway at its last angle and
   named in a warning when that changes, the last pose held with a warning when nothing arrives, the home pose before
@@ -132,7 +132,7 @@ that builds it, and rewrite a choice there when the user changes it.
   heartbeat's window is); write() sends each new target once (`F5`) at the speed that reaches it by the next tick, no
   faster than `max_rpm` (the saved top speed), with the saved ramp, refusing one outside the URDF's limits (the saved
   ones) - frames to one board at least 1 ms apart (the arm's boards lose some sent closer: robotic_arm's
-  dashboard/bus.py); deactivate, an error, and a plugin dropped while live send `F7` to every board and turn the
+  pendant/bus.py); deactivate, an error, and a plugin dropped while live send `F7` to every board and turn the
   heartbeat off; cleanup writes the encoders' last readings to `last_counts_file` and lets the adapter go. It is read
   and written 50 times a second (`rw_rate` on its block). Its numbers come in its block's `<param>`s
   (arm_driver's real_arm.py); it reads no file of robotic_arm's. Its gtest drives it through the resource manager with
@@ -159,13 +159,13 @@ that builds it, and rewrite a choice there when the user changes it.
 - **mks_servo** (ament_cmake, C++, no ROS in it): the C++ driver for the SERVO42D boards (step 4.4, the user's
   choices), the library the real arm's plugin (step 4.5) stands on - as UR's `ur_client_library` and Franka's
   `libfranka` stand under theirs. Only what ROS drives the arm with (no homing, zeroing, calibration or board
-  settings: the dashboard's). `protocol.hpp`: plain functions - each command's frame byte for byte as `robotic_arm`'s
+  settings: the pendant's). `protocol.hpp`: plain functions - each command's frame byte for byte as `robotic_arm`'s
   `motor_driver.py` builds it (both check-byte kinds; an argument outside the manual's range refused, as
   `robotic_arm` refuses it), a reply checked by its id and check byte, the encoder's and the version's reading; a
   `Frame` holds its bytes in place (no allocation: the plugin builds them in the control loop). `Bus` (`bus.hpp`):
   frames out, frames in. `SlcanBus`: the CANable on slcan over POSIX serial (the Mac and Linux alike: "C", "S6", "O",
   then a `t<id><length><bytes>` line a frame); it takes the device with `flock` before a byte goes out - the lock
-  `robotic_arm`'s `can_interface` takes - so the dashboard and ROS never both hold the adapter. `Board`: one board's
+  `robotic_arm`'s `can_interface` takes - so the pendant and ROS never both hold the adapter. `Board`: one board's
   request and its reply, judged as `MotorDriver` judges it (a move counts at 1 or 2, the rest at 1; other boards'
   frames, other codes and wrong check bytes passed over). Its gtests: `test_protocol` against the golden frames
   `scripts/make_golden_frames.py` writes at build from `robotic_arm` (again whenever it or `motor_driver.py`
@@ -187,7 +187,7 @@ that builds it, and rewrite a choice there when the user changes it.
   own parameters only from there) - and on the sim, MuJoCo's window (`viewer:=false`: none). An `OpaqueFunction` builds
   the nodes, as the description has to be made for the switch's value when the launch starts. Closing RViz (or the sim's
   window, or the real arm's STOP window) shuts the whole launch down (the user's choice). `hardware:=real` takes
-  `port:=` (the CAN adapter's) and `homing_record:=` (default this machine's, the dashboard's): as it starts,
+  `port:=` (the CAN adapter's) and `homing_record:=` (default this machine's, the pendant's): as it starts,
   arm_driver's real_arm.py writes each joint's numbers into a folder of the run's for the xacro, refusing an arm the
   record does not cover; it adds the STOP window (`stop_window:=false`: none, tests only); and when ros2_control's node
   has ended, puts the plugin's last readings into the record. `pixi run drive-fake` (arm_driver's `drive_fake`) runs it

@@ -92,10 +92,9 @@ int take(const std::string & path)
     const auto why = failed("cannot take the CAN adapter " + path);
     ::close(fd);
     throw std::runtime_error(
-      busy
-        ? "the CAN adapter " + path +
-            " is in use by another program (the dashboard, or another ROS launch?): close it first"
-        : why);
+      busy ? "the CAN adapter " + path +
+               " is in use by another program (the pendant, or another ROS launch?): close it first"
+           : why);
   }
   termios tty{};
   if (::tcgetattr(fd, &tty) != 0) {

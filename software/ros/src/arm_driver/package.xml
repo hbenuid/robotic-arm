@@ -3,7 +3,7 @@
 <package format="3">
   <name>arm_driver</name>
   <version>0.1.0</version>
-  <description>The arm's ROS nodes on robotic_arm (software/control): the mirror of the dashboard's live angles, the
+  <description>The arm's ROS nodes on robotic_arm (software/control): the mirror of the pendant's live angles, the
     planning scene, the MuJoCo sim</description>
   <maintainer email="202489025+hbenuid@users.noreply.github.com">hbenuid</maintainer>
   <!-- the repo has no license file -->

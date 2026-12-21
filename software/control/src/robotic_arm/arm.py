@@ -4,11 +4,11 @@ Every multi-board operation sends all its frames first and only then waits, so a
 no other board's command. Every move is checked against the arm's saved settings (settings.py: arm_settings.json,
 loaded by default) and the caller's limits. Waiting for moves, trajectories: the plan in docs/architecture.md.
 
-**Homing is the user's** (the user's choices, 2026-12-06): only the user homes, from the dashboard, and no other
+**Homing is the user's** (the user's choices, 2026-12-06): only the user homes, from the pendant, and no other
 program moves the arm until all six joints were homed there and that homing still holds. So an Arm moves nothing
-until `check_homing` passes against the homing record the dashboard writes (homing.py), and it never sends what
+until `check_homing` passes against the homing record the pendant writes (homing.py), and it never sends what
 homes, zeroes, calibrates or restarts a board (USER_ONLY). `save_homing` (or leaving a `with Arm(...)` block) writes
-the encoders' last readings back, so the dashboard started next keeps the homing.
+the encoders' last readings back, so the pendant started next keeps the homing.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from robotic_arm.settings import ArmSettings, load
 
 ESTOP_TIMEOUT_S = 0.25   # how long emergency_stop() waits for the boards' confirmations, after sending every stop
 
-# What only the user sends, from the dashboard: it homes, moves a board's zero, calibrates or restarts it.
+# What only the user sends, from the pendant: it homes, moves a board's zero, calibrates or restarts it.
 USER_ONLY = {Cmd.SET_HOME_PARAMS: "homing setup", Cmd.GO_HOME: "homing", Cmd.SET_ZERO: "Set zero",
              0x9A: "single-turn zero return", Cmd.CALIBRATE: "calibration", Cmd.RESTORE_DEFAULTS: "restoring defaults",
              Cmd.RESTART: "restart"}
@@ -49,7 +49,7 @@ MOTION = {Cmd.MOVE_RELATIVE_AXIS, Cmd.MOVE_TO_AXIS, Cmd.SPEED, 0xFD, 0xFE, 0x4A,
 
 class HomingError(RuntimeError):
     """The arm is not homed by the user (or that homing no longer holds), or a program asked for what only the user
-    does: home it in the dashboard."""
+    does: home it in the pendant."""
 
 
 class Arm:
@@ -87,15 +87,15 @@ class Arm:
 
     def check_homing(self, timeout: float = REPLY_TIMEOUT_S) -> None:
         """Let moves go out: every joint of the arm (config.JOINTS, all six - the user's choice) has a board here,
-        was homed by the user in the dashboard, and that homing holds (homing.holds: the same board and sign, its
+        was homed by the user in the pendant, and that homing holds (homing.holds: the same board and sign, its
         encoder where the record left it). Each joint's angles then count from its homing (Joint.zero_deg: the home
         angle at the switch's place on the encoder). Raises HomingError naming every joint that fails: the user homes
-        the arm in the dashboard."""
+        the arm in the pendant."""
         self.homed, self._homing = False, {}
         try:
             record = homing.load(self.homing_path)
         except ValueError as e:
-            raise HomingError(f"{e}: home the arm in the dashboard") from e
+            raise HomingError(f"{e}: home the arm in the pendant") from e
         replies = self.request_all(bytes([Cmd.READ_ENCODER]), [j.name for j in self.mapped], timeout)
         problems = []
         for config in JOINTS:
@@ -109,7 +109,7 @@ class Arm:
             if why is not None:
                 problems.append(f"{config.name}: {why}")
         if problems:
-            raise HomingError("the arm is not homed - home it in the dashboard (" + "; ".join(problems) + ")")
+            raise HomingError("the arm is not homed - home it in the pendant (" + "; ".join(problems) + ")")
         for config in JOINTS:
             joint, entry = self.joints[config.name], record[config.name]
             home = 0.0 if joint.settings is None else joint.settings.home()
@@ -119,7 +119,7 @@ class Arm:
 
     def save_homing(self, timeout: float = REPLY_TIMEOUT_S) -> None:
         """Before this program lets go of the bus: the encoders' last readings into the homing record, so the
-        dashboard started next (or another program) finds the user's homing still holds. Only once check_homing has
+        pendant started next (or another program) finds the user's homing still holds. Only once check_homing has
         passed; a board that does not answer keeps its reading before (check_homing then fails if it moved)."""
         if not self.homed:
             return
@@ -133,10 +133,10 @@ class Arm:
         """Refuse what only the user sends, and any motion before check_homing has passed."""
         code = data[0] if data else None
         if code in USER_ONLY:
-            raise HomingError(f"{USER_ONLY[code]} (0x{code:02X}) is the user's, from the dashboard: no program sends "
+            raise HomingError(f"{USER_ONLY[code]} (0x{code:02X}) is the user's, from the pendant: no program sends "
                               "it")
         if code in MOTION and not self.homed:
-            raise HomingError("the arm is not homed: home it in the dashboard, then check_homing()")
+            raise HomingError("the arm is not homed: home it in the pendant, then check_homing()")
 
     @property
     def mapped(self) -> list[Joint]:

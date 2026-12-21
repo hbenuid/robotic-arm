@@ -17,7 +17,7 @@ from robotic_arm.motor_driver import Cmd
 
 
 def record_homing(fake, path, switch: dict[str, int] | None = None, **changes) -> dict[str, homing.Homed]:
-    """A homing record as the dashboard writes it after the user homed every joint: each board where it reads now,
+    """A homing record as the pendant writes it after the user homed every joint: each board where it reads now,
     `switch` the switch's place on a joint's encoder (0: the board's own homing). `changes` per joint name: a
     replacement Homed's fields (a dict), or None to leave the joint out."""
     record = {}

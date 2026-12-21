@@ -18,7 +18,7 @@
 // per arm joint its board's CAN id, the straight line from the URDF angle to board counts
 // (counts_per_rad, counts_at_zero), the reading the homing expects (expect_counts), the top speed
 // (max_rpm) and the ramp (acc); the URDF's limits are the saved ones. It never homes, zeroes or
-// sets up a board: the dashboard's, the user's.
+// sets up a board: the pendant's, the user's.
 //
 //   ros2 launch arm_bringup moveit.launch.py hardware:=real port:=...   (`pixi run drive-fake`)
 

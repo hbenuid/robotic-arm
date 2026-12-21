@@ -1,7 +1,7 @@
 """The arm's shape, read from the CAD's robot description (cad/robot/arm.urdf), and its forward kinematics.
 
 The first piece of the kinematics layer (docs/architecture.md): `load()` reads the URDF's links, joints and meshes,
-and `forward()` places every link for a set of joint values. The dashboard's Twin draws the arm from it.
+and `forward()` places every link for a set of joint values. The pendant's Twin draws the arm from it.
 `load_markers()` reads the motion-capture balls glued on the arm (cad/robot/markers.json, beside the URDF): each on a
 link, in that link's frame, so `forward()` places them too.
 
@@ -10,7 +10,7 @@ installed without the repo has no model: `load()` raises FileNotFoundError. Stan
 
 Units: the URDF's metres and radians inside a `Model`. The values given to `forward()` are degrees for a revolute
 joint, as everywhere in this package, and millimetres for a prismatic one (the jaws). A joint's angle here is the
-URDF's. The arm's own angles (the dashboard's, the saved limits') map to it through each joint's saved
+URDF's. The arm's own angles (the pendant's, the saved limits') map to it through each joint's saved
 urdf_offset_deg and urdf_direction (settings.JointSettings.to_urdf): the arm's 0 and its + were set on the arm.
 """
 

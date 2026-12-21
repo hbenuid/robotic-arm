@@ -1,7 +1,7 @@
 # software/control/ — the arm's motor control
 
 Loads when you work in `software/control/`. The repo-wide rules (git, pixi and uv, ruff, ty and the hooks, CI, docs)
-are the root `AGENTS.md`; setup, configuring the boards and running the dashboard are `README.md`; the layers and
+are the root `AGENTS.md`; setup, configuring the boards and running the pendant are `README.md`; the layers and
 the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `docs/mks_can_protocol.md`.
 
 ## Running
@@ -10,28 +10,28 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   its own: `pixi run pytest` here, `pixi run ruff check` and `pixi run ty check control` from `software/`. All three
   are clean, keep them clean. CI runs all three. `pixi run check-all` adds the ROS side, whose nodes stand on this
   package (`../ros/AGENTS.md`): a change here that they use is checked there too.
-- The one tool is the dashboard: `pixi run dashboard` (finds the CANable; `--fake` for simulated boards that move in
-  time). There is no terminal tool, by the user's choice: the dashboard is what they drive the boards with, so new
-  tools and fixes go there. After adding or renaming an entry point (`[project.scripts]`),
-  `pixi reinstall robotic-arm` in `software/`.
-- **Port 8765 is usually the user's live dashboard**, on the arm. A session's own server goes on another port
-  (`pixi run dashboard --fake --no-browser --no-scan --port <n>` in `software/`; `lsof -iTCP:<port>` first). Never
-  kill the user's dashboard: ask them to stop it (Ctrl+C); one the session started itself stops by its own task.
-  Before restarting a dashboard on the arm, check every motor has stopped (`/api/state`): a restart zeroes the boards
+- The one tool is the pendant (the user's name for it, after an industrial arm's teach pendant): `pixi run pendant`
+  (finds the CANable; `--fake` for simulated boards that move in time). There is no terminal tool, by the user's
+  choice: the pendant is what they drive the boards with, so new tools and fixes go there. After adding or renaming
+  an entry point (`[project.scripts]`), `pixi reinstall robotic-arm` in `software/`.
+- **Port 8765 is usually the user's live pendant**, on the arm. A session's own server goes on another port
+  (`pixi run pendant --fake --no-browser --no-scan --port <n>` in `software/`; `lsof -iTCP:<port>` first). Never
+  kill the user's pendant: ask them to stop it (Ctrl+C); one the session started itself stops by its own task.
+  Before restarting a pendant on the arm, check every motor has stopped (`/api/state`): a restart zeroes the boards
   again and loses a hand-set reference. A change to the page only (`static/`) needs a browser refresh, not a restart
-  (the server reads `static/` on every request). The API wants the page's token in the header `X-Dashboard-Token`.
+  (the server reads `static/` on every request). The API wants the page's token in the header `X-Pendant-Token`.
 - **Before anything moves the arm** (a session's script, a test on the real boards, a first guarded move): say the
   plan in two or three plain lines first - which joint, how far, how fast, which way, what stops it - for the user is
   at the arm. A direction nobody has confirmed is proved with a small guarded move first (a travel guard that sends
   STOP), the guard sized from the routine's own legs, never a round number. After anything unexpected - a wrong
   direction, a stall, no edge found - stop, report plainly and wait: never start the next run on your own.
-- **"It moved by itself"**: read the `tx` lines of the dashboard's log (`/api/state`) before calling motion a runaway.
+- **"It moved by itself"**: read the `tx` lines of the pendant's log (`/api/state`) before calling motion a runaway.
   A runaway shows no `tx` move to that board, status "stopped" and an error growing with the position; a steady speed
   at the limit with `F5` moves in the log is the user jogging. Ask before sending Disable or STOP: the user is at the
   arm and does it faster.
 - The tests never reach hardware: they use python-can's virtual bus and `robotic_arm.fake` only (and, for the
   adapter's lock, a pseudo-terminal standing in for the CANable).
-  `dashboard --fake --no-browser --port <n>` serves the page on simulated boards (to drive it with a headless
+  `pendant --fake --no-browser --port <n>` serves the page on simulated boards (to drive it with a headless
   browser, say).
 - Never run CAD code with `software/`'s environment: `cad/` is its own uv project.
 
@@ -41,24 +41,24 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
 - Layers, each calling only those below it: `can_interface` → `motor_driver` → `joint` → `arm`; `config` holds the
   arm's constants, `settings` the arm's saved settings, `fake` simulates boards. `kinematics` reads the CAD's
   `cad/robot/arm.urdf` (found from its own place in the checkout; standard library only) and places the links for
-  given angles; it calls no other layer. The dashboard (`dashboard/`) sits on top.
+  given angles; it calls no other layer. The pendant (`pendant/`) sits on top.
 - One program on the CANable at a time: `can_interface` takes an slcan adapter's serial device with `flock` before
   python-can writes a byte to it (`take_adapter`; its opening "C" would close the channel of the program using it),
-  and a second program is refused, naming the device - the dashboard, `robotic_arm.Arm` in another project, and ROS's
+  and a second program is refused, naming the device - the pendant, `robotic_arm.Arm` in another project, and ROS's
   C++ driver (`software/ros/src/mks_servo`'s `SlcanBus`, the same lock) alike. Windows needs none: a COM port opens
   once. socketcan and the virtual bus are shared by design and take none.
-- **Homing is the user's** (the user's choices, 2026-12-06): only the user homes, from the dashboard, and no other
+- **Homing is the user's** (the user's choices, 2026-12-06): only the user homes, from the pendant, and no other
   program moves the arm until all six joints were homed there by a homing run (a hand-set reference does not count)
   and that homing still holds. `homing.py` is the homing record (`homing.json` in this machine's settings folder,
   `homing.default_path`): each joint's board and sign, where its switch sits on its encoder, the encoders' last
   readings; a joint's homing holds while its encoder reads within `MATCH_COUNTS` of that on the same board and sign.
   `Arm` moves nothing until `check_homing` passes, refuses `USER_ONLY` (homing, Set zero, calibration, restore
   defaults, restart) always, and writes its last readings back in `save_homing` / on leaving a `with` block. The
-  dashboard's `Rig.sync_homing` keeps the record current (each motor's `Bench.homing_entry`, every
+  pendant's `Rig.sync_homing` keeps the record current (each motor's `Bench.homing_entry`, every
   `HOMING_SYNC_S`, and the last readings on close), and a board's first come-on keeps a recorded homing that holds
   instead of its Set zero (`Bench._keep_homing`). Never add code that homes or zeroes a board on its own, in the
-  package or the dashboard. A test passes its own record (`homing_path` / `HomingFile`), never this machine's.
-- The Twin, the page's middle (`dashboard/twin.py`, `static/twin.js`), only draws: it sends nothing, and the page
+  package or the pendant. A test passes its own record (`homing_path` / `HomingFile`), never this machine's.
+- The Twin, the page's middle (`pendant/twin.py`, `static/twin.js`), only draws: it sends nothing, and the page
   gets its angles from the motor cards it already polls (`Bench.twin_view`). It draws each joint at its URDF angle,
   `JointSettings.to_urdf` - the saved `urdf_offset_deg` + `urdf_direction` x its angle - so the arm's 0 (homed, at
   its preset) draws as the arm stands then; the mapping is measured on the arm, and it leaves `sign` and every saved
@@ -83,13 +83,13 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   needs the CAD's angles) are optional entries, written once set. A home angle change renames every joint angle: the
   saved limits, preset and URDF offset move with it and keep their place on the arm (`Bench.set_home`). `Arm` loads the file by default and every move is
   checked against it; a caller's `JointLimits`
-  narrow it, never widen it. The dashboard writes it - Min / Max here at once once the joint has a reference, the rest
+  narrow it, never widen it. The pendant writes it - Min / Max here at once once the joint has a reference, the rest
   with Save (the user's choice: trial values on the page until then) - in the checkout it runs from, so a session that
-  runs the dashboard from its worktree saves there. Like `config.py`, `settings.py` imports only the standard library
+  runs the pendant from its worktree saves there. Like `config.py`, `settings.py` imports only the standard library
   and `config` (`tests/test_settings.py` checks), and a test never reads the real file for its values: it passes
   `settings.defaults()` or writes its own under `tmp_path`. `to_json` writes the file (one entry a line); a hand edit
   keeps that form (the test compares).
-- The dashboard (`dashboard/`): `bus.py` is the only code there that touches the CAN bus, on its own thread (a
+- The pendant (`pendant/`): `bus.py` is the only code there that touches the CAN bus, on its own thread (a
   CANInterface is not thread-safe), and it never blocks for long, so a stop goes out at once; it polls every board
   and hands every reply and tick to every motor's listener. `bench.py` (one motor) owns every check and safety
   rule; `rig.py` holds the motors on the page - which is active, STOP for all, moves together (every target checked
@@ -113,12 +113,12 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   Cancel and STOP stop it).
   Speed and smoothing are each joint's own (`Bench.speeds`, `Bench.profile`), by the user's choice: nothing carries
   over from one joint to another, so a setting the page shows is the active motor's, held on the server.
-- The live angle stream (`dashboard/share.py`, the user's choices, 2026-12-06): every `SHARE_S` the dashboard sends one
+- The live angle stream (`pendant/share.py`, the user's choices, 2026-12-06): every `SHARE_S` the pendant sends one
   UDP datagram to 127.0.0.1:`--angles-port` (default `DEFAULT_PORT` 8766, always on; 0 none) - each joint's
   `Bench.share_view`: its angle, its URDF angle by the saved mapping, the encoder reading's receive time
   (`Readout.counts_ns`, python-can's timestamp, `time.time_ns()`'s clock) and homed. It is how another program (the
-  EC518 viewer, or ROS's mirror: `software/ros/AGENTS.md`) watches the arm while the dashboard holds the bus. Keep
-  it one way: the dashboard never reads that socket, nothing it carries can move, home, zero or change a setting,
+  EC518 viewer, or ROS's mirror: `software/ros/AGENTS.md`) watches the arm while the pendant holds the bus. Keep
+  it one way: the pendant never reads that socket, nothing it carries can move, home, zero or change a setting,
   and it never touches the rig (`Rig.touch`), so the page-silence stop still fires (`tests/test_share.py` checks). A
   change to the datagram's fields bumps `share.VERSION` (and `software/ros`'s mirror, which reads it).
 - `config.py` imports only the standard library: `cad/tests/test_robot.py` loads it by its path and checks `JOINTS`'
@@ -132,7 +132,7 @@ the plan for the next ones are `docs/architecture.md`; the MKS CAN protocol is `
   on the arm and the Twin draws it where it was. When the user says a joint is "flipped", ask what they see, in plain
   words - "you press + on <joint>: the real joint turns __, the drawing turns __?" - and, apart from that, which way +
   should turn the real joint: clockwise or counter-clockwise, seen from where (or let them watch + on
-  `dashboard --fake` from the branch before its pull request merges). Then: if the drawing turns against the real
+  `pendant --fake` from the branch before its pull request merges). Then: if the drawing turns against the real
   joint, flip `urdf_direction` alone; if + turns the real joint the wrong way, the drawing with it, flip `sign` (the
   rename above); if both, flip `sign` and keep `urdf_direction`'s old value. A wrong guess costs a restart and a full
   re-homing.

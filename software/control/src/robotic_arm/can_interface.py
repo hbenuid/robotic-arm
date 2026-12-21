@@ -22,7 +22,7 @@ PENDING_MAX = 1024   # frames kept for a later receive() before the oldest are d
 
 def take_adapter(channel: str) -> int | None:
     """Take an slcan adapter's serial device for this program alone - flock(2), as the ROS side's C++ driver
-    (`software/ros/src/mks_servo`) takes it - so the dashboard and ROS never both drive the arm, and the second to
+    (`software/ros/src/mks_servo`) takes it - so the pendant and ROS never both drive the arm, and the second to
     start is told, before it writes a byte (slcan's opening "C" would close the channel of the program using it).
     Returns the descriptor that holds the lock, None where there is nothing to lock: on Windows (a COM port opens once
     anyway) and for a channel that names no file (a pyserial URL). Raises can.CanInitializationError when another
@@ -36,7 +36,7 @@ def take_adapter(channel: str) -> int | None:
     except BlockingIOError:
         os.close(fd)
         raise can.CanInitializationError(
-            f"the CAN adapter {path} is in use by another program (ROS, or another dashboard?): close it first"
+            f"the CAN adapter {path} is in use by another program (ROS, or another pendant?): close it first"
         ) from None
     return fd
 

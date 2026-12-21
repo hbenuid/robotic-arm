@@ -1,6 +1,6 @@
 """The STOP window (the user's choice, software/ros/plan.md step 4.5: the stops while ROS drives the real arm): an
 always-on-top window with one big STOP button - Esc and Space press it while the window is in front, as on the
-dashboard. STOP switches the arm's ros2_control hardware off (the controller manager's set_hardware_component_state,
+pendant. STOP switches the arm's ros2_control hardware off (the controller manager's set_hardware_component_state,
 to inactive): the real arm's plugin then sends F7 to every board. The window then says whether the boards stopped;
 starting ROS again drives on. Closing it ends the launch (moveit.launch.py hardware:=real): ROS never drives the arm
 without it.

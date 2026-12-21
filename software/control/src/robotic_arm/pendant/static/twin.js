@@ -1,15 +1,15 @@
 // The Twin, the page's centre: the arm in 3D, posed from the boards' encoders. It only draws: it sends nothing to the
 // arm. The model (links, joints, meshes; metres and radians) comes from /api/twin, the meshes from /mesh/<name>, and
-// the angles from each motor card's `twin` block in /api/state, which app.js passes on as a "dashboard-state" event.
+// the angles from each motor card's `twin` block in /api/state, which app.js passes on as a "pendant-state" event.
 // Everything loads when the page opens. Each joint is drawn at its URDF angle: arm_settings.json's
-// urdf_offset_deg + urdf_direction x its angle on the dashboard, so each joint's 0 draws where the arm stands at it.
+// urdf_offset_deg + urdf_direction x its angle on the pendant, so each joint's 0 draws where the arm stands at it.
 // The motion-capture balls glued on the arm (cad/robot/markers.json, in /api/twin's `markers`) ride on their links:
 // grey, at their real sizes, named when pointed at, hidden with the "tracker balls" box.
 import * as THREE from "/vendor/three/three.module.js";
 import { OrbitControls } from "/vendor/three/orbit_controls.js";
 import { STLLoader } from "/vendor/three/stl_loader.js";
 
-const TOKEN = document.querySelector('meta[name="dashboard-token"]').content;
+const TOKEN = document.querySelector('meta[name="pendant-token"]').content;
 const NEAR_DEG = 5;          // this close to a limit: "near"
 const AT_DEG = 0.5;          // this close, or past it: "at"
 const GHOST_MIN_DEG = 0.2;   // the ghost shows while some target is at least this far from its joint
@@ -28,8 +28,8 @@ const T = { model: null, joints: new Map(), view: null, solid: null, ghost: null
 
 async function start() {
   try {
-    const res = await fetch("/api/twin", { headers: { "X-Dashboard-Token": TOKEN } });
-    if (!res.ok) throw new Error(res.status === 403 ? "the dashboard restarted: reload the page" : `HTTP ${res.status}`);
+    const res = await fetch("/api/twin", { headers: { "X-Pendant-Token": TOKEN } });
+    if (!res.ok) throw new Error(res.status === 403 ? "the pendant restarted: reload the page" : `HTTP ${res.status}`);
     const model = await res.json();
     if (!model.ok) throw new Error(model.error);
     const names = [...new Set(model.links.flatMap((l) => l.visuals.map((v) => v.mesh)))];
@@ -323,7 +323,7 @@ function showTip(twin, joints) {
 
 // --- wiring ---------------------------------------------------------------------------------------------------------
 
-document.addEventListener("dashboard-state", (e) => update(e.detail));
+document.addEventListener("pendant-state", (e) => update(e.detail));
 $("twin-ghost").addEventListener("change", () => T.st && update(T.st));
 $("twin-markers").addEventListener("change", showMarkers);
 $("twin-reset").addEventListener("click", () => T.view && resetView(T.view));

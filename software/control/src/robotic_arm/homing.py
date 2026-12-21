@@ -1,17 +1,17 @@
-"""The homing record: which joints the user homed in the dashboard, where each one's switch sits on its board's
+"""The homing record: which joints the user homed in the pendant, where each one's switch sits on its board's
 encoder, and what the encoders read when the program on the bus last wrote it - so the next program can tell that the
 homing still holds.
 
-The user's choices (2026-12-06): only the user homes, from the dashboard; a homing run is the only way a joint gets
+The user's choices (2026-12-06): only the user homes, from the pendant; a homing run is the only way a joint gets
 into the record (a reference set by hand does not count); another program moves the arm only when all six joints are
-in it and hold (`arm.Arm.check_homing`); a dashboard started again keeps a homing that holds, instead of zeroing.
+in it and hold (`arm.Arm.check_homing`); a pendant started again keeps a homing that holds, instead of zeroing.
 
 A joint's homing holds while its board stays powered and nothing moves its encoder's zero. What `holds` checks: the
 joint is on the same board (CAN id) with the same sign as when it was written, and its board's encoder (0x31) reads
 within MATCH_COUNTS of the record's last reading. After a power cut 0x31 reads the encoder's own angle - anywhere in
 one motor turn, COUNTS_PER_TURN counts - so a cut leaves a board within MATCH_COUNTS of its last reading only by chance
 (about 1 in 200), and all six at once (one motor supply) practically never; a move that still lands off its target is
-the dashboard's landing check's. A program that ends without writing its last readings (a crash) leaves the readings
+the pendant's landing check's. A program that ends without writing its last readings (a crash) leaves the readings
 before: the check fails if the arm moved since, and the user homes again.
 
 The file: `homing.json` in this machine's settings folder (`default_path`; `homing-fake.json` for --fake boards),
@@ -37,7 +37,7 @@ class Homed:
     """One homed joint: its board (`can_id`) and `sign` then, `switch_counts` where the home angle sits on its board's
     encoder (0 after the board's own homing, 0x91, which zeroes the encoder at the switch's edge; the switch's middle
     after centre homing, which leaves the zero where it was), `counts` the encoder's last reading the record holds, and
-    `how` / `at` the homing (the dashboard's reference text, an ISO time)."""
+    `how` / `at` the homing (the pendant's reference text, an ISO time)."""
 
     can_id: int
     sign: int
@@ -54,7 +54,7 @@ class Homed:
 
 def settings_folder() -> Path:
     """This machine's settings folder: %APPDATA%\\robotic-arm on Windows, $XDG_CONFIG_HOME/robotic-arm or
-    ~/.config/robotic-arm elsewhere (the dashboard keeps its bench preferences there too)."""
+    ~/.config/robotic-arm elsewhere (the pendant keeps its bench preferences there too)."""
     if sys.platform == "win32" and os.environ.get("APPDATA"):
         base = Path(os.environ["APPDATA"])
     else:
@@ -63,7 +63,7 @@ def settings_folder() -> Path:
 
 
 def default_path(fake: bool = False) -> Path:
-    """`homing.json` in this machine's settings folder (`homing-fake.json` for the dashboard's --fake boards)."""
+    """`homing.json` in this machine's settings folder (`homing-fake.json` for the pendant's --fake boards)."""
     return settings_folder() / ("homing-fake.json" if fake else "homing.json")
 
 

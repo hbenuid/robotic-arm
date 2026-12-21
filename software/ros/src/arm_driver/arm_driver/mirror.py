@@ -1,10 +1,10 @@
-"""The mirror node: the dashboard's live angles as /joint_states, for robot_state_publisher and RViz. It only listens:
-the stream is one way, nothing goes back to the dashboard, and nothing here can move, home or zero the arm.
+"""The mirror node: the pendant's live angles as /joint_states, for robot_state_publisher and RViz. It only listens:
+the stream is one way, nothing goes back to the pendant, and nothing here can move, home or zero the arm.
 
     ros2 run arm_driver mirror                      (`pixi run mirror` launches it with RViz)
 
-It binds 127.0.0.1:`port` (the dashboard's --angles-port, 8766 by default; only one program can listen there) and
-publishes a JointState for every datagram, 20 a second while the dashboard runs. With nothing arriving for `stale_s`
+It binds 127.0.0.1:`port` (the pendant's --angles-port, 8766 by default; only one program can listen there) and
+publishes a JointState for every datagram, 20 a second while the pendant runs. With nothing arriving for `stale_s`
 it warns and goes on publishing the last pose (angles.py: the user's choices).
 """
 
@@ -55,8 +55,8 @@ class MirrorNode(Node):
         self.published = 0.0
         self.silent = False                   # warned that nothing arrives
         self.create_timer(POLL_S, self.tick)
-        self.get_logger().info(f"listening on UDP 127.0.0.1:{port} for the dashboard's angles")
-        self.get_logger().warning("no angles from the dashboard yet - the arm is drawn at its home pose")
+        self.get_logger().info(f"listening on UDP 127.0.0.1:{port} for the pendant's angles")
+        self.get_logger().warning("no angles from the pendant yet - the arm is drawn at its home pose")
 
     def tick(self) -> None:
         latest = None
@@ -70,21 +70,21 @@ class MirrorNode(Node):
             try:
                 message = angles.parse(latest)
             except angles.StreamError as e:
-                self.get_logger().warning(f"a datagram on the angles port that is not the dashboard's: {e}",
+                self.get_logger().warning(f"a datagram on the angles port that is not the pendant's: {e}",
                                           throttle_duration_sec=5.0)
             else:
                 warning = self.mirror.take(message)
                 if warning:
                     self.get_logger().warning(warning)
                 if self.silent:
-                    self.get_logger().info("the dashboard's angles arrive again")
+                    self.get_logger().info("the pendant's angles arrive again")
                     self.silent = False
                 self.received = now
                 self.publish(self.mirror.stamp_ns)
                 return
         if not self.silent and now - (self.received if self.received is not None else self.started) > self.stale_s:
             if self.received is not None:
-                self.get_logger().warning(f"no angles from the dashboard for {self.stale_s:g} s - the last pose holds")
+                self.get_logger().warning(f"no angles from the pendant for {self.stale_s:g} s - the last pose holds")
             self.silent = True
         if now - self.published >= HOLD_PUBLISH_S:
             self.publish(None)

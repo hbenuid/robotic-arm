@@ -1,10 +1,10 @@
-"""RViz on the dashboard's live angles: robot_state_publisher on arm_description's URDF, the mirror node (the
-dashboard's angle stream as /joint_states) and RViz. Start the dashboard too (`pixi run dashboard`); nothing here can
+"""RViz on the pendant's live angles: robot_state_publisher on arm_description's URDF, the mirror node (the
+pendant's angle stream as /joint_states) and RViz. Start the pendant too (`pixi run pendant`); nothing here can
 move the arm.
 
     pixi run mirror                                         (builds first)
     ros2 launch arm_bringup mirror.launch.py rviz:=false    (no window: robot_state_publisher and the mirror only)
-    ros2 launch arm_bringup mirror.launch.py port:=8770     (a dashboard started with --angles-port 8770)
+    ros2 launch arm_bringup mirror.launch.py port:=8770     (a pendant started with --angles-port 8770)
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def generate_launch_description() -> LaunchDescription:
     view = Path(get_package_share_directory("arm_bringup")) / "rviz" / "arm.rviz"
     return LaunchDescription([
         DeclareLaunchArgument("rviz", default_value="true", description="open RViz (false: no window)"),
-        DeclareLaunchArgument("port", default_value="8766", description="the dashboard's --angles-port"),
+        DeclareLaunchArgument("port", default_value="8766", description="the pendant's --angles-port"),
         Node(package="robot_state_publisher", executable="robot_state_publisher",
              parameters=[{"robot_description": urdf.read_text()}]),
         Node(package="arm_driver", executable="mirror", output="screen",

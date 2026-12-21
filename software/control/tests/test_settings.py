@@ -163,8 +163,8 @@ def test_a_broken_file_says_what_is_wrong_and_nothing_is_guessed(tmp_path):
     assert settings.load(path).joint("elbow_pitch").max_speed_dps == 50.0
 
 
-def test_the_board_ranges_are_the_dashboards_setting_ranges():
-    from robotic_arm.dashboard.bench import BOARD_CODES, SETTINGS
+def test_the_board_ranges_are_the_pendants_setting_ranges():
+    from robotic_arm.pendant.bench import BOARD_CODES, SETTINGS
 
     for name, code in BOARD_CODES.items():
         assert settings.BOARD_RANGES[name] == SETTINGS[code][2:4]

@@ -1,15 +1,15 @@
 """The live joint angles for another program on this computer: a one-way stream (the user's choices, 2026-12-06: one
 way, always on, each joint's angle, its URDF angle, the reading's time and whether it is homed).
 
-Every SHARE_S the dashboard sends one UDP datagram to 127.0.0.1:`port` (DEFAULT_PORT; the dashboard's --angles-port,
-0 for none) with every joint on the page. One way only: the dashboard never reads that socket, so nothing comes back
+Every SHARE_S the pendant sends one UDP datagram to 127.0.0.1:`port` (DEFAULT_PORT; the pendant's --angles-port,
+0 for none) with every joint on the page. One way only: the pendant never reads that socket, so nothing comes back
 through it - no key, no command, nothing that can move, home, zero or change a setting - and sending is not the page:
 it never touches the rig, so the page-silence stop still fires when the page goes quiet. Nobody listening costs
 nothing: a send that fails is dropped. Only one program can listen on the port.
 
 Each datagram is a JSON object, `VERSION` 1:
 
-    {"v": 1, "t_ns": <when it was sent, time.time_ns()>, "simulated": <a --fake dashboard>,
+    {"v": 1, "t_ns": <when it was sent, time.time_ns()>, "simulated": <a --fake pendant>,
      "joints": {"<joint>": {"deg": <the joint's angle, as the page shows it>,
                             "urdf_deg": <that angle in the URDF's terms: arm_settings.json's urdf_offset_deg +
                                          urdf_direction x deg>,
@@ -30,13 +30,13 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
-from robotic_arm.dashboard.bench import Refused
+from robotic_arm.pendant.bench import Refused
 
 if TYPE_CHECKING:
-    from robotic_arm.dashboard.rig import Rig
+    from robotic_arm.pendant.rig import Rig
 
 VERSION = 1
-DEFAULT_PORT = 8766     # the dashboard's own page is 8765
+DEFAULT_PORT = 8766     # the pendant's own page is 8765
 SHARE_S = 0.05          # 20 a second: a reading is at most this old when it goes, besides its own age
 
 
@@ -47,7 +47,7 @@ class AngleStream:
         self.rig, self.address, self.simulated = rig, (host, port), simulated
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="dashboard-angle-stream", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="pendant-angle-stream", daemon=True)
 
     def start(self) -> AngleStream:
         self._thread.start()

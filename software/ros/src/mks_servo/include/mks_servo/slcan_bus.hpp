@@ -4,7 +4,7 @@
 // and "O" (open), as python-can's slcan does for robotic_arm. POSIX serial, so the Mac and Linux
 // alike; socketcan can join later behind the same Bus.
 //
-// The adapter is taken for this program alone (flock), as robotic_arm takes it: the dashboard and
+// The adapter is taken for this program alone (flock), as robotic_arm takes it: the pendant and
 // ROS can never both hold it, and the second to try is told which is in the way.
 
 #pragma once
