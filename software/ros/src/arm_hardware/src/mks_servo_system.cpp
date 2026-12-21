@@ -27,7 +27,7 @@ namespace
 using std::chrono::milliseconds;
 
 // The boards lose a frame sent within ~0.25 ms of the one before to them; 1 ms apart, none of 4400
-// was lost (measured on the arm: robotic_arm's dashboard/bus.py, TX_GAP_S).
+// was lost (measured on the arm: robotic_arm's pendant/bus.py, TX_GAP_S).
 constexpr auto kTxGap = std::chrono::microseconds(1000);
 constexpr auto kSetupTimeout = milliseconds(500);  // configure's, activate's and the stop's waits
 constexpr auto kReadTimeout = milliseconds(12);    // a tick's encoder replies (a tick: 20 ms)
@@ -284,7 +284,7 @@ hardware_interface::CallbackReturn MksServoSystem::on_configure(
   }
   if (!problems.empty()) {
     RCLCPP_ERROR(
-      get_logger(), "the arm is not homed - home it in the dashboard:%s", problems.c_str());
+      get_logger(), "the arm is not homed - home it in the pendant:%s", problems.c_str());
     bus_.reset();
     return CallbackReturn::ERROR;
   }
@@ -405,7 +405,7 @@ void MksServoSystem::release()
     return;
   }
   // only what this plugin read while it held the adapter throughout: arm_driver's real_arm.py
-  // writes it into the homing record, so the dashboard started next finds the homing holds
+  // writes it into the homing record, so the pendant started next finds the homing holds
   std::ofstream out(last_counts_file_);
   for (const auto & joint : joints_) {
     out << joint.name << ' ' << joint.counts << '\n';

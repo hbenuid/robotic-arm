@@ -3,7 +3,7 @@
 <package format="3">
   <name>arm_bringup</name>
   <version>0.1.0</version>
-  <description>The arm's launches and RViz view: MoveIt with a hardware switch (mock, echo, sim), the live mirror of the dashboard's angles, the sliders</description>
+  <description>The arm's launches and RViz view: MoveIt with a hardware switch (mock, echo, sim), the live mirror of the pendant's angles, the sliders</description>
   <maintainer email="202489025+hbenuid@users.noreply.github.com">hbenuid</maintainer>
   <!-- the repo has no license file -->
   <license>none</license>

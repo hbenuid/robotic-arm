@@ -1,4 +1,4 @@
-"""The real arm's plugin's numbers, against robotic_arm's own Joint (the dashboard's driver): the straight line from a
+"""The real arm's plugin's numbers, against robotic_arm's own Joint (the pendant's driver): the straight line from a
 URDF angle to board counts lands where Joint.deg_to_counts does, for every joint, its mapping and a homing off the
 encoder's zero; the top speed is never past the saved one; an arm the homing record does not cover is refused; the
 plugin's last readings go back into the record. On the default settings and records of the test's own, never the
@@ -68,7 +68,7 @@ def test_an_arm_the_record_does_not_cover_is_refused_naming_each_joint():
     with pytest.raises(real_arm.NotHomed) as refused:
         real_arm.joint_numbers(settings.defaults(), homed)
     message = str(refused.value)
-    assert "home it in the dashboard" in message
+    assert "home it in the pendant" in message
     assert f"{first.name}: not homed" in message
     assert f"{second.name}: homed on board 99" in message
     assert f"{third.name}: homed with sign" in message

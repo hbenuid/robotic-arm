@@ -1,4 +1,4 @@
-"""The dashboard's tests: each runs on its own thread, drives the board through Bench (so every move is checked
+"""The pendant's tests: each runs on its own thread, drives the board through Bench (so every move is checked
 there) and fills a table, a summary, a chart and findings for the page.
 
 One runs at a time. STOP, the page's silence or Cancel sets its `cancel`; a routine that ends any way but done stops
@@ -18,8 +18,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from robotic_arm.dashboard.bench import MOTOR_DEG_PER_COUNT, WORK_MODES, Bench, Refused
 from robotic_arm.motor_driver import HARDWARE_NAMES, Cmd, decode_power, decode_version
+from robotic_arm.pendant.bench import MOTOR_DEG_PER_COUNT, WORK_MODES, Bench, Refused
 
 
 class Cancelled(Exception):
@@ -442,7 +442,7 @@ def direction(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
                           f"turns positive (direction check){speed_note}")
         if sign != bench.sign:
             bench.set_sign(sign, routine=True)
-            r.summary.append(f"The dashboard now uses sign {sign:+d} for {name} (this session; the reference is cleared)")
+            r.summary.append(f"The pendant now uses sign {sign:+d} for {name} (this session; the reference is cleared)")
     else:
         cw = answer == "Clockwise"
         counts_cw = cw == up
@@ -639,7 +639,7 @@ def _watch_move(bench: Bench, r: Routine, toward: int, travel: float, speed: flo
 
 
 def centre_home(bench: Bench, r: Routine, p: dict[str, Any]) -> None:
-    """Centre homing - the dashboard's, not the board's 0x91: find the home switch, back off it, pass slowly through
+    """Centre homing - the pendant's, not the board's 0x91: find the home switch, back off it, pass slowly through
     it one way and back, and set the joint's home angle at the middle of the four edges. That middle is where the
     magnet stands over the chip, the home angle means. Each edge alone moves with the switch's operate
     point, the gap, the magnet and the temperature, and the edges each way lie a hysteresis apart; the middle of all
@@ -840,7 +840,7 @@ def start(bench: Bench, kind: str, params: dict[str, Any]) -> Routine:
             routine.status = status
         bench.notice(f"{title}: {status}" + (f" - {error}" if error else ""), "info" if status == "done" else "warn")
 
-    threading.Thread(target=run, name=f"dashboard-{kind}", daemon=True).start()
+    threading.Thread(target=run, name=f"pendant-{kind}", daemon=True).start()
     return routine
 
 

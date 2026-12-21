@@ -1,11 +1,11 @@
-// The motor dashboard's page. It polls /api/state every 100 ms and sends every action to /api/cmd. The server
+// The arm's pendant: its page. It polls /api/state every 100 ms and sends every action to /api/cmd. The server
 // (bench.py) checks every move and owns every safety rule: nothing here is trusted to keep the motor safe.
 "use strict";
 
-const TOKEN = document.querySelector('meta[name="dashboard-token"]').content;
+const TOKEN = document.querySelector('meta[name="pendant-token"]').content;
 const $ = (id) => document.getElementById(id);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-const HEADERS = { "Content-Type": "application/json", "X-Dashboard-Token": TOKEN };
+const HEADERS = { "Content-Type": "application/json", "X-Pendant-Token": TOKEN };
 const MOVING = new Set([2, 3, 4, 5, 6]);
 const TESTS = {
   repeat: "Back and forth between A and B: the error at each end, stalls.",
@@ -28,10 +28,10 @@ const S = {
 async function api(action, body = {}) {
   try {
     const res = await fetch("/api/cmd", { method: "POST", headers: HEADERS, body: JSON.stringify({ action, ...body }) });
-    if (res.status === 403) return { ok: false, error: "The dashboard restarted: reload the page" };
+    if (res.status === 403) return { ok: false, error: "The pendant restarted: reload the page" };
     return await res.json();
   } catch (e) {
-    return { ok: false, error: `no answer from the dashboard (${e.message})` };
+    return { ok: false, error: `no answer from the pendant (${e.message})` };
   }
 }
 
@@ -58,7 +58,7 @@ function toast(text, level = "info") {
 }
 
 async function download(path, name) {
-  const res = await fetch(path, { headers: { "X-Dashboard-Token": TOKEN } });
+  const res = await fetch(path, { headers: { "X-Pendant-Token": TOKEN } });
   if (!res.ok) { toast(await res.text(), "err"); return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(await res.blob());
@@ -72,8 +72,8 @@ const stamp = () => new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
 async function poll() {
   try {
     const res = await fetch(`/api/state?samples=${S.sampleSeq}&log=${S.logSeq}&notices=${S.noticeSeq}&active=${S.activeKey ?? ""}`,
-      { headers: { "X-Dashboard-Token": TOKEN } });
-    if (res.status === 403) throw new Error("the dashboard restarted: reload the page");
+      { headers: { "X-Pendant-Token": TOKEN } });
+    if (res.status === 403) throw new Error("the pendant restarted: reload the page");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const st = await res.json();
     if (st.active !== S.activeKey) {   // another motor is active: its samples came from the start; its panels refill
@@ -85,7 +85,7 @@ async function poll() {
     }
     ingest(st);
     render(st);
-    document.dispatchEvent(new CustomEvent("dashboard-state", { detail: st }));   // the Twin (twin.js)
+    document.dispatchEvent(new CustomEvent("pendant-state", { detail: st }));   // the Twin (twin.js)
   } catch (e) {
     $("conn").textContent = `no answer: ${e.message}`;
     $("online-dot").classList.remove("on");
@@ -691,7 +691,7 @@ function fillDefaults(st, u) {
   homeHint();
 }
 
-// the Homing block shows the fields of the method picked: centre (the dashboard's) or edge (the board's own)
+// the Homing block shows the fields of the method picked: centre (the pendant's) or edge (the board's own)
 function homeMethod() {
   const centre = $("home-method").value === "centre";
   $$(".centre-only").forEach((el) => el.classList.toggle("hidden", !centre));
@@ -1347,7 +1347,7 @@ function bind() {
     b.onclick = () => {
       const code = b.dataset.set, value = $(`set-${code}`).value, info = S.st.settings[code];
       let warn = "";
-      if (code === "8B") warn = "\n\nThe dashboard follows the board to its new id.";
+      if (code === "8B") warn = "\n\nThe pendant follows the board to its new id.";
       if (code === "82" && value !== "5") warn = "\n\nOnly the bus modes (3–5) take motion commands.";
       if (confirm(`Write ${info.name} = ${value} to board ${S.st.can_id}? It is saved on the board.${warn}`)) {
         act("setting", { code: `0x${code}`, value }, $("settings-msg"));

@@ -1,4 +1,4 @@
-"""Shaped moves: the dashboard shapes a move's speed in time and streams it to the board as F5 updates.
+"""Shaped moves: the pendant shapes a move's speed in time and streams it to the board as F5 updates.
 
 The board itself only ramps in a straight line (9.1: acc, 1 RPM every (256 - acc) x 50 us). A Shaper sends F5 every
 1 / rate_hz s - the same target, a new speed - so the speed follows `curve` (0 -> 1 over the ease time) on the way up
@@ -26,7 +26,7 @@ from robotic_arm.config import DEFAULT_ACC, ENCODER_COUNTS_PER_REV
 from robotic_arm.motor_driver import INT24_MAX, MAX_ACC, move_to_axis_request
 
 if TYPE_CHECKING:
-    from robotic_arm.dashboard.bench import Bench
+    from robotic_arm.pendant.bench import Bench
 
 COUNTS_PER_RPM_S = ENCODER_COUNTS_PER_REV / 60
 CURVES: dict[str, Callable[[float], float]] = {
@@ -42,7 +42,7 @@ TABLE_N = 400
 class Profile:
     """How a motor's moves are shaped: its smoothing, each motor's own (the arm's settings keep it per joint). kind
     'board': the board's own straight ramp, `acc` (the page's Board ramp; a move given an acc of its own takes that).
-    kind 'scurve': the dashboard streams the speed along `curve`, reaching full speed in `ease_s`, `rate_hz` updates a
+    kind 'scurve': the pendant streams the speed along `curve`, reaching full speed in `ease_s`, `rate_hz` updates a
     second, the board following each with ramp `follow_acc`."""
 
     kind: str = "board"
@@ -53,7 +53,7 @@ class Profile:
     acc: int = DEFAULT_ACC
 
     def problem(self) -> str | None:
-        """Why the dashboard would refuse this profile, or None."""
+        """Why the pendant would refuse this profile, or None."""
         if self.kind not in ("board", "scurve"):
             return "the profile is board or scurve"
         if self.curve not in CURVES:
@@ -122,7 +122,7 @@ class Shaper(threading.Thread):
 
     def __init__(self, bench: Bench, gen: int, start: int, vmax: float, *, target: int | None = None,
                  jog_dir: int | None = None, lead_s: float = 2.0, factor: float = 1.0):
-        super().__init__(name="dashboard-shaper", daemon=True)
+        super().__init__(name="pendant-shaper", daemon=True)
         p = bench.profile
         self.bench, self.gen, self.vmax = bench, gen, float(vmax)   # vmax: real motor RPM
         self.factor = factor            # real RPM per unit of the board's speed value (9.1: 16 / microsteps off 16-64)

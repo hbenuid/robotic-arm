@@ -1,4 +1,4 @@
-"""The dashboard's bus thread: the one thread that touches the CAN bus.
+"""The pendant's bus thread: the one thread that touches the CAN bus.
 
 CANInterface is not thread-safe, and the page, the test routines and the safety checks all need the bus, so all of it
 goes through one worker thread. It sends what the other threads queue (a stop jumps the queue), polls the selected
@@ -6,7 +6,7 @@ board's readouts, hands each reply to the waiter that asked for it, keeps every 
 second reply, when it ends), and logs every frame. It never blocks for more than a few milliseconds, so a stop goes
 out at once.
 
-Frames to one board go at least TX_GAP_S apart. Measured on the arm (V1.0.6 boards, 20 s of the dashboard's polling,
+Frames to one board go at least TX_GAP_S apart. Measured on the arm (V1.0.6 boards, 20 s of the pendant's polling,
 no adapter error): sent back to back (~0.25 ms apart at 500 kbit/s), the first of a board's burst was always
 answered, the second missed 0.1 %, the third (0xF1) 1.2 %, the fourth (a slow read) 2-5 %, whether or not another
 board was polled too; 1 ms apart, none of 4400 was missed. A stop or a move behind the polls is as likely to go.
@@ -142,7 +142,7 @@ class BusWorker:
         self._tick_error_at = 0.0
         self._listeners: tuple[tuple[Callable[[Reply, bool], None], Callable[[float], None]], ...] = ()
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="dashboard-bus", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="pendant-bus", daemon=True)
 
     # --- from any thread ----------------------------------------------------------------------------------------
 

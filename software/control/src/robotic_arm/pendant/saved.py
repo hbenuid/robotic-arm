@@ -1,19 +1,19 @@
-"""What the dashboard keeps from one run to the next: the arm's saved settings, and this machine's bench preferences.
+"""What the pendant keeps from one run to the next: the arm's saved settings, and this machine's bench preferences.
 
 **The arm's settings** (ArmSettingsFile): robotic_arm.settings' arm_settings.json in the repo - each joint's position
 limits, Speed limit, Speed, board ramp, S-curve and board settings - the values every program that drives the arm
 uses. The page's Min / Max here (on a joint with a reference) write a limit at once; the rest are trial values on the
-page until its Save writes them (the user's choice). The file is written in the checkout the dashboard runs from, and
+page until its Save writes them (the user's choice). The file is written in the checkout the pendant runs from, and
 `uncommitted` says when git sees it changed there. `--fake` reads it and writes nothing.
 
 **Bench preferences** (SavedJoints): bench mode is a motor alone, not the arm, so its speed limit and Speed (RPM) stay
-this machine's, in `dashboard.json` in its settings folder (`default_path`; `--fake` keeps its own), saved as the page
+this machine's, in `pendant.json` in its settings folder (`default_path`; `--fake` keeps its own), saved as the page
 changes them. The bench checks each value again when it reads it back.
 
 **The homing record** (HomingFile): robotic_arm.homing's `homing.json` in the same folder (`homing-fake.json` for
 --fake) - the joints the user homed, where each switch sits on its encoder, and the encoders' last readings - kept
 current as the motors home and lose their homing (Rig.sync_homing), and written with the last readings when the
-dashboard closes, so the next program (another one, or the dashboard again) can tell the homing still holds.
+pendant closes, so the next program (another one, or the pendant again) can tell the homing still holds.
 """
 
 from __future__ import annotations
@@ -35,13 +35,13 @@ GIT_CHECK_S = 10.0   # how often `uncommitted` asks git again
 
 
 def default_path(fake: bool = False) -> Path:
-    """`dashboard.json` (`dashboard-fake.json` for --fake) in this machine's settings folder (homing.settings_folder:
+    """`pendant.json` (`pendant-fake.json` for --fake) in this machine's settings folder (homing.settings_folder:
     %APPDATA%\\robotic-arm on Windows, $XDG_CONFIG_HOME/robotic-arm or ~/.config/robotic-arm elsewhere)."""
-    return homing.settings_folder() / ("dashboard-fake.json" if fake else "dashboard.json")
+    return homing.settings_folder() / ("pendant-fake.json" if fake else "pendant.json")
 
 
 class HomingFile:
-    """The homing record (robotic_arm.homing) as the dashboard keeps it: read once at the start, each joint's entry
+    """The homing record (robotic_arm.homing) as the pendant keeps it: read once at the start, each joint's entry
     replaced as its motor homes or loses its homing (`update`, from Rig.sync_homing), written whole when it changed.
     `path` None: kept for this run only (a test's). A record that cannot be read counts as nothing homed (`problem`
     says why) and is written fresh."""
@@ -69,7 +69,7 @@ class HomingFile:
     def update(self, changes: dict[str, homing.Homed | None], *, final: bool = False) -> None:
         """Each joint of `changes` at its entry now (None: no longer homed). Written when a joint came or went or its
         homing changed, or a reading moved more than half of homing.MATCH_COUNTS - and always when `final` (the
-        dashboard closing: the last readings)."""
+        pendant closing: the last readings)."""
         with self._lock:
             for name, entry in changes.items():
                 if entry is None:
@@ -164,7 +164,7 @@ class SavedJoints:
 
 
 class ArmSettingsFile:
-    """The arm's saved settings as the dashboard reads and changes them: thread-safe, and each change written to
+    """The arm's saved settings as the pendant reads and changes them: thread-safe, and each change written to
     `path` at once (None: kept for this run only - --fake's, a test's, or a Bench given none)."""
 
     def __init__(self, arm: ArmSettings | None = None, path: Path | None = None):
@@ -208,7 +208,7 @@ class ArmSettingsFile:
         with self._lock:
             if not self._git_running and time.monotonic() - self._git_checked > GIT_CHECK_S:
                 self._git_running = True
-                threading.Thread(target=self._ask_git, name="dashboard-git", daemon=True).start()
+                threading.Thread(target=self._ask_git, name="pendant-git", daemon=True).start()
             return self._uncommitted
 
     def _ask_git(self) -> None:

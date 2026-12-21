@@ -12,7 +12,7 @@ The pin labels are only in the manual's pictures (p. 11 the board's connectors, 
 the limit switch).
 
 **The arm's boards run two firmware versions**: V1.0.9, and V1.0.6 on shoulder_pitch and elbow_pitch
-(`cad/docs/open_issues.md`). Read it with `0x40` (the dashboard's firmware check, or its raw command box) or on the
+(`cad/docs/open_issues.md`). Read it with `0x40` (the pendant's firmware check, or its raw command box) or on the
 board's About menu. Where the manual's version notes
 date a command, the "since" column says so. Older firmware may not have a command, or may answer it differently.
 The code takes either reply where the manual shows a difference (`0x3B`, `0x40`), leaves the newer byte out unless
@@ -55,7 +55,7 @@ Once per board, on its menu or by command:
 |---|---|---|---|
 | Mode | **SR_vFOC**; base_yaw and shoulder_pitch **SR_CLOSE** | `82 05` / `82 04` | bus control, both: vFOC up to 3000 RPM, CLOSE up to 1500 (speed, below). SR_CLOSE on the base and the shoulder is the user's choice; the holding current counts there, not in vFOC. The factory default is CR_vFOC, a pulse mode, in which the motion commands below are not valid (Parts 9-11) |
 | CanRate | 500K | `8A 02` | the factory default; `config.CAN_BITRATE` |
-| CanID | its joint's row in `config.JOINTS` (1 base_yaw … 6 wrist_roll) | `8B` + uint16 | only one new board on the bus at a time while setting it. The board answers on the new id at once: the arm's elbow board (V1.0.6) sent no `8B` reply on its old id (whether one comes on the new id is unchecked), the wrist_roll board (V1.0.9) answered it, so the dashboard confirms the change by `40` on the new id |
+| CanID | its joint's row in `config.JOINTS` (1 base_yaw … 6 wrist_roll) | `8B` + uint16 | only one new board on the bus at a time while setting it. The board answers on the new id at once: the arm's elbow board (V1.0.6) sent no `8B` reply on its old id (whether one comes on the new id is unchecked), the wrist_roll board (V1.0.9) answered it, so the pendant confirms the change by `40` on the new id |
 | Ma | 2000 mA on base_yaw and shoulder_pitch, 1600 on the rest | `83` + uint16 mA | SERVO42D: 0-3000 mA, default 1600; the manual advises against the board's maximum. In OPEN and CLOSE the motor runs at Ma whatever the load ("Fix, the work current is Ma"): it sets the torque and the heat; in vFOC the current follows the load, and Ma is its maximum (§3.2's table) |
 | HoldMa | 50 % on every board | `9B 04` | 0-8 = 10-90 %; counts in the OPEN and CLOSE modes only (5.2.4): on the arm, base_yaw and shoulder_pitch |
 | Protect | on, on every board | `88 01` | stall protection, default off; `3E` reads it, `3D` releases it |
@@ -69,7 +69,7 @@ mode only (§3.6).
 ## Commands
 
 Request = the bytes after the CAN id and before the check byte. "since" = the version note that adds or changes the
-command; blank = in the first manual or not dated. ✓ = a `MotorDriver` method; the dashboard's raw command
+command; blank = in the first manual or not dated. ✓ = a `MotorDriver` method; the pendant's raw command
 box sends the rest (not the codes that move the motor).
 
 ### Reads (§5.1, §5.4.3, §6.1, §9.2.1)
@@ -100,7 +100,7 @@ Each replies `code status` (1 success, 0 failed) unless noted.
 |---|---|---|---|---|
 | `80` | `80 00` | calibrate the encoder, **unloaded**; replies 0 calibrating, then 1 success / 2 failed | | ✓ `calibrate` |
 | `82` | `82` mode | work mode 0-5: CR_OPEN, CR_CLOSE, CR_vFOC, SR_OPEN, SR_CLOSE, SR_vFOC | | |
-| `83` | `83` mA(uint16) [`00`] | working current; with the trailing `00` it is not saved (reply 2). **Measured (all six boards, V1.0.6 and V1.0.9, 2026-12-06):** read back (`00 83`) just after power-on it is `00 A0`, 160 mA, whatever is set; base_yaw's read its own 2000 mA 9.6 s later (when in between is not measured) - so the dashboard reads a board's settings 10 s after it comes on | V1.0.7 (`00`) | |
+| `83` | `83` mA(uint16) [`00`] | working current; with the trailing `00` it is not saved (reply 2). **Measured (all six boards, V1.0.6 and V1.0.9, 2026-12-06):** read back (`00 83`) just after power-on it is `00 A0`, 160 mA, whatever is set; base_yaw's read its own 2000 mA 9.6 s later (when in between is not measured) - so the pendant reads a board's settings 10 s after it comes on | V1.0.7 (`00`) | |
 | `84` | `84` microsteps | subdivision (default 16) | | |
 | `85` | `85` level | En pin: 0 low, 1 high, 2 hold (pulse mode only) | | |
 | `88` | `88` 0/1 | stall (overcurrent) protection | | |
@@ -156,14 +156,14 @@ zero (§7.1). A board that starts on the switch first backs off it.
   **Measured (base_yaw, V1.0.9, 2026-11-26):** before `92` or homing, `31` does not read that coordinate: after
   power-on it read the encoder's own angle in the turn (`30`: carry 0, value 1551) while `F5` counted from the
   power-on spot, so `F5` to 0 stopped where `31` read 1551 and `F5` to 273 where it read 1817 (inside the arrival
-  window). After `92`, `30` and `31` read 0 and `F5` to 546 landed at 539. The dashboard sends `92` when a board
+  window). After `92`, `30` and `31` read 0 and `F5` to 546 landed at 539. The pendant sends `92` when a board
   comes on.
   **Measured (wrist_pitch, V1.0.9, 2026-12-05):** the two drift apart later too. After the joint stalled against
   its stop, then STOP (`F7`) and two `3D`, every `F5` came to rest ~2035 counts past its target as `31` read it
   (`F5` to 2108 stopped at 4141; to 2126, 2140 at 4171, 4175). A target given while moving was then never
   answered `2`: at rest `F1` read 3 (slowing down) and `32` 0 until a ramped `F5` stop (answered 1, 2, then `F1` 1).
   `92` put them back on one count: the next targets landed within 20 counts, answered `2`. The cause is not
-  known; the dashboard judges every move where it comes to rest, and centre homing sends `92` first.
+  known; the pendant judges every move where it comes to rest, and centre homing sends `92` first.
 - **Direction:** the manual contradicts itself on which way the encoder counts (§5.1.1's example: +0x4000 after a
   CCW turn; §5.1.2: "after one turn clockwise, += 0x4000" but its example says CCW; §5.1.5: CW +). So each joint's
   `sign` in `config.JOINTS` is measured on the arm, not taken from the manual.

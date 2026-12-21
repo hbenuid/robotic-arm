@@ -1,5 +1,5 @@
 // three.js 0.187.0 (examples/jsm/loaders/STLLoader.js), from the npm package three@0.187.0 (MIT, license.txt). The one change: the
-// import from 'three' reads './three.module.js', since the dashboard serves no import map.
+// import from 'three' reads './three.module.js', since the pendant serves no import map.
 import {
 	BufferAttribute,
 	BufferGeometry,

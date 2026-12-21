@@ -265,7 +265,7 @@ version_at_least() {  # $1 >= $2, dotted release numbers (bash 3.2 and BSD sort:
   return 0
 }
 
-check_pixi() {  # software/ (the dashboard, the ROS side) is a pixi workspace: the machine needs pixi at
+check_pixi() {  # software/ (the pendant, the ROS side) is a pixi workspace: the machine needs pixi at
   # software/pixi.toml's requires-pixi. Checked and said only, never installed or updated here, and never a failure of
   # cad's own setup.
   local want have

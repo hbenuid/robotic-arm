@@ -5,7 +5,7 @@
 - min_deg / max_deg: its position limits, joint degrees, set on the real arm; null = open (no limit that side).
   config.JOINTS' limits_deg are the CAD's numbers and cap nothing here (the user's choice: the arm's limits come from
   the arm, not the CAD).
-- preset_deg: where it goes after homing (the dashboard's Homing tab), inside those limits; written only once set
+- preset_deg: where it goes after homing (the pendant's Homing tab), inside those limits; written only once set
   (absent = none).
 - home_deg: the angle homing gives the joint at its home switch (the switch's middle for centre homing, its edge for
   the board's own); written only once set (absent = none: the switch is 0 deg - config.JOINTS' home_deg is the CAD's
@@ -14,19 +14,19 @@
 - urdf_offset_deg, urdf_direction: how the joint's angle maps to the CAD's (cad/robot/arm.urdf's): it stands at the
   URDF angle urdf_offset_deg + urdf_direction x its own. urdf_offset_deg is the URDF angle of the place where the
   joint reads 0; urdf_direction is +1 where the joint's + turns it as the URDF's +, -1 where it turns it the other
-  way (its `sign` in config.py not yet set to the URDF's: the saved angles keep their meaning). The dashboard's Twin
+  way (its `sign` in config.py not yet set to the URDF's: the saved angles keep their meaning). The pendant's Twin
   draws the arm so; any program can turn the arm's angles into the CAD's with them. Measured on the arm (its pose
   at each joint's 0 matched to the CAD, which way each + turns); written only once set (absent: 0 and +1, the CAD's).
   A home angle change moves the offset with the joint's angles.
-- max_speed_dps: the fastest it may turn (the dashboard's Speed limit), deg/s of the joint.
+- max_speed_dps: the fastest it may turn (the pendant's Speed limit), deg/s of the joint.
 - speed_dps: its normal speed - what a move given none goes at - never above max_speed_dps.
 - acc: its board ramp (0-255, the MKS acc: 0 no ramp, larger steeper) - what a move given none ramps with.
-- smoothing: the dashboard's S-curve (dashboard/shaping.Profile: kind, curve, ease_s, rate_hz, follow_acc). Only the
-  dashboard shapes moves so far; the package sends the board ramp (docs/architecture.md, the plan).
+- smoothing: the pendant's S-curve (pendant/shaping.Profile: kind, curve, ease_s, rate_hz, follow_acc). Only the
+  pendant shapes moves so far; the package sends the board ramp (docs/architecture.md, the plan).
 - board: the settings its MKS board should have - work_mode, current_ma, holding_current (0-8 = 10-90 %), microsteps;
-  null = not recorded. The boards keep their own; the dashboard compares them and writes these on request.
+  null = not recorded. The boards keep their own; the pendant compares them and writes these on request.
 
-The dashboard writes the file - Min / Max, the preset and the home angle at once, the rest with its Save button - in
+The pendant writes the file - Min / Max, the preset and the home angle at once, the rest with its Save button - in
 the checkout it runs from,
 and the change reaches main through a branch and a pull request like any other. arm.Arm loads it by default and every
 joint.Joint it makes checks each move against it; a caller narrows it for a run (joint.JointLimits), never widens it.
@@ -51,13 +51,13 @@ DEFAULT_PATH = Path(__file__).with_name("arm_settings.json")
 # turn faster than this at its motor.
 SPEED_CEILING_RPM = 1000
 MAX_ACC = 255
-DEFAULT_MAX_SPEED_DPS = 50.0   # a joint with nothing saved (defaults(): tests, a dashboard given no file)
+DEFAULT_MAX_SPEED_DPS = 50.0   # a joint with nothing saved (defaults(): tests, a pendant given no file)
 DEFAULT_SPEED_DPS = 5.0
 BOARD_RANGES = {"work_mode": (0, 5), "current_ma": (0, 3000), "holding_current": (0, 8), "microsteps": (1, 255)}
 SMOOTHING_TYPES: dict[str, type] = {"kind": str, "curve": str, "ease_s": float, "rate_hz": float, "follow_acc": int}
 OPTIONAL = ("preset_deg", "home_deg", "urdf_offset_deg", "urdf_direction")   # written only once set
 ABOUT = ("The arm's saved settings, which every program that drives the arm uses: robotic_arm/settings.py says what "
-         "each field means. The dashboard writes this file (Min / Max here at once, the rest with Save); commit it "
+         "each field means. The pendant writes this file (Min / Max here at once, the rest with Save); commit it "
          "through a branch and a pull request.")
 
 

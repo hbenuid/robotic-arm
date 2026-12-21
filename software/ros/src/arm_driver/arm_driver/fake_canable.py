@@ -1,5 +1,5 @@
 """A CANable that is not there: a pseudo-terminal speaking slcan, with robotic_arm's simulated boards behind it - the
-dashboard's --fake ones, moving in time - so the real arm's plugin and its C++ library run exactly as they will on the
+pendant's --fake ones, moving in time - so the real arm's plugin and its C++ library run exactly as they will on the
 arm, and only the port differs (the user's choice, software/ros/plan.md step 4.5; robot makers test their drivers so:
 UR's URSim plays the robot on the network). No hardware: nothing here opens a real port.
 

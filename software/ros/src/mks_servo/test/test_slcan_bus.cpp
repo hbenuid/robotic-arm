@@ -130,7 +130,7 @@ TEST(SlcanBus, IsTakenForOneProgramAlone)
   EXPECT_NO_THROW(const SlcanBus again(pty.path()));  // let go when the first closed
 }
 
-TEST(SlcanBus, IsKeptOutByTheDashboardsLock)
+TEST(SlcanBus, IsKeptOutByThePendantsLock)
 {
   // robotic_arm takes the adapter the same way (can_interface.take_adapter: flock(2)), so neither
   // program opens it while the other has it
@@ -140,7 +140,7 @@ TEST(SlcanBus, IsKeptOutByTheDashboardsLock)
   ASSERT_GE(fd, 0);
   ASSERT_EQ(::flock(fd, LOCK_EX | LOCK_NB), 0);
   EXPECT_THROW(SlcanBus(pty.path()), std::runtime_error);
-  EXPECT_EQ(pty.take(), "");  // refused before a byte: its "C" would close the dashboard's channel
+  EXPECT_EQ(pty.take(), "");  // refused before a byte: its "C" would close the pendant's channel
   ::close(fd);
   EXPECT_NO_THROW(const SlcanBus bus(pty.path()));
 }

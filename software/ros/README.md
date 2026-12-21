@@ -18,8 +18,8 @@ pixi install -e ros        # ROS 2 Lyrical, RViz, MoveIt, colcon ... - a few GB,
 
 ```
 cd software
-pixi run mirror            # RViz on the dashboard's live angles - run `pixi run dashboard` beside it
-pixi run sliders           # RViz with a slider per joint: the model on its own, no dashboard, no arm
+pixi run mirror            # RViz on the pendant's live angles - run `pixi run pendant` beside it
+pixi run sliders           # RViz with a slider per joint: the model on its own, no pendant, no arm
 pixi run moveit-fake       # MoveIt on a fake arm: drag the gripper, Plan, Execute
 pixi run moveit-echo       # the same on the arm's own first C++ plugin, arm_hardware's echo hardware
 pixi run sim               # MoveIt on the arm in MuJoCo: the same, and the arm moves in MuJoCo's viewer
@@ -38,13 +38,13 @@ launch with a switch for the hardware behind MoveIt, `ros2 launch arm_bringup mo
 `hardware:=echo` or `hardware:=sim` (in `pixi shell -e ros`; add `rviz:=false`, and `viewer:=false` on the sim, for no
 windows). Closing RViz ends any of them, with everything it started.
 
-**The mirror** listens to the dashboard's angle stream (UDP 127.0.0.1:8766, one way: nothing goes back) and
+**The mirror** listens to the pendant's angle stream (UDP 127.0.0.1:8766, one way: nothing goes back) and
 publishes `/joint_states`; robot_state_publisher turns it into the arm's TF and RViz draws it. Each joint is drawn at
-its URDF angle (the dashboard's angle through the saved `urdf_offset_deg` / `urdf_direction`), so RViz shows the arm
-as the dashboard's Twin does. A joint that is not homed, has no reading or is offline is drawn anyway, at its last
+its URDF angle (the pendant's angle through the saved `urdf_offset_deg` / `urdf_direction`), so RViz shows the arm
+as the pendant's Twin does. A joint that is not homed, has no reading or is offline is drawn anyway, at its last
 angle, and named in a warning; with no angles arriving the last pose holds (a warning says so), and before any
 arrive the arm stands at its home pose. The jaws are drawn fully open until the gripper has firmware. Only one
-program can listen on the port: not beside EC518's viewer. A dashboard started with another `--angles-port`:
+program can listen on the port: not beside EC518's viewer. A pendant started with another `--angles-port`:
 `ros2 launch arm_bringup mirror.launch.py port:=<n>` (in `pixi shell -e ros`).
 
 **The sliders** are ROS's joint_state_publisher_gui: one per joint, in the URDF's angles (radians; metres for the
@@ -80,7 +80,7 @@ runs under MuJoCo's own launcher, `mjpython`.
 
 **The real arm's plugin on a fake CANable** (`pixi run drive-fake`) is what ROS will drive the arm with -
 `arm_hardware`'s `MksServoSystem` on the C++ library `mks_servo` - with the CANable played by a pseudo-terminal and
-the arm's six boards simulated behind it (the dashboard's `--fake` boards, moving in time), homed at the homed pose.
+the arm's six boards simulated behind it (the pendant's `--fake` boards, moving in time), homed at the homed pose.
 Nothing reaches the arm. Before it starts, your saved settings and the homing record become each joint's numbers;
 the plugin checks every board's encoder against the record, turns the boards' heartbeat on, then sends each joint its
 next target 50 times a second, no faster than your saved top speed. The STOP window (always on top: its button, Esc

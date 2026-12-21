@@ -1,4 +1,4 @@
-"""The dashboard's model of the board under test: its joint, the units of each mode, the limits, the safety rules.
+"""The pendant's model of the board under test: its joint, the units of each mode, the limits, the safety rules.
 
 Two modes. **Joint mode**: joint degrees through the joint's gear ratio and sign (config.JOINTS), at no more than the
 page's speed limit - it starts at `start_joint_speed` deg/s when that is given (--max-joint-speed), else at the
@@ -43,7 +43,7 @@ its changes and keeps the encoder's count at its last turn on and off, which fol
 The safety rules, all on the bus thread's tick so they hold whatever the page does:
 - STOP (halt) sends F7 and an immediate F5 stop (and an F6 stop after a speed run) ahead of everything queued.
 - A jog aims JOG_LEAD_S of travel ahead (never past a limit) and the page's keep-alives move that target on; it stops
-  (ramped) when the keep-alives stop for JOG_KEEPALIVE_S, and a crashed dashboard leaves at most that lead of travel.
+  (ramped) when the keep-alives stop for JOG_KEEPALIVE_S, and a crashed pendant leaves at most that lead of travel.
 - Any motion or test stops when the page has not been heard from for PAGE_TIMEOUT_S.
 - A bench speed run stops when it passes a limit.
 - A ramped stop is checked: a board still running STOP_CHECK_S after its ramp should have ended gets STOP's frames.
@@ -74,7 +74,7 @@ The safety rules, all on the bus thread's tick so they hold whatever the page do
   the joint, and its encoder reads where the last program left it - the boards stayed powered and nothing zeroed
   them): it keeps that homing instead (_keep_homing, the user's choice), as homed as when the user homed it. Back from
   a silence a board is always zeroed. The record follows each joint's homing as it is made and lost (homing_entry,
-  Rig.sync_homing), so another program and the next dashboard can tell.
+  Rig.sync_homing), so another program and the next pendant can tell.
 - A board that comes on is not read for its settings (`board_now`) until BOARD_SETTLE_S later - not by the tick, nor
   by Save, nor into `board_now` by the Settings panel's read: just after power-on every board of the arm (V1.0.6 and
   V1.0.9) read back a working current of 160 mA (0x00 83: 00 A0), and base_yaw's its own 2000 mA 9.6 s later
@@ -99,9 +99,6 @@ from typing import Any
 from robotic_arm import config, homing
 from robotic_arm.can_interface import CANInterface
 from robotic_arm.config import ENCODER_COUNTS_PER_REV, JointConfig
-from robotic_arm.dashboard.bus import BusWorker
-from robotic_arm.dashboard.saved import ArmSettingsFile, HomingFile, SavedJoints
-from robotic_arm.dashboard.shaping import CURVES, Profile, Shaper
 from robotic_arm.joint import Joint
 from robotic_arm.motor_driver import (
     HARDWARE_NAMES,
@@ -123,6 +120,9 @@ from robotic_arm.motor_driver import (
     move_to_axis_request,
     speed_request,
 )
+from robotic_arm.pendant.bus import BusWorker
+from robotic_arm.pendant.saved import ArmSettingsFile, HomingFile, SavedJoints
+from robotic_arm.pendant.shaping import CURVES, Profile, Shaper
 from robotic_arm.settings import (
     DEFAULT_MAX_SPEED_DPS,
     DEFAULT_SPEED_DPS,
@@ -137,7 +137,7 @@ JOG_LEAD_S = 2.0          # a jog's target runs this much travel ahead of the mo
 COUNTS_PER_RPM_S = ENCODER_COUNTS_PER_REV / 60   # encoder counts per second at 1 RPM
 PAGE_TIMEOUT_S = 2.0      # motion and tests stop when the page is silent this long (it pings every 0.25 s)
 OFFLINE_S = 1.0           # no reply for this long: the board is shown offline
-REPLY_S = 0.15            # the dashboard's commands wait this long for their reply
+REPLY_S = 0.15            # the pendant's commands wait this long for their reply
 STOP_CHECK_S = 0.5        # a board still running this long after a stop's ramp should have ended gets STOP's frames
 ZERO_WINDOW_S = 10.0      # a board that just came on gets Set zero for up to this long (the module's notes) ...
 ZERO_RETRY_S = 0.5        # ... a try this long after one not answered
@@ -203,7 +203,7 @@ def _now_iso() -> str:
 
 
 class Refused(Exception):
-    """A command the dashboard did not send, or one the board refused; the message says why."""
+    """A command the pendant did not send, or one the board refused; the message says why."""
 
 
 @dataclass
@@ -296,7 +296,7 @@ class Notices:
 
 
 class Bench:
-    """One motor - its board and joint - and the dashboard's rules for it. Thread-safe: the page's requests, the test
+    """One motor - its board and joint - and the pendant's rules for it. Thread-safe: the page's requests, the test
     routines and the bus thread all call in.
 
     Alone it runs its own bus thread on `can`; on a Rig it shares the rig's `worker` and `notices` with the others.
@@ -568,7 +568,7 @@ class Bench:
             self.board_now = got
         if self.microsteps is not None and self.microsteps not in (16, 32, 64):
             self.notice(f"{self.microsteps} microsteps: the board's speed unit is {self.speed_factor:g} RPM; the "
-                        "dashboard scales every speed to match")
+                        "pendant scales every speed to match")
         if diff := self.board_diff():
             self.notice("The board's settings differ from the arm's saved ones: " + self._diff_text(diff)
                         + " - Write saved settings (Setup) puts the saved ones on it", "warn")
@@ -659,7 +659,7 @@ class Bench:
     def _start_moves(self) -> tuple[dict[str, float], Profile]:
         """The Speed per mode and the smoothing a card starts with, and gets on a new joint: joint mode's Speed and
         the smoothing the arm's saved ones, bench mode's Speed this machine's (else DEFAULT_SPEED). A saved smoothing
-        value the dashboard would refuse keeps shaping.Profile's default, and `smoothing_problem` says so."""
+        value the pendant would refuse keeps shaping.Profile's default, and `smoothing_problem` says so."""
         name = self.joint_config.name
         saved = self.arm.joint(name)
         bench = self.saved.bench_speed(name) if self.saved is not None else None
@@ -893,7 +893,7 @@ class Bench:
 
     def saved_view(self) -> dict[str, Any]:
         """The joint's saved settings as the page shows them: the S-curve as saved, shaping.Profile's defaults filling
-        in a field not saved (a value the dashboard cannot take shows as it is: smoothing_problem)."""
+        in a field not saved (a value the pendant cannot take shows as it is: smoothing_problem)."""
         s = self.arm.joint(self.joint_config.name)
         smoothing = {**asdict(Profile()), **s.smoothing}
         smoothing.pop("acc")
@@ -1482,7 +1482,7 @@ class Bench:
                 self._came_on_at, self._board_asked = now, 0.0   # whenever the last read before was
             if online and self.board_now is None and now - self._board_asked > 5.0 and not self._settle_left(now):
                 self._board_asked = now   # blocking reads: off the bus thread
-                threading.Thread(target=self._read_board, name="dashboard-board-settings", daemon=True).start()
+                threading.Thread(target=self._read_board, name="pendant-board-settings", daemon=True).start()
             if self._online and not online:
                 self._offline_since = last
                 self.notice(f"Board {self.can_id} stopped answering", "warn")
@@ -1508,7 +1508,7 @@ class Bench:
                 elif not (self._first_on and self._keep_homing()):
                     self._first_on = False
                     self._zero_pending, self._zeroing = False, True
-                    threading.Thread(target=self._auto_zero, name="dashboard-auto-zero", daemon=True).start()   # blocks
+                    threading.Thread(target=self._auto_zero, name="pendant-auto-zero", daemon=True).start()   # blocks
 
     # --- stopping ---------------------------------------------------------------------------------------------------
 
@@ -1764,7 +1764,7 @@ class Bench:
         with self._lock:
             if self.mode != "bench":
                 raise Refused("a constant-speed run is bench mode's only: a joint's moves stay position moves, so "
-                              "a lost page or a crashed dashboard leaves at most a jog's lead of travel")
+                              "a lost page or a crashed pendant leaves at most a jog's lead of travel")
             counts = self.readout.counts
             if counts is None:
                 raise Refused("no position reading yet")
@@ -1877,7 +1877,7 @@ class Bench:
                 return f"{ACTIONS[code]} sent (no reply - the board may be restarting)"
             return f"{ACTIONS[code]}: status {reply.status}"
         if code not in SETTINGS:
-            raise Refused(f"0x{code:02X} is not a setting the dashboard writes")
+            raise Refused(f"0x{code:02X} is not a setting the pendant writes")
         name, size, lo, hi = SETTINGS[code]
         if value is None or not lo <= value <= hi:
             raise Refused(f"{name}: {value} outside {lo}..{hi}")
@@ -1896,7 +1896,7 @@ class Bench:
                 self.microsteps = value
             if value not in (16, 32, 64):
                 self.notice(f"{value} microsteps: the board's speed unit is {self.speed_factor:g} RPM now; the "
-                            "dashboard scales every speed to match (the ramp, acc, is that much gentler too)")
+                            "pendant scales every speed to match (the ramp, acc, is that much gentler too)")
         return f"{name} set to {value}"
 
     def _set_can_id(self, new: int) -> str:
@@ -1930,7 +1930,7 @@ class Bench:
                 self._apply_poll()
         finally:
             self.new_can_id = None
-        self.notice(f"The board's CAN id is {new} now; the dashboard follows it. config.JOINTS has "
+        self.notice(f"The board's CAN id is {new} now; the pendant follows it. config.JOINTS has "
                     f"{self.joint_config.name} at {self.joint_config.can_id}")
         return f"CAN id set to {new}" + ("" if reply else f" (no reply to 8B; the board answers on {new})")
 
@@ -1959,7 +1959,7 @@ class Bench:
         if not 1 <= len(data) <= 7:
             raise Refused("1-7 bytes: the code and its data, without the CAN id or the check byte")
         if data[0] in RAW_REFUSED:
-            raise Refused(f"0x{data[0]:02X} ({RAW_REFUSED[data[0]]}) moves the motor past the dashboard's checks: "
+            raise Refused(f"0x{data[0]:02X} ({RAW_REFUSED[data[0]]}) moves the motor past the pendant's checks: "
                           "use the motion panel or a test")
         if data[0] == Cmd.RESTORE_DEFAULTS:   # folded away on the page on purpose: no one-word way round that
             raise Refused("0x3F (factory reset) sets every setting on the board back to the factory's, its CAN id "

@@ -6,7 +6,7 @@ so everything above the motor driver here is new, and its Arctos numbers (joint 
 this arm.
 
 ```
-  user interface        dashboard/ (every board on the bus, in the browser); another project's code
+  user interface        pendant/ (every board on the bus, in the browser); another project's code
   kinematics            kinematics.py the arm's model from cad/robot/arm.urdf, forward kinematics (IK planned)
   arm (layer 4)         arm.py        every board on one bus: send all, collect, e-stop all, checked moves
   homing record         homing.py     the joints the user homed and the encoders' last readings: moves need it
@@ -43,13 +43,13 @@ normal speed and board ramp (`move_params`).
 
 **The arm's saved settings** (`settings.py`: `ArmSettings`, `JointSettings`, `SettingsError`). The values every
 program that drives the arm uses, in `src/robotic_arm/arm_settings.json` beside it, in the repo: for each joint its
-position limits (any angle, set on the arm; null = open), its preset (`preset_deg`: where the dashboard's
+position limits (any angle, set on the arm; null = open), its preset (`preset_deg`: where the pendant's
 homing ends, inside them; written only once set), its home angle (`home_deg`: the angle homing gives its switch;
 written only once set, 0 until then), how its angle maps to the CAD's (`urdf_offset_deg`, `urdf_direction`: the URDF
 angle is offset + direction x the angle, measured on the arm; written only once set, 0 and +1 until then), its top
 speed (`max_speed_dps`) and normal speed
-(`speed_dps`), its board ramp (`acc`), the dashboard's S-curve (`smoothing`), and the settings its MKS board should
-have (`board`). The dashboard writes the file - its Min / Max, preset and home angle at once, the rest with Save - and the change is
+(`speed_dps`), its board ramp (`acc`), the pendant's S-curve (`smoothing`), and the settings its MKS board should
+have (`board`). The pendant writes the file - its Min / Max, preset and home angle at once, the rest with Save - and the change is
 committed through a pull request like any other. `load()` checks every value against `config.JOINTS` and raises
 `SettingsError` for a missing or broken file: nothing guesses a limit. `ramp_dps2` turns a joint's board ramp into
 its acceleration (the MKS ramp through the gearing) for whatever plans a move ahead of the boards - MoveIt's limits
@@ -61,15 +61,15 @@ Every multi-board operation sends all its frames first and only then waits, so a
 `send_all` / `collect` / `request_all`, `emergency_stop` (`F7` to every mapped board), `read_positions` (angles with
 timestamps), `move_joints` (all targets checked first: one bad target and nothing moves; a joint given no speed or ramp
 takes its saved ones). **Homing is the user's** (the user's choices): an Arm moves nothing - `move_joints`, or a
-motion code through `send_all` - until `check_homing` has passed: all six joints homed by the user in the dashboard,
+motion code through `send_all` - until `check_homing` has passed: all six joints homed by the user in the pendant,
 and that homing still holding (the homing record below). It then counts each joint's angles from that homing. It
 never sends homing, Set zero, calibration, restore defaults or restart (`USER_ONLY`: `HomingError`, whatever the
 state). `save_homing`, or leaving a `with Arm(...) as arm:` block, writes the encoders' last readings back to the
-record, so the dashboard started next keeps the homing.
+record, so the pendant started next keeps the homing.
 
-**Homing record** (`homing.py`: `Homed`, `load`, `save`, `holds`). The joints the user homed in the dashboard, each one's
+**Homing record** (`homing.py`: `Homed`, `load`, `save`, `holds`). The joints the user homed in the pendant, each one's
 board and sign, where its switch sits on its encoder, and the encoders' last readings - `homing.json` in this machine's
-settings folder. The dashboard keeps it current and writes the last readings when it closes; an Arm checks it and
+settings folder. The pendant keeps it current and writes the last readings when it closes; an Arm checks it and
 writes its own last readings back. A joint's homing holds while its encoder reads within `MATCH_COUNTS` of the
 record's last reading on the same board and sign: the boards stayed powered and nothing zeroed them (after a power cut
 an encoder reads its own angle, anywhere in a motor turn). Standard library only.
@@ -81,11 +81,11 @@ jaws. The arm's own angles map to them through each joint's saved `urdf_offset_d
 (`JointSettings.to_urdf`): the arm's 0 is where the user set it (every joint homed at its preset), not the CAD's
 capture pose, and a joint whose `sign` is not yet the URDF's turns the other way. The file is the repo's, found
 from the package's place in the checkout: an editable install has it, a copy of the package without the repo has no
-model (`load` raises FileNotFoundError). It calls no other layer: a caller hands it angles - the dashboard's Twin
-the boards' (`dashboard/twin.py`, which also serves the model and meshes to the page, where three.js draws them).
+model (`load` raises FileNotFoundError). It calls no other layer: a caller hands it angles - the pendant's Twin
+the boards' (`pendant/twin.py`, which also serves the model and meshes to the page, where three.js draws them).
 
 **Fake boards** (`FakeBoards`, `FakeBoard`). A thread on a virtual channel answering the driver's commands from a
-small state model. It records every frame it saw. Tests and the dashboard's `--fake` use it; it is not the firmware.
+small state model. It records every frame it saw. Tests and the pendant's `--fake` use it; it is not the firmware.
 
 ## Using the package from another project
 
@@ -118,12 +118,12 @@ arm is tuned.
 1. **Layers call down, never up.** A lower layer reports through return values, not imports.
 2. **The arm's constants live in `config.py`**, which mirrors the CAD's numbers (`cad/tests/test_robot.py` checks).
    What is tuned on the arm - its limits and home angles (the CAD's cap nothing), speeds, ramps, board settings - lives in
-   `arm_settings.json` (`settings.py`), written by the dashboard. The protocol's own constants (codes, ranges) live in
+   `arm_settings.json` (`settings.py`), written by the pendant. The protocol's own constants (codes, ranges) live in
    `motor_driver.py`, beside the bytes they describe.
-3. **The emergency stop works at every layer**: `MotorDriver.emergency_stop`, `Arm.emergency_stop`, the dashboard's
+3. **The emergency stop works at every layer**: `MotorDriver.emergency_stop`, `Arm.emergency_stop`, the pendant's
    STOP and Ctrl+C. It goes to every board before waiting for any reply.
 4. **Check before sending.** Limits are checked before the first frame of a move goes out; a bad argument raises.
-5. **Fail safe, never silently.** A missing or bad reply is `None` / `False`, never a guess; the dashboard reports
+5. **Fail safe, never silently.** A missing or bad reply is `None` / `False`, never a guess; the pendant reports
    it, and stops the motor when a stop did not take.
 6. **Every layer has tests**, on the fake boards or python-can's virtual bus. Only hardware checks need the arm.
 
@@ -134,7 +134,7 @@ From the club's design, adapted to this arm:
 - **Joint:** `start_move(deg)` / `wait_until_done()` (the second `F5` reply or `F1` polling), `is_moving()`.
 - **Arm:** `enable_all()`, `wait_all()`, a configured heartbeat (`98`) so a crashed host stops the arm.
 - **No homing here**: the club's design homed from the package (`start_home`, `home_all`). Here homing is the user's,
-  started from the dashboard only (the user's choice, 2026-12-06); the package reads the homing record and refuses to
+  started from the pendant only (the user's choice, 2026-12-06); the package reads the homing record and refuses to
   home or zero a board (Arm, above).
 - **Kinematics:** inverse kinematics on `kinematics.py`'s model (the forward kinematics is built). The IK has to be
   **numeric**: the elbow and the wrist carry offsets, so the last three axes do not meet (`cad/docs/open_issues.md`).
@@ -150,7 +150,7 @@ From the club's design, adapted to this arm:
 
 ## A move, top to bottom
 
-0. Once, before any move: `arm.check_homing()` - the user homed all six joints in the dashboard and that homing holds;
+0. Once, before any move: `arm.check_homing()` - the user homed all six joints in the pendant and that homing holds;
    else `HomingError` and nothing moves.
 1. The caller asks `arm.move_joints({"elbow_pitch": -30.0}, 10.0, 2, limits)`.
 2. `Joint.check_move` checks −30° against the arm's −47..144, its saved limits and the caller's, then turns it into counts

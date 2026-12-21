@@ -1,6 +1,6 @@
-"""The dashboard's angle stream as ROS joint positions - plain Python, no ROS, so the tests need none.
+"""The pendant's angle stream as ROS joint positions - plain Python, no ROS, so the tests need none.
 
-The stream is robotic_arm.dashboard.share's (VERSION 1, UDP to 127.0.0.1:8766): JSON with each joint's angle, its
+The stream is robotic_arm.pendant.share's (VERSION 1, UDP to 127.0.0.1:8766): JSON with each joint's angle, its
 URDF angle by the saved mapping (`urdf_deg`), the reading's time and whether it is homed, referenced and online. The
 mirror draws every joint at its URDF angle, the user's choices (software/ros/plan.md): a joint not homed, with no
 reading or offline is drawn anyway - at its last angle - and named in a warning; with no angles arriving the arm keeps
@@ -19,13 +19,13 @@ from dataclasses import dataclass, field
 from robotic_arm import config
 from robotic_arm.settings import ArmSettings
 
-STREAM_VERSION = 1      # robotic_arm.dashboard.share.VERSION (tests/test_angles.py checks)
-STREAM_PORT = 8766      # robotic_arm.dashboard.share.DEFAULT_PORT (likewise)
+STREAM_VERSION = 1      # robotic_arm.pendant.share.VERSION (tests/test_angles.py checks)
+STREAM_PORT = 8766      # robotic_arm.pendant.share.DEFAULT_PORT (likewise)
 ARM_JOINTS = tuple(c.name for c in config.JOINTS)
 
 
 class StreamError(ValueError):
-    """A datagram that is not the dashboard's angle stream, or of another version."""
+    """A datagram that is not the pendant's angle stream, or of another version."""
 
 
 def parse(data: bytes) -> dict:
@@ -70,7 +70,7 @@ def open_jaws(urdf_text: str, srdf_text: str) -> dict[str, float]:
 def doubts(joint: Mapping | None) -> list[str]:
     """Why a joint's angle may not be the arm's: empty when it is homed, online and read."""
     if joint is None:
-        return ["not on the dashboard's page"]
+        return ["not on the pendant's page"]
     out = []
     if not joint.get("online"):
         out.append("offline")

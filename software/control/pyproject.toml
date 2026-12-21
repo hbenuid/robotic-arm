@@ -1,7 +1,7 @@
 [project]
 name = "robotic-arm"
 version = "0.2.0"
-description = "Drives the robotic-arm's MKS SERVO42D boards over CAN: the robotic_arm package and its dashboard"
+description = "Drives the robotic-arm's MKS SERVO42D boards over CAN: the robotic_arm package and its pendant"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-dashboard = "robotic_arm.dashboard.server:main"
+pendant = "robotic_arm.pendant.server:main"
 
 [build-system]
 requires = ["hatchling"]

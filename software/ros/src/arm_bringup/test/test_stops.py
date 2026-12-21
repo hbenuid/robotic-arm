@@ -4,7 +4,7 @@ of moveit.launch.py hardware:=real behind arm_driver's fake CANable, each in the
 - the STOP window's request (arm_driver's stop.Stopper, as its button sends it): the arm's hardware switched off, F7
   to every board, the arm halted short of its goal;
 - Ctrl+C: the launch ends with F7 to every board, and the encoders' last readings in the homing record - where each
-  board stands - so the dashboard started next finds the homing holds;
+  board stands - so the pendant started next finds the homing holds;
 - a frozen computer (the control node stopped dead, SIGSTOP): the boards' own heartbeat halts every one of them within
   its 250 ms;
 - a joint that stops following (its board deaf to moves): the trajectory controller aborts the move once it falls

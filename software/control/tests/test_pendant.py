@@ -1,4 +1,4 @@
-"""The dashboard on simulated boards (fake.FakeBoard(simulate=True)): its checks, its safety rules, its tests, its
+"""The pendant on simulated boards (fake.FakeBoard(simulate=True)): its checks, its safety rules, its tests, its
 HTTP server. Nothing here reaches hardware."""
 
 from __future__ import annotations
@@ -18,17 +18,17 @@ import pytest
 
 from robotic_arm import config, homing, settings
 from robotic_arm.can_interface import CANInterface
-from robotic_arm.dashboard import bench as bench_module
-from robotic_arm.dashboard import bus as bus_module
-from robotic_arm.dashboard import routines, server
-from robotic_arm.dashboard import saved as saved_module
-from robotic_arm.dashboard.bench import Bench, Refused
-from robotic_arm.dashboard.bus import describe
-from robotic_arm.dashboard.rig import Rig
-from robotic_arm.dashboard.saved import ArmSettingsFile, HomingFile, SavedJoints
-from robotic_arm.dashboard.shaping import Profile
 from robotic_arm.fake import FakeBoard, FakeBoards
 from robotic_arm.motor_driver import INT24_MAX, Cmd, MotorDriver
+from robotic_arm.pendant import bench as bench_module
+from robotic_arm.pendant import bus as bus_module
+from robotic_arm.pendant import routines, server
+from robotic_arm.pendant import saved as saved_module
+from robotic_arm.pendant.bench import Bench, Refused
+from robotic_arm.pendant.bus import describe
+from robotic_arm.pendant.rig import Rig
+from robotic_arm.pendant.saved import ArmSettingsFile, HomingFile, SavedJoints
+from robotic_arm.pendant.shaping import Profile
 from robotic_arm.settings import BoardSettings
 
 ELBOW = 3
@@ -276,7 +276,7 @@ def test_the_page_raises_the_joint_speed_limit_past_its_start_to_the_motors_ceil
 
 @contextmanager
 def bench_on(channel: str, joint: str = "elbow_pitch", **kwargs: Any) -> Generator[Bench]:
-    """A bench on its own bus, closed after: one dashboard run."""
+    """A bench on its own bus, closed after: one pendant run."""
     can = CANInterface(channel, "virtual", bitrate=None)
     b = Bench(can, joint=joint, **kwargs)
     try:
@@ -382,7 +382,7 @@ def test_a_board_that_came_on_is_read_for_its_settings_only_once_it_settles(chan
 
 
 def test_bench_mode_values_stay_this_machines_and_an_older_files_joint_values_are_left_out(channel, tmp_path):
-    path = tmp_path / "dashboard.json"
+    path = tmp_path / "pendant.json"
     path.write_text(json.dumps({"speed_limits": {"elbow_pitch": {"joint_speed": 200, "bench_rpm": 300},
                                                  "wrist_roll": {"bench_rpm": "fast"}},
                                 "move_settings": {"elbow_pitch": {"speed": {"joint": 12, "bench": 40},
@@ -402,13 +402,13 @@ def test_bench_mode_values_stay_this_machines_and_an_older_files_joint_values_ar
     assert broken.bench_rpm("elbow_pitch") is None and "unreadable" in (broken.problem or "")
     broken.put_bench_rpm("elbow_pitch", 90)              # the page's next change writes the file afresh
     assert SavedJoints(path).bench_rpm("elbow_pitch") == 90
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["dashboard.json"]   # the temporary file replaced it
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["pendant.json"]     # the temporary file replaced it
 
 
 def test_a_value_the_files_cannot_take_holds_for_the_run_and_says_so(channel, sim, tmp_path):
     (tmp_path / "blocker").write_text("")                # a file where the folder should be
     arm = ArmSettingsFile(settings.defaults(), tmp_path / "blocker" / "arm_settings.json")
-    with bench_on(channel, saved=SavedJoints(tmp_path / "blocker" / "dashboard.json"), arm_settings=arm) as b:
+    with bench_on(channel, saved=SavedJoints(tmp_path / "blocker" / "pendant.json"), arm_settings=arm) as b:
         wait_until(lambda: b.readout.counts is not None and zeroed(b))
         b.set_mode("bench")
         b.set_speed_limits(bench_rpm=100)
@@ -421,7 +421,7 @@ def test_a_value_the_files_cannot_take_holds_for_the_run_and_says_so(channel, si
         assert "this run only: not written" in b.save_arm_settings()
 
 
-def test_a_saved_smoothing_the_dashboard_cannot_take_keeps_the_default_and_says_so(channel):
+def test_a_saved_smoothing_the_pendant_cannot_take_keeps_the_default_and_says_so(channel):
     arm = ArmSettingsFile(settings.defaults().with_joint("elbow_pitch", smoothing={"curve": "jerky", "ease_s": 2.0}))
     with bench_on(channel, arm_settings=arm) as b:
         assert b.profile == Profile(ease_s=2.0)          # the one good value kept, the curve the default
@@ -438,7 +438,7 @@ def test_a_simulated_run_reads_the_arms_settings_and_writes_nothing(monkeypatch,
     fake.update("elbow_pitch", max_deg=90.0)
     assert settings.load(path).joint("elbow_pitch").max_deg == 100.0
     path.write_text("{}")
-    with pytest.raises(SystemExit, match="cannot be used"):   # no dashboard without the arm's limits
+    with pytest.raises(SystemExit, match="cannot be used"):   # no pendant without the arm's limits
         server.main(["--fake", "--no-browser", "--no-scan", "--port", "0"])
 
 
@@ -466,13 +466,13 @@ def test_the_page_says_when_the_saved_file_is_not_committed(tmp_path, monkeypatc
 def test_the_saved_limits_live_in_this_machines_settings_folder(monkeypatch, tmp_path):
     monkeypatch.setattr(homing.sys, "platform", "linux")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    assert saved_module.default_path() == tmp_path / "robotic-arm" / "dashboard.json"
-    assert saved_module.default_path(fake=True) == tmp_path / "robotic-arm" / "dashboard-fake.json"
+    assert saved_module.default_path() == tmp_path / "robotic-arm" / "pendant.json"
+    assert saved_module.default_path(fake=True) == tmp_path / "robotic-arm" / "pendant-fake.json"
     assert homing.default_path() == tmp_path / "robotic-arm" / "homing.json"   # the homing record beside it
     assert homing.default_path(fake=True) == tmp_path / "robotic-arm" / "homing-fake.json"
     monkeypatch.setattr(homing.sys, "platform", "win32")
     monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
-    assert saved_module.default_path() == tmp_path / "roaming" / "robotic-arm" / "dashboard.json"
+    assert saved_module.default_path() == tmp_path / "roaming" / "robotic-arm" / "pendant.json"
 
 
 def test_a_constant_speed_run_is_bench_modes_only_and_stops_at_a_limit(bench, sim):
@@ -522,7 +522,7 @@ def test_a_jog_stops_when_its_keepalives_stop(bench, sim):
 
 
 def test_a_long_jog_moves_its_target_on(bench, sim, monkeypatch):
-    from robotic_arm.dashboard import bench as bench_module
+    from robotic_arm.pendant import bench as bench_module
 
     monkeypatch.setattr(bench_module, "JOG_LEAD_S", 0.2)   # a short lead: the keep-alives must move it on
     bench_mode(bench, 300)
@@ -569,7 +569,7 @@ def test_a_board_back_from_silence_loses_the_reference(bench, sim):
 
 def recorded(path, counts: int, switch: int = 4096, **changes) -> HomingFile:
     """The elbow homed by the user (centre homing: the switch's middle `switch` counts from the encoder's zero), its
-    encoder left at `counts` - as the dashboard or another program wrote the record before it closed."""
+    encoder left at `counts` - as the pendant or another program wrote the record before it closed."""
     sign = next(j.sign for j in config.JOINTS if j.name == "elbow_pitch")
     entry = homing.Homed(ELBOW, sign, switch, counts, "centre homed", "2026-12-06 21:00:00")
     homing.save({"elbow_pitch": replace(entry, **changes)}, path)
@@ -652,7 +652,7 @@ def test_closing_the_rig_writes_the_encoders_last_readings(channel, sim, tmp_pat
     finally:
         r.close()
         can.close()
-    assert homing.load(path)["elbow_pitch"].counts == 10                # ... until the dashboard closed
+    assert homing.load(path)["elbow_pitch"].counts == 10                # ... until the pendant closed
 
 
 def test_a_board_that_comes_on_gets_its_zero_set_so_moves_land(channel):
@@ -914,8 +914,8 @@ def test_stop_leaves_no_shaped_speed_behind(bench, sim):
 
 
 def test_a_stop_purges_the_moves_still_queued(channel):
-    from robotic_arm.dashboard.bench import MOTION_CODES
-    from robotic_arm.dashboard.bus import BusWorker
+    from robotic_arm.pendant.bench import MOTION_CODES
+    from robotic_arm.pendant.bus import BusWorker
 
     with CANInterface(channel, "virtual", bitrate=None) as can:
         worker = BusWorker(can)                          # not started: the queue stays as built
@@ -1489,7 +1489,7 @@ class _Port:
     ([_Port("/dev/ttyACM0", "USB", "canable.io"), _Port("/dev/ttyS0", "serial")], "/dev/ttyACM0"),
     ([_Port("/dev/a", "x"), _Port("/dev/b", "y")], "/dev/a"),                      # neither says CANable: the first
 ])
-def test_the_dashboard_finds_the_canable(monkeypatch, ports, expected):
+def test_the_pendant_finds_the_canable(monkeypatch, ports, expected):
     monkeypatch.setattr(server.list_ports, "comports", lambda: ports)
     assert server.find_can_port() == expected
 
@@ -1710,18 +1710,18 @@ def test_the_server_needs_its_token_and_a_local_host(rig):
 
         status, page, res = get("/")
         assert status == 200 and "default-src 'none'" in res.getheader("Content-Security-Policy", "")
-        token = page.decode().split('name="dashboard-token" content="')[1].split('"')[0]
+        token = page.decode().split('name="pendant-token" content="')[1].split('"')[0]
         assert len(token) > 20
         assert get("/api/state")[0] == 403
-        assert get("/api/state", {"X-Dashboard-Token": "wrong"})[0] == 403
+        assert get("/api/state", {"X-Pendant-Token": "wrong"})[0] == 403
         assert get("/", {"Host": "evil.example:80"})[0] == 403
-        status, body, _ = get("/api/state", {"X-Dashboard-Token": token})
+        status, body, _ = get("/api/state", {"X-Pendant-Token": token})
         assert status == 200 and json.loads(body)["joint"] == "elbow_pitch"
 
         def post(body: dict) -> dict:
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             conn.request("POST", "/api/cmd", body=json.dumps(body),
-                         headers={"X-Dashboard-Token": token, "Content-Type": "application/json"})
+                         headers={"X-Pendant-Token": token, "Content-Type": "application/json"})
             return json.loads(conn.getresponse().read())
 
         assert post({"action": "ping"}) == {"ok": True}
@@ -1735,7 +1735,7 @@ def test_the_server_needs_its_token_and_a_local_host(rig):
         assert post({"action": "nonsense"})["ok"] is False
         key = post({"action": "add_motor", "joint": "wrist_pitch", "can_id": 5})["key"]
         assert post({"action": "select_motor", "key": key}) == {"ok": True}
-        status, body, _ = get(f"/api/state?active={key}", {"X-Dashboard-Token": token})
+        status, body, _ = get(f"/api/state?active={key}", {"X-Pendant-Token": token})
         view = json.loads(body)
         assert view["active"] == key and view["joint"] == "wrist_pitch" and len(view["motors"]) == 2
         assert post({"action": "limits_on", "on": False, "motor": "m1"}) == {"ok": True}   # another motor by key

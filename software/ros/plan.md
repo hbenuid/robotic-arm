@@ -18,15 +18,15 @@ rules: `AGENTS.md`.
   packages carry: pixi installs those, and what conda-forge lacks from PyPI through its built-in uv. `cad/` stays on uv:
   the text-to-cad plugin pins its cad server as a uv tool.
 - **One workspace, one lock**: `software/pixi.toml` and `software/pixi.lock`, over `control/` and `ros/`. A light
-  default environment (the dashboard, the tests) and a `ros` environment, solved together (one solve-group): the
-  dashboard and the ROS driver run the same Python and the same python-can.
+  default environment (the pendant, the tests) and a `ros` environment, solved together (one solve-group): the
+  pendant and the ROS driver run the same Python and the same python-can.
 - **Conda first**: every package conda-forge carries comes from it - python-can, pyserial, pytest, ruff and ty
   among them, at the same pins (the user's rule, once it was clear pixi takes conda's copy of anything conda has
   anyway: it replaced an earlier "Python packages from PyPI"). PyPI (`[pypi-dependencies]`, installed by pixi's uv)
   only for what it lacks: `robotic_arm` itself (editable, from `control/`) and MuJoCo (below).
 - **pixi only**: `software/control/uv.lock` and pyproject's `[dependency-groups]` go; `[project]` stays, so other
   projects (EC518) still `uv add --editable` the package. `launch_dashboard.bat` goes (no Windows machine).
-- **Commands**: `pixi run dashboard`; the tools' own names behind `pixi run` (`pixi run pytest`, `pixi run ruff check`,
+- **Commands**: `pixi run pendant`; the tools' own names behind `pixi run` (`pixi run pytest`, `pixi run ruff check`,
   `pixi run ty check control`) and `pixi run check` for all three. ROS: `pixi run mirror`, `pixi run sliders`,
   `pixi run moveit-fake`, `pixi run sim`, `pixi run drive`.
 - **Two levels of checks**: `pixi run check` stays control/'s (no ROS needed); `pixi run check-all` checks everything,
@@ -38,7 +38,7 @@ rules: `AGENTS.md`.
 - **ruff and ty keep today's versions** (ruff 0.17.6, ty 0.0.111) through the move; ty 1.x is its own later branch,
   in both projects together.
 - **The rules** (`[tool.ruff]`, `[tool.ty]`) move up to `software/ruff.toml` and `software/ty.toml`, unchanged: one set
-  for the dashboard and the ROS code, run where they run today (the Claude Code hooks, pre-commit, CI, VS Code).
+  for the pendant and the ROS code, run where they run today (the Claude Code hooks, pre-commit, CI, VS Code).
 - **A pixi environment per worktree**, like `cad/.venv` (pixi links its files from a shared cache: little disk, no
   download).
 - **pixi's own version**: a minimum in `pixi.toml` (`requires-pixi`); `./cadtool setup` checks pixi is installed.
@@ -50,7 +50,7 @@ rules: `AGENTS.md`.
 - **The robot description stays `cad/robot`'s.** `arm_description` copies `arm.urdf`, `arm.srdf` and the meshes at
   build, rewriting the mesh paths to `package://`: nothing in `cad/` changes for ROS, and a CAD change reaches ROS at
   the next build.
-- **The mirror** (step 1) draws every joint at its URDF angle from the dashboard's stream. A joint not homed, with no
+- **The mirror** (step 1) draws every joint at its URDF angle from the pendant's stream. A joint not homed, with no
   reading or offline is drawn anyway, named in a warning; with no angles arriving the last pose holds, with a
   warning, and before any arrive the arm stands at its home pose. Beside it, **the sliders**: RViz with a slider per
   joint (joint_state_publisher_gui, in the URDF's radians), bounded by the saved limits - the model on its own.
@@ -78,17 +78,17 @@ rules: `AGENTS.md`.
   speaks the SERVO42D commands over the CANable with no ROS in it; the plugin's life maps onto the arm - configure:
   open CAN, check the adapter is free and the user's homing; activate: take over the joints; write: a target to each
   board 50 times a second (the CAN bus's budget: about a quarter of 500 kbit/s with every reply, about half at 100 -
-  an estimate step 4.5 measures); deactivate: `F7` to every board. `robotic_arm` stays Python, the dashboard's driver
+  an estimate step 4.5 measures); deactivate: `F7` to every board. `robotic_arm` stays Python, the pendant's driver
   (not rewritten in C++: the user's choice); a test gives both drivers the same commands and checks they put the same
   bytes on the bus. Every move still passes the user's homing and the saved limits.
   The library (step 4.4, the user's choices) is `mks_servo`: only what ROS drives the arm with - move to a position
   (`F5`), read the encoder (`0x31`), the status (`F1`), the enable (`0x3A`) and the version (`0x40`), enable (`F3`),
   the emergency stop (`F7`) and the heartbeat (`0x98`); no homing, zeroing, calibration or board settings, which stay
-  the dashboard's. It speaks to the CANable on slcan over the serial port, the Mac and Linux alike (socketcan can join
+  the pendant's. It speaks to the CANable on slcan over the serial port, the Mac and Linux alike (socketcan can join
   later behind the same bus interface), and its tests run on a stand-in bus and a pseudo-terminal. The same-bytes
   test is golden frames: at build a script asks `robotic_arm` for the frames of every command and reply the library
   handles, and a GoogleTest test has the C++ make the same and compares byte for byte.
-- **Homing stays the user's**, in the dashboard: home there, close it, then start ROS (one program on the CANable).
+- **Homing stays the user's**, in the pendant: home there, close it, then start ROS (one program on the CANable).
   The check that the adapter is free is in `robotic_arm` and the C++ library alike (step 4.4): each takes the
   adapter's serial device with `flock` before it writes a byte, so the second program to start is refused, naming the
   device (EC518 has its own check, `lsof`; a program on a `robotic_arm` from before step 4.4 takes no lock).
@@ -102,7 +102,7 @@ rules: `AGENTS.md`.
   "homed" - the arm where it stands homed, every joint's 0 through its saved mapping; the fake arm starts there.
 - **Following a path**: the stock joint trajectory controller samples MoveIt's plan; the real arm's plugin passes
   each target on to its board (`F5`) 50 times a second. The follower once planned in `robotic_arm` is not needed for
-  ROS; the dashboard's own S-curve (`dashboard/shaping.py`) stays as it is.
+  ROS; the pendant's own S-curve (`pendant/shaping.py`) stays as it is.
 - **IK: pick_ik** (maintained by MoveIt's own team); TRAC-IK is the fallback, one line in `kinematics.yaml`.
 - **Collisions**: each link's coarse convex pieces in `cad/robot/collision/` (CoACD at 0.1 - picked by eye over one
   hull per link, finer pieces and decimated meshes: within 8 mm of every link, holding all of it, the same shapes in
@@ -127,9 +127,9 @@ rules: `AGENTS.md`.
   dependencies held ROS's own libraries back). The Python sim node and its physics went in step 4.3, their physics
   checks ported to the plugin's GoogleTest tests (the user's choice); the MoveIt test runs on the sim as on the fake
   arm.
-- **Stopping while ROS drives** (the dashboard is closed then), in layers, each without the one above: the
+- **Stopping while ROS drives** (the pendant is closed then), in layers, each without the one above: the
   controller aborts a move that falls too far behind its path; an always-on-top STOP window (a button, and Esc /
-  Space while it is in front, as on the dashboard), Ctrl+C, an exception or exit deactivate the arm's plugin, which
+  Space while it is in front, as on the pendant), Ctrl+C, an exception or exit deactivate the arm's plugin, which
   sends `F7` to every board (it owns the CAN adapter while ROS runs); and the boards' heartbeat, so a frozen computer
   or a pulled cable stops the arm. A wired stop below all of it is industry's: a hardware question for later.
   Built in step 4.5 and each checked on the fake CANable mid-move (`arm_bringup/test/test_stops.py`): the trajectory
@@ -151,7 +151,7 @@ rules: `AGENTS.md`.
 
 ## Progress
 
-### 0. `software/` on pixi (no ROS yet; the dashboard behaves as before)
+### 0. `software/` on pixi (no ROS yet; the pendant behaves as before)
 - [x] `software/pixi.toml` + `pixi.lock`: the default environment, the PyPI packages, `requires-pixi`, `check`
 - [x] `software/ruff.toml`, `software/ty.toml`: `control/pyproject.toml`'s rules, moved
 - [x] `control/uv.lock`, the dev group and `launch_dashboard.bat` removed
@@ -159,16 +159,16 @@ rules: `AGENTS.md`.
 - [x] CI's motor-control job on pixi, cached
 - [x] `./cadtool setup` checks pixi
 - [x] docs and docstrings: `uv run …` becomes `pixi run …` (the AGENTS.md files, the READMEs)
-- [x] checked: `pixi run check` green, `pixi run dashboard --fake` drives the simulated boards
+- [x] checked: `pixi run check` green, `pixi run pendant --fake` drives the simulated boards
 
 ### 1. A live RViz mirror (nothing in ROS moves the arm)
 - [x] the `ros` environment: RoboStack's Lyrical, robostack-test's activation script, post-link setting and RViz fix
 - [x] `arm_description`: the URDF, SRDF and meshes from `cad/robot`, the mesh paths rewritten, the saved limits
-- [x] `arm_driver`'s mirror node: the dashboard's angle stream (UDP 8766: ROS takes the port) to `/joint_states`; a
+- [x] `arm_driver`'s mirror node: the pendant's angle stream (UDP 8766: ROS takes the port) to `/joint_states`; a
       joint not homed or offline drawn anyway, with a warning naming it; the jaws at 44 mm
 - [x] `arm_bringup`: `pixi run mirror` (robot_state_publisher + RViz) and `pixi run sliders`
 - [x] tests on a simulated stream; a CI job for the `ros` environment; `pixi run check-all`
-- [ ] done when, on the real arm, each joint jogged in the dashboard turns RViz and the Twin the same way to the same
+- [ ] done when, on the real arm, each joint jogged in the pendant turns RViz and the Twin the same way to the same
       pose
 
 ### 2. MoveIt on the fake arm

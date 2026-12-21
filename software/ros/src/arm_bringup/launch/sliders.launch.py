@@ -1,4 +1,4 @@
-"""RViz with a slider per joint (joint_state_publisher_gui), no dashboard and no arm: to look at arm_description's
+"""RViz with a slider per joint (joint_state_publisher_gui), no pendant and no arm: to look at arm_description's
 model on its own. The sliders are the URDF's joints in the URDF's angles (radians; metres for the jaws), each bounded
 by the arm's saved limits where saved (arm_description/scripts/make_urdf.py), the CAD's elsewhere.
 

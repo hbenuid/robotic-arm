@@ -317,7 +317,7 @@ TEST_F(MksServoSystemTest, RefusesAnAdapterAnotherProgramHolds)
 {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): POSIX open() is variadic
   const int fd = ::open(boards().path().c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
-  ASSERT_EQ(::flock(fd, LOCK_EX | LOCK_NB), 0);  // the dashboard's lock
+  ASSERT_EQ(::flock(fd, LOCK_EX | LOCK_NB), 0);  // the pendant's lock
   auto rm = load();
   EXPECT_FALSE(to(*rm, kInactive));
   ::close(fd);
@@ -413,7 +413,7 @@ TEST_F(MksServoSystemTest, CleanupWritesTheLastReadingsAndLetsTheAdapterGo)
   EXPECT_EQ(text.str(), "joint1 1550\njoint2 -1000\n");
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): POSIX open() is variadic
   const int fd = ::open(boards().path().c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
-  EXPECT_EQ(::flock(fd, LOCK_EX | LOCK_NB), 0);  // free for the dashboard
+  EXPECT_EQ(::flock(fd, LOCK_EX | LOCK_NB), 0);  // free for the pendant
   ::close(fd);
 }
 

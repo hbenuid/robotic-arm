@@ -6,8 +6,8 @@ stepper motors over CAN.
 ```
 cad/                 the mechanical design: parametric build123d code, its own uv project; also the robot
                      description (URDF / SRDF / SDF)
-software/            one pixi workspace (software/pixi.toml): pixi run dashboard, pixi run check
-  control/           robotic_arm, the motor-control package and its dashboard (CAN via a CANable)
+software/            one pixi workspace (software/pixi.toml): pixi run pendant, pixi run check
+  control/           robotic_arm, the motor-control package and its pendant (CAN via a CANable)
   ros/               the arm on ROS 2: a live RViz mirror, MoveIt on a fake arm and on the MuJoCo sim (ros/plan.md)
   firmware/          microcontroller firmware (none yet: the gripper's goes here)
 ```
@@ -21,7 +21,7 @@ test checks it), and one repo keeps both sides in one commit.
 
 - **CAD** — [`cad/README.md`](cad/README.md): setup, `./cadtool`, the layout.
 - **Motor control** — [`software/control/README.md`](software/control/README.md): hardware, setup (macOS /
-  Linux), configuring the boards, running the dashboard, using the package.
+  Linux), configuring the boards, running the pendant, using the package.
 - **ROS 2** — [`software/ros/README.md`](software/ros/README.md): the live RViz mirror, the sliders, MoveIt on the
   fake arm and on the MuJoCo sim, the plan.
 - **Firmware** — [`software/firmware/README.md`](software/firmware/README.md).

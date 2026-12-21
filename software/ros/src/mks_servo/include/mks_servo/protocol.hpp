@@ -3,7 +3,7 @@
 // software/control/docs/mks_can_protocol.md): plain functions, no bus, no ROS. Only what ROS
 // drives the arm with (the user's choice, software/ros/plan.md step 4.4): moving to a position,
 // reading the encoder, the status, the enable and the version, enabling, the emergency stop and the
-// heartbeat - no homing, zeroing, calibration or board settings, which stay the dashboard's.
+// heartbeat - no homing, zeroing, calibration or board settings, which stay the pendant's.
 //
 // A command is its code and arguments (big-endian), then a check byte: the CAN id plus every byte
 // before it, mod 256 (Sum8, the factory default), or always 0x6B (Fixed).

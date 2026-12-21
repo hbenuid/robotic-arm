@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="dashboard-token" content="__TOKEN__">
-<title>Motor dashboard</title>
+<meta name="pendant-token" content="__TOKEN__">
+<title>Arm pendant</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 <script src="/twin.js" type="module"></script>
@@ -113,7 +113,7 @@
         <span id="smooth-head">Smoothing</span>
         <div class="seg small" role="group" id="profile-kind">
           <button data-kind="board" title="The board's own straight ramp">Board ramp</button>
-          <button data-kind="scurve" title="The dashboard eases the speed in and out">S-curve</button>
+          <button data-kind="scurve" title="The pendant eases the speed in and out">S-curve</button>
         </div>
       </div>
       <div class="row tight" id="acc-row" title="The board's ramp: 0 = none, larger = steeper">
@@ -314,7 +314,7 @@
       <section class="block">
         <h3>Homing <span id="io-big" class="chip small-chip">switch</span></h3>
         <div class="grid3">
-          <label class="span2">Method<select id="home-method"><option value="centre">Centre of the switch (dashboard)</option><option value="edge">Edge (the board's homing)</option></select></label>
+          <label class="span2">Method<select id="home-method"><option value="centre">Centre of the switch (pendant)</option><option value="edge">Edge (the board's homing)</option></select></label>
           <label>Switch<select id="home-trig"><option value="0">low (KY-003)</option><option value="1">high</option></select></label>
           <label class="centre-only">Toward<select id="centre-toward"><option value="-1">− (joint °)</option><option value="1">+ (joint °)</option></select></label>
           <label class="centre-only">Find °/s<input id="centre-search" type="number" min="0.1" step="0.5"></label>
@@ -443,7 +443,7 @@
           <label title="How hard the board follows each speed update">Follow ramp<input id="pf-follow" type="number" min="1" max="255"></label>
           <label title="The board ramp's acc, used by Board ramp">Board ramp<input id="pf-acc" type="number" min="0" max="255"></label>
         </div>
-        <p class="muted small">S-curve: the dashboard sends the board a new speed many times a second, so the speed eases in and out along the curve. Quintic is the softest, linear the most direct.</p>
+        <p class="muted small">S-curve: the pendant sends the board a new speed many times a second, so the speed eases in and out along the curve. Quintic is the softest, linear the most direct.</p>
       </section>
 
       <section class="block">
@@ -457,7 +457,7 @@
         </div>
         <div id="tune-msg" class="msg"></div>
         <p id="micro-note" class="small"></p>
-        <p class="muted small">SR_vFOC (5) is the smoothest work mode. Interpolation on cuts noise at low speed. The board's speed steps are whole RPM at 16, 32 or 64 microsteps and finer at 128 or 256 (1/8, 1/16 RPM): the dashboard scales every speed to match. Holding current only counts in the OPEN and CLOSE modes. Each write is saved on the board.</p>
+        <p class="muted small">SR_vFOC (5) is the smoothest work mode. Interpolation on cuts noise at low speed. The board's speed steps are whole RPM at 16, 32 or 64 microsteps and finer at 128 or 256 (1/8, 1/16 RPM): the pendant scales every speed to match. Holding current only counts in the OPEN and CLOSE modes. Each write is saved on the board.</p>
       </section>
 
       <section class="block">

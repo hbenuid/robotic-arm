@@ -69,7 +69,7 @@ robot/
   assumptions the URDF ledger lists, which CAN id drives which joint: `docs/open_issues.md`. The six revolute joints
   are `software/control/src/robotic_arm/config.py`'s `JOINTS`; the jaws (the MG996R) are not on the CAN bus.
 - The software reads `arm.urdf` and `meshes/*.stl` as committed, at run time: `software/control`'s `kinematics.py`
-  and the dashboard's Twin, which draws the arm from them (its `tests/test_twin.py` checks the URDF's joints
+  and the pendant's Twin, which draws the arm from them (its `tests/test_twin.py` checks the URDF's joints
   against `config.JOINTS` and that every mesh it names is there). A change here shows in the Twin at its next start.
   ROS reads them too, through copies written at build: `software/ros`'s `arm_description` turns `arm.urdf` into the
   ROS description (package:// mesh and piece paths, the saved limits) and `arm.srdf` into ROS's (its "home" out, the
@@ -127,7 +127,7 @@ robot/
   its middle, or a place read from photos, checked by eye in the viewer), `occurrence` / `face` the part and the
   viewer's face ref. The ball's centre is `point_mm` + (`glue_mm` + half the diameter) x `normal`; `glue_mm` is a
   guess (`glue_measured` false). The spots and the glue are estimates to confirm with Motive (`docs/open_issues.md`).
-- Who reads it: the dashboard's Twin draws the balls on their links (`software/control` `kinematics.load_markers`;
+- Who reads it: the pendant's Twin draws the balls on their links (`software/control` `kinematics.load_markers`;
   `tests/test_twin.py` checks every ball is on a link of `arm.urdf`), and the course project (EC518-Final-Project)
   reads it through its robotic-arm submodule. It is the arm's data, keyed by link and ball name: which Motive body is
   on which link is the course project's (its own config), not this file's.

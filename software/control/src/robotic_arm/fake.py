@@ -14,7 +14,7 @@ every (256 - acc) x 50 us) up to the commanded RPM and brake onto a position tar
 when the motion ends (11.3 / 11.4: speed 0 is a stop, ramped or, at acc 0, at once); 0xF1, 0x32, 0x38 and 0x39 report
 the motion. `switch_zone` puts a home switch on IN_1 (pulled up, read low inside the zone, as a KY-003 pulls it), in
 counts of the shaft's own travel: 0x92 and homing move the coordinate's zero, not the switch. It is still not the
-firmware - the dashboard's --fake and its tests use it.
+firmware - the pendant's --fake and its tests use it.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ class FakeBoard:
     ignore: dict[int, int] = field(default_factory=dict)      # code -> how many more of its frames go unheard (booting)
     delay: dict[int, float] = field(default_factory=dict)     # code -> its replies come this many s late (booting)
     drop_within_s: float = 0.0      # a frame this soon after the board's previous one is lost (the arm's boards
-                                    # lose some sent back to back: dashboard/bus.py's TX_GAP_S)
+                                    # lose some sent back to back: pendant/bus.py's TX_GAP_S)
     last_frame_t: float = 0.0       # the bus's timestamp of the last frame to this board
     millivolts: int = 24_000
     milliamps: int = 0
@@ -79,14 +79,14 @@ class FakeBoard:
     done_code: int | None = None    # the motion's command code, answered 2 when it ends
     settle_short: int = 0           # a position move ends this many counts short (V1.0.8+'s arrival window, 0x95)
     ramped_stop_ignored: bool = False   # an F4 / F5 stop with acc > 0 is answered 1 and the move runs on (the arm's
-                                        # V1.0.6 elbow, sometimes: dashboard/bench.py's notes)
+                                        # V1.0.6 elbow, sometimes: pendant/bench.py's notes)
     stuck_off_target: bool = False  # with an encoder_offset, a position move comes to rest on its target but then
                                     # reads 3 (slowing down) at 0 RPM and sends no 2, until a stop or a new motion
-                                    # (the arm's wrist_pitch V1.0.9 board, its coordinate drifted: dashboard/bench.py)
+                                    # (the arm's wrist_pitch V1.0.9 board, its coordinate drifted: pendant/bench.py)
     stuck: bool = False             # ... and it is so now
     overshoot: int = 0              # a position move's shaft reads this many counts past its target as the move
                                     # ends (2 sent), and is back on it OVERSHOOT_S later (the arm's wrist_roll V1.0.9:
-                                    # 144 counts, back within 0.5 deg of its joint in 0.25 s: dashboard/bench.py)
+                                    # 144 counts, back within 0.5 deg of its joint in 0.25 s: pendant/bench.py)
     bounce: float = 0.0             # ... the counts it reads past it now (0x30 / 0x31; IN_1 does not see it)
     sim_time: float = field(default_factory=time.monotonic)
 

@@ -4,7 +4,7 @@ The page (static/twin.js) draws the arm from `page_model()` and the motor cards'
 joint at its URDF angle, urdf_offset_deg + urdf_direction x its angle (settings.py: so the arm's 0 is drawn as the
 pose it stands in then, and its + turns the drawing its way); the tip it shows is `tip()`, worked out here the same
 way by `kinematics.forward`. The model is read once, at the first call, from the
-repo's cad/robot/arm.urdf: a dashboard installed without the repo has no Twin, and says why. With it go the
+repo's cad/robot/arm.urdf: a pendant installed without the repo has no Twin, and says why. With it go the
 motion-capture balls glued on the arm (cad/robot/markers.json, `kinematics.load_markers`), each drawn on its link; the
 arm is drawn without them, and the page says why, when that file cannot be read.
 """

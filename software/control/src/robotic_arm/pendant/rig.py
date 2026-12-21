@@ -1,4 +1,4 @@
-"""Several motors on one CAN bus: the dashboard's Rig.
+"""Several motors on one CAN bus: the pendant's Rig.
 
 One BusWorker polls every board, and each motor is a Bench sharing it - its own joint, units, limits, Speed and
 smoothing, reference and tests - and the arm's saved settings (saved.ArmSettingsFile), one for every motor. One motor is active: the page's panels drive and graph it, and it is polled fastest (the
@@ -6,13 +6,13 @@ others every BACKGROUND_FAST_S). STOP stops them all, ahead of everything queued
 target first - one refused and nothing moves - then sends the F5s back to back, each motor's speed scaled so they all
 arrive at the same time, each with its own smoothing; if a board does not take its move, every motor is stopped.
 
-The watch (`watch`, the dashboard starts it unless --no-scan) adds a board that comes on after the start: every
+The watch (`watch`, the pendant starts it unless --no-scan) adds a board that comes on after the start: every
 WATCH_S it asks each config.JOINTS id not on the page for 0x40 and adds the joint whose board answers. A motor taken
 off the page stays off until it is added again (Add or Find boards).
 
 The homing record (saved.HomingFile, robotic_arm.homing) follows every motor's homing: every HOMING_SYNC_S, and on
 close with the encoders' last readings, `sync_homing` puts in it each joint homed by the user and takes out each one
-whose homing was lost, so another program (robotic_arm.Arm) and the next dashboard can tell the homing still holds.
+whose homing was lost, so another program (robotic_arm.Arm) and the next pendant can tell the homing still holds.
 A joint not on the page, or whose board has not come on yet, keeps what the record holds.
 """
 
@@ -24,16 +24,16 @@ from typing import Any
 
 from robotic_arm import config, homing
 from robotic_arm.can_interface import CANInterface
-from robotic_arm.dashboard import twin
-from robotic_arm.dashboard.bench import (
+from robotic_arm.motor_driver import Cmd, move_to_axis_request
+from robotic_arm.pendant import twin
+from robotic_arm.pendant.bench import (
     REPLY_S,
     Bench,
     Notices,
     Refused,
 )
-from robotic_arm.dashboard.bus import BusWorker
-from robotic_arm.dashboard.saved import ArmSettingsFile, HomingFile, SavedJoints
-from robotic_arm.motor_driver import Cmd, move_to_axis_request
+from robotic_arm.pendant.bus import BusWorker
+from robotic_arm.pendant.saved import ArmSettingsFile, HomingFile, SavedJoints
 
 WATCH_S = 2.0   # how often the watch asks the joints' ids not on the page whether a board answers
 HOMING_SYNC_S = 1.0   # how often the homing record catches up with the motors
@@ -60,7 +60,7 @@ class Rig:
         self._watch_stop = threading.Event()
         self._watch_thread: threading.Thread | None = None
         self._homing_stop = threading.Event()
-        self._homing_thread = threading.Thread(target=self._keep_homing_record, name="dashboard-homing-record",
+        self._homing_thread = threading.Thread(target=self._keep_homing_record, name="pendant-homing-record",
                                                daemon=True)
         self.worker.start()
         self._homing_thread.start()
@@ -181,7 +181,7 @@ class Rig:
     def watch(self, period: float = WATCH_S) -> None:
         """Start the watch (the module's notes); once."""
         if self._watch_thread is None:
-            self._watch_thread = threading.Thread(target=self._watch, args=(period,), name="dashboard-watch",
+            self._watch_thread = threading.Thread(target=self._watch, args=(period,), name="pendant-watch",
                                                   daemon=True)
             self._watch_thread.start()
 

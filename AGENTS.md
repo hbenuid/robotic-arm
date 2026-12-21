@@ -4,18 +4,18 @@ A six-joint desktop robot arm with a parallel gripper: its CAD, and the software
 motors over CAN (a CANable USB adapter: slcan on macOS, Linux and Windows, or socketcan on Linux).
 
 The repo splits CAD from everything else: `cad/` (the build123d CAD, its own uv project) and `software/` (one pixi
-workspace, `software/pixi.toml`) — `software/control/` (the `robotic_arm` motor-control package and its dashboard),
+workspace, `software/pixi.toml`) — `software/control/` (the `robotic_arm` motor-control package and its pendant),
 `software/ros/` (the ROS 2 port, under way) and `software/firmware/` (microcontroller firmware). The root holds only
 repo-wide files (docs, `.github/`, `.githooks/`, `.claude/`, git config, the VS Code workspace).
 
 The CAD is the main work. `software/control/` is the one home of the arm's software: other projects install it as a
 package (`uv add --editable <path>/software/control`), and its layers past the arm's basic commands (inverse
 kinematics, trajectories) are planned (`software/control/docs/architecture.md`). Homing is the user's, from the
-dashboard only: another program moves the arm only once the user has homed all six joints there (`robotic_arm.Arm`
+pendant only: another program moves the arm only once the user has homed all six joints there (`robotic_arm.Arm`
 checks the homing record). It stays in this repo on purpose — it needs the
 CAD's robot description (`cad/robot/arm.urdf`, the joint table, the drive ratios, the home angles) to agree with
 `software/control/src/robotic_arm/config.py` (`cad/tests/test_robot.py` checks), it reads `arm.urdf` and its meshes
-at run time (`kinematics.py`, the dashboard's Twin tab), and one repo keeps both sides in one commit.
+at run time (`kinematics.py`, the pendant's Twin tab), and one repo keeps both sides in one commit.
 
 ## Git workflow
 - Work on a branch — `cad/<topic>` for CAD work, `<area>/<topic>` otherwise — and push the **branch**.
@@ -89,7 +89,7 @@ folder is made for it outside the repo — and goes through Recipe E in `cad/ref
 
 ## Toolchain
 - **A tooling or workflow change is the user's to shape** (a new tool or checker, how a hook or CI runs, a bump that
-  brings choices, a dashboard feature): ask the decision questions before the first edit (AskUserQuestion, the
+  brings choices, a pendant feature): ask the decision questions before the first edit (AskUserQuestion, the
   recommended option first) - scope, strictness, where it runs, the editor, how it is upgraded - and ask a new round
   when the work turns up a decision (a large error count, a package a platform lacks). The "user's choice" notes in
   these docs are the answers so far.
@@ -166,19 +166,19 @@ third machine (x86_64 Linux): the "no exact float equality" rule of `cad/AGENTS.
 - The arm's saved settings - each joint's limits and home angle (set on the real arm: the CAD's cap nothing),
   speeds, ramps, board settings - are
   `software/control/src/robotic_arm/arm_settings.json`, the values every program that drives the arm uses. The
-  dashboard writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
+  pendant writes it in the checkout it runs from (often the main checkout): that change, too, reaches `main` through
   a branch and a pull request. A commit that carries only that file is a quick one (the user's choice: they wait at
   the arm): no setup and no suite - in a worktree, copy the file in (`cmp` it against the main checkout's first),
   commit listing every changed number, push, open the pull request saying no suite ran, and merge it when the user
   says "to main". The main checkout's copy is then dirty with the merged bytes: `git fetch`, `cmp` it against
   `origin/main`, `git checkout --` it, then `git pull --ff-only`.
 - `software/` is one pixi workspace (`software/pixi.toml`) with two environments solved together: the light default
-  one (the dashboard, no ROS) and `ros` (that and ROS 2). `pixi install` there once per checkout and worktree
+  one (the pendant, no ROS) and `ros` (that and ROS 2). `pixi install` there once per checkout and worktree
   (`pixi install -e ros` for ROS; each has its own `.pixi/`, linked from pixi's shared cache), then
-  `pixi run dashboard`, `pixi run check` (control/'s ruff, ty and tests, no ROS needed), `pixi run check-all` (ruff,
+  `pixi run pendant`, `pixi run check` (control/'s ruff, ty and tests, no ROS needed), `pixi run check-all` (ruff,
   ty over all of `software/`, every test, in the ros environment), or a tool by its own name (`pixi run pytest` in
   `software/control/`). `./cadtool setup` checks the machine's pixi against `requires-pixi`.
-- `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its dashboard, installed editable in that
+- `software/control/` is the `robotic_arm` package (`src/robotic_arm/`) and its pendant, installed editable in that
   workspace; its `pyproject.toml` holds the package's own metadata only, which other projects install it by. Its tests
   run on python-can's virtual bus and simulated boards, never on the arm. Its rules — the
   layers, what other projects rely on, `config.py`'s link to the CAD, the MKS manual the bytes follow — are
