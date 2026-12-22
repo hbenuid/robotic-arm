@@ -9,8 +9,9 @@ import `lib`, `parts`, `assemblies` and `robot`; only `tests` imports them.
 - A tool is not a model: it may import build123d at module level (the lazy-kernel rule covers models and their
   import closure), and it builds bodies in-process — `parts.build(name)` / `lib.models.raw(model)` — never by calling
   a model (`cad/AGENTS.md` "Never call a model outside a build").
-- `tools/cycloidal/export_cadquery.py` runs in the cycloidal_drive repo's CadQuery venv, never ours, and holds
-  `cad/`'s one `sys.path` line (`tests/test_layering.py SYS_PATH_ALLOWED`).
+- `tools/cycloidal/export_cadquery.py` runs in the CadQuery venv of a `cycloidal_drive` checkout (a commit in this
+  repo's history: `reference/AGENTS.md` "Regenerating"), never ours, and holds `cad/`'s one `sys.path` line
+  (`tests/test_layering.py SYS_PATH_ALLOWED`).
 - The tools marked *writes* below change committed inputs: run them only as their recipe says — Recipe A
   (`parts/AGENTS.md`), B (`assemblies/AGENTS.md`), C (`cad/AGENTS.md`), D (`vendor/AGENTS.md`), the regeneration order
   (`reference/AGENTS.md`). The ones that write a STEP or STL run on ONE machine per change (`cad/AGENTS.md` "Two machines": Written once,
@@ -33,5 +34,5 @@ import `lib`, `parts`, `assemblies` and `robot`; only `tests` imports them.
 | `reference/split_mks_motor.py` | the MKS kit exports → `vendor/nema17_40mm`, `mks_servo42d`, `nema17_48mm` | *writes* |
 | `reference/trim_mks_servo57d.py` | MKS's 57D finished-motor export → `vendor/mks_servo57d_76mm` (what shows through the cover, re-framed) | *writes* |
 | `reference/import_native.py` | a native part's accepted build → `reference/native/`, its manifest entry | *writes* |
-| `cycloidal/export_cadquery.py` | the drive's CadQuery exports (in the other repo, its git-ignored `export/`) | — |
+| `cycloidal/export_cadquery.py` | the drive's CadQuery exports (in the `cycloidal_drive` checkout, its git-ignored `export/`) | — |
 | `cycloidal/import_cadquery.py` | those exports → `reference/cycloidal/`, their manifest entries | *writes* |

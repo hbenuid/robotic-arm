@@ -4,8 +4,9 @@
 (§5.5), and how it is attached to the arm (§10).
 
 ## Provenance
-- Designed in CadQuery in `hbenuid/cycloidal_drive` (private, archived) and ported to
-  build123d at `2f1f67d` (`lib/reference.py CYCLOIDAL_REV`; `git log` keeps the port's commits).
+- Designed in CadQuery in a repo of its own, `cycloidal_drive`, and ported to build123d at its last commit, `2f1f67d`
+  (`lib/reference.py CYCLOIDAL_REV`). That repo's whole history is in this one's: `git log 2f1f67d`,
+  `git show 2f1f67d:src/params.py`; `git log` keeps the port's commits too.
 - **Reference geometry** = the CadQuery builders' own STEP exports at that revision, in `reference/cycloidal/<name>.step`
   (manifest kind `designed` for the printed parts, `cots` for the purchased ones - `lib/reference.py DESIGNED` /
   `CYCLOIDAL_COTS` -, `origin: cycloidal_drive@2f1f67d`; regenerating them: `reference/AGENTS.md`).

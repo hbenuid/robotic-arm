@@ -1,5 +1,5 @@
-"""Copy the CadQuery exports of the cycloidal drive (tools/cycloidal/export_cadquery.py, run in
-the cycloidal_drive repo) into reference/cycloidal/<name>.step and merge their entries into
+"""Copy the CadQuery exports of the cycloidal drive (tools/cycloidal/export_cadquery.py, run in a
+cycloidal_drive checkout, its docstring) into reference/cycloidal/<name>.step and merge their entries into
 reference/manifest.json (kind "designed" for the printed parts, "cots" for the purchased ones).
 
     ./cadtool python tools/cycloidal/import_cadquery.py [--src ../cycloidal_drive/export/step/house]
@@ -49,7 +49,7 @@ def main(argv=None) -> int:
     ap.add_argument("--only", nargs="*", default=None, help="subset of names")
     args = ap.parse_args(argv)
     if not args.src.is_dir():
-        print(f"source dir not found: {args.src} - run tools/cycloidal/export_cadquery.py in the cycloidal_drive repo", file=sys.stderr)
+        print(f"source dir not found: {args.src} - run tools/cycloidal/export_cadquery.py first (its docstring)", file=sys.stderr)
         return 1
     src_manifest = json.loads((args.src / "manifest.json").read_text()) if (args.src / "manifest.json").exists() else {}
     rev = src_manifest.get("rev", R.CYCLOIDAL_REV)
