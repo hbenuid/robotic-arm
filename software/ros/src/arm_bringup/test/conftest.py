@@ -27,6 +27,26 @@ def domain() -> int:
     return random.randint(60, 99)   # not 0, at most 101 (software/ros/AGENTS.md)
 
 
+HARDWARE_LOGGER = "hardware_component"   # the plugin's lines: [controller_manager.hardware_component.system.arm]
+WARNINGS_KEPT = 20
+
+
+def report(log: Path, chars: int = 3000) -> str:
+    """What a failing launch test prints: ros2_control's own story - every line of the hardware plugin and every error
+    of ros2_control's node and the spawner, then their last warnings - before the log's tail, which is mostly
+    move_group's. The plugin says there why it left active (a board silent, a move refused), and a tail alone loses
+    it (cad/docs/open_issues.md)."""
+    text = log.read_text()
+    ours = [(i, line) for i, line in enumerate(text.splitlines())
+            if line.startswith(("[ros2_control_node", "[spawner"))]
+    kept = {i for i, line in ours if HARDWARE_LOGGER in line or "[ERROR]" in line or "[FATAL]" in line}
+    warnings = [i for i, line in ours if "[WARN]" in line and i not in kept]
+    kept.update(warnings[-WARNINGS_KEPT:])   # a slow machine's overrun warnings can run to hundreds
+    lines = [line for i, line in ours if i in kept]
+    return ("ros2_control's lines:\n" + ("\n".join(lines) or "(none)") +
+            f"\nthe log's last {chars} characters:\n{text[-chars:]}")
+
+
 class Ros:
     """rclpy in this process on the launch's domain: a node, its executor, waits that spin it."""
 
@@ -84,7 +104,7 @@ class Launch:
                                             env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
 
     def tail(self, chars: int = 4000) -> str:
-        return self.log.read_text()[-chars:]
+        return report(self.log, chars)
 
     def interrupt(self, wait: float = 30.0) -> None:
         """Ctrl+C, as a terminal sends it, and wait for the launch to end."""

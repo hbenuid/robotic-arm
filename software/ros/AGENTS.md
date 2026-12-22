@@ -27,7 +27,9 @@ that builds it, and rewrite a choice there when the user changes it.
   `settings.defaults()`, never the arm's saved file (the MoveIt test reads the build, which is the saved file's - it
   checks only what holds for any). A launch it starts runs in a process group of its own (`start_new_session`: a job
   started with `&` in a script ignores SIGINT, and its nodes outlive it), writes to a file (a full pipe stalls it), and
-  is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends. A gtest takes its domain from
+  is stopped - SIGINT, then SIGTERM, then SIGKILL to the group - however the test ends. A failure prints
+  `conftest.report` of that file: ros2_control's own lines first (the plugin's every line, the errors, the last
+  warnings), where a plugin says why it left active, then the tail, mostly move_group's. A gtest takes its domain from
   `ament_add_gtest`'s `ENV` (a fixed one, `LOCALHOST`).
 - C++ (the user's choices, step 4.2: the tools robot makers build theirs with): C++23, strictly (no GNU extensions),
   built by CMake with Ninja (`CMAKE_GENERATOR` in the ros environment, for a new build folder: `pixi run clean` once

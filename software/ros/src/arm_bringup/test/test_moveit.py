@@ -17,7 +17,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 import pytest
-from conftest import ARM, INSTALL, LAUNCH, SHARE, UP_S, Launch, Ros, domain
+from conftest import ARM, INSTALL, LAUNCH, SHARE, UP_S, Launch, Ros, domain, report
 from control_msgs.action import FollowJointTrajectory
 from controller_manager_msgs.srv import ListHardwareComponents
 from moveit_msgs.action import MoveGroup
@@ -79,7 +79,10 @@ def moveit(request, tmp_path_factory):
         client = ActionClient(ros.node, MoveGroup, "move_action")
         if not client.wait_for_server(timeout_sec=UP_S):
             pytest.fail(f"move_group did not come up in {UP_S:g} s:\n{launch.tail()}")
-        ros.until(lambda: all(n in ros.joints for n in ARM), 30.0, "joint states")
+        try:
+            ros.until(lambda: all(n in ros.joints for n in ARM), 30.0, "joint states")
+        except AssertionError as e:
+            pytest.fail(f"{e}:\n{launch.tail()}")
         # the arm's trajectory controller, where MoveIt sends a plan: it comes up after move_group, later still on the
         # sim (its plugin loads the arm's meshes first) - a move sent before it is refused
         controller = ActionClient(ros.node, FollowJointTrajectory, "arm_controller/follow_joint_trajectory")
@@ -163,7 +166,7 @@ def test_a_planned_move_runs_to_its_goal(moveit):
     assert handle.accepted
     result = ros.result(handle.get_result_async(), 90.0).result
     assert result.error_code.val == MoveItErrorCodes.SUCCESS, (
-        f"MoveIt: error {result.error_code.val}\n{log.read_text()[-3000:]}")
+        f"MoveIt: error {result.error_code.val}\n{report(log)}")
     ros.until(lambda: all(abs(ros.joints[n] - goal[n]) < 0.02 for n in ARM), 10.0, "the arm at its goal")
 
 
@@ -171,10 +174,11 @@ def test_the_hardware_running_is_the_descriptions_ros2_control_block(moveit, req
     """ros2_control runs the block arm.urdf.xacro made for the switch - its plugin, active, each arm joint commanded by
     position (the jaws read only)."""
     hardware = request.node.callspec.params["moveit"]
-    ros = moveit[0]
+    ros, _, log, _ = moveit
     reply = ros.service(ListHardwareComponents, "controller_manager/list_hardware_components",
                         ListHardwareComponents.Request())
-    assert [(c.name, c.plugin_name, c.state.label) for c in reply.component] == [("arm", PLUGINS[hardware], "active")]
+    running = [(c.name, c.plugin_name, c.state.label) for c in reply.component]
+    assert running == [("arm", PLUGINS[hardware], "active")], f"{running}\n{report(log)}"
     assert sorted(i.name for i in reply.component[0].command_interfaces) == sorted(f"{n}/position" for n in ARM)
 
 
