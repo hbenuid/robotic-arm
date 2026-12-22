@@ -38,11 +38,13 @@ the `placements.json` schema are `README.md` (each file's own facts: `manifest.j
   then, only when the flag was left off (the pancake re-extracted), `import_solidworks.py` once more so the manifest
   records its new vendor bytes. A changed mount alone:
   `./cadtool python tools/reference/mount_placements.py` (merge mode, no monolith needed).
-- Cycloidal drive (manifest `origin: cycloidal_drive@2f1f67d`, kind `designed` / `cots`): in the old
-  repo `cd ../cycloidal_drive && uv run python ../robotic-arm/cad/tools/cycloidal/export_cadquery.py`
-  (CadQuery venv, writes its git-ignored `export/step/house/`), then here
+- Cycloidal drive (manifest `origin: cycloidal_drive@2f1f67d`, kind `designed` / `cots`): the CadQuery project is a
+  commit in this repo's history. From the repo root (a worktree's, as ever) check it out beside this checkout,
+  `git worktree add --detach ../cycloidal_drive 2f1f67d`, and export there,
+  `cd ../cycloidal_drive && uv run python ../<this checkout>/cad/tools/cycloidal/export_cadquery.py`
+  (its own CadQuery venv, writes its git-ignored `export/step/house/`); then back here in `cad/`
   `./cadtool python tools/cycloidal/import_cadquery.py` (copies + merges its manifest entries;
-  `import_solidworks.py` leaves them alone).
+  `import_solidworks.py` leaves them alone), and `git worktree remove ../cycloidal_drive` from the root.
 - Native parts (manifest `origin: native`, kind `native` / `cots`): `./cadtool python tools/reference/import_native.py
   [--only NAME] [--force]` builds the part in-process and exports it to `native/<name>.step` (build123d's STEP header
   carries the time: written once, on one machine, committed; `--force` accepts a changed design); both other

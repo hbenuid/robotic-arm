@@ -1,13 +1,15 @@
-"""Export the cycloidal_drive repo's CadQuery builders as house-named STEP files - the reference
+"""Export the cycloidal_drive project's CadQuery builders as house-named STEP files - the reference
 geometry the build123d port is verified against (reference/cycloidal/<name>.step via
 tools/cycloidal/import_cadquery.py).
 
-RUNS IN THE cycloidal_drive REPO'S OWN VENV (CadQuery), never in cad/'s:
+RUNS IN THAT PROJECT'S OWN VENV (CadQuery), never in cad/'s. The project is a commit in this repo's
+history (lib/reference.py CYCLOIDAL_REV); from the repo root:
 
-    cd ../cycloidal_drive && uv run python ../robotic-arm/cad/tools/cycloidal/export_cadquery.py [--out export/step/house]
+    git worktree add --detach ../cycloidal_drive 2f1f67d
+    cd ../cycloidal_drive && uv run python ../<this checkout>/cad/tools/cycloidal/export_cadquery.py [--out export/step/house]
 
 Writes <out>/<name>.step for every entry of BUILDERS plus <out>/manifest.json (git rev, cadquery
-version, per-part builder label / solids / volume). `export/` is git-ignored in that repo, so
+version, per-part builder label / solids / volume). `export/` is git-ignored in that checkout, so
 this never changes it. The name map must equal lib/reference.py's DESIGNED | CYCLOIDAL_COTS
 (tests/cycloidal/test_port.py checks the two agree) - keep them in step.
 """
@@ -57,13 +59,14 @@ def main(argv=None) -> int:
 
     root = pathlib.Path(os.getcwd())
     if not (root / "src" / "params.py").exists():
-        print(f"run from the cycloidal_drive repo root (no src/params.py in {root})", file=sys.stderr)
+        print(f"run from the root of a cycloidal_drive checkout (no src/params.py in {root})", file=sys.stderr)
         return 1
     sys.path.insert(0, str(root))
     import cadquery as cq  # the OLD venv  # ty: ignore[import-not-found]
     from src.params import DEFAULT_CONFIG  # ty: ignore[import-not-found]
 
-    rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False, cwd=root).stdout.strip()
+    # 7 digits, as CYCLOIDAL_REV: a bare --short grows with the number of objects in the repo
+    rev = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True, check=False, cwd=root).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "--", "src", "assembly.py", "export.py"],
                            capture_output=True, text=True, check=False, cwd=root).stdout.strip()
     args.out.mkdir(parents=True, exist_ok=True)
